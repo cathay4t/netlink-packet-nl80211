@@ -30,10 +30,10 @@
  */
 
 use netlink_packet_core::{
-    append_u16, append_u32, append_u64, parse_i8, parse_string, parse_u16,
-    parse_u32, parse_u64, parse_u8, DecodeError, DefaultNla, EmitWriter,
-    Emitable, EncodeError, ErrorContext, EthernetProtocol, Nla, NlaBuffer,
-    NlasIterator, Parseable, ParseableParametrized, NLA_F_NESTED,
+    append_u16, append_u32, append_u64, parse_i8, parse_mac, parse_string,
+    parse_u16, parse_u32, parse_u64, parse_u8, DecodeError, DefaultNla,
+    EmitWriter, Emitable, EncodeError, ErrorContext, EthernetProtocol, Nla,
+    NlaBuffer, NlasIterator, Parseable, ParseableParametrized, NLA_F_NESTED,
 };
 
 use crate::{
@@ -129,8 +129,10 @@ impl MacAddressNlas {
     pub fn parse(payload: &[u8]) -> Result<Self, DecodeError> {
         let mut macs: Vec<MacAddressNla> = Vec::new();
         for (index, nla) in NlasIterator::new(payload)?.enumerate() {
-            let mut mac = [0u8; ETH_ALEN];
-            mac.copy_from_slice(&nla.value()[..ETH_ALEN]);
+            let mac = parse_mac(nla.value()).context(format!(
+                "Invalid NL80211_ATTR_MAC_ADDRS entry {:?}",
+                nla.value()
+            ))?;
             macs.push(MacAddressNla {
                 index: index as u16,
                 mac,

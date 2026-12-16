@@ -22,5 +22,6 @@ mod sae_auth;
 mod scan;
 mod ssid;
 mod wifi4;
+mod wiphy;
 mod wnm;
 mod wowlan;
