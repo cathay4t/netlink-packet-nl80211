@@ -32,8 +32,8 @@ use std::fmt::Debug;
 
 use netlink_packet_core::{
     append_bytes, append_u32, append_u64, append_u8, parse_i8, parse_u32,
-    parse_u64, DecodeError, DefaultNla, EncodeError, ErrorContext, Nla,
-    NlaBuffer, Parseable,
+    parse_u64, DecodeError, DefaultNla, EmitWriter, EncodeError, ErrorContext,
+    Nla, NlaBuffer, Parseable,
 };
 
 const NL80211_SURVEY_INFO_FREQUENCY: u16 = 1;
@@ -86,7 +86,7 @@ impl Nla for Nl80211SurveyInfo {
         }
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         #[allow(clippy::cast_sign_loss)]
         match self {
             Self::Frequency(d) => append_u32(out, *d),
@@ -105,7 +105,7 @@ impl Nla for Nl80211SurveyInfo {
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211SurveyInfo {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
-        Ok(match buf.kind() {
+        Ok(match buf.kind_bare() {
             NL80211_SURVEY_INFO_FREQUENCY => {
                 let err_msg = format!(
                     "Invalid NL80211_SURVEY_INFO_FREQUENCY value {payload:?}"

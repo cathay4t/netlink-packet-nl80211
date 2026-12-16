@@ -3,8 +3,8 @@
 // Hold WIFI 4(802.11n) specific data types
 
 use netlink_packet_core::{
-    append_bytes, append_u8, parse_u8, DecodeError, Emitable, EncodeError,
-    ErrorContext, Parseable,
+    append_bytes, append_u8, parse_u8, DecodeError, EmitWriter, Emitable,
+    EncodeError, ErrorContext, Parseable,
 };
 
 use crate::bytes::{append_u16_le, append_u32_le, get_bit, get_bits_as_u8};
@@ -121,7 +121,7 @@ impl Ieee80211HtCaps {
 }
 
 impl Emitable for Ieee80211HtCaps {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u16_le(out, self.bits());
         Ok(())
     }
@@ -141,7 +141,7 @@ pub struct Ieee80211HtMcsInfo {
 }
 
 impl Emitable for Ieee80211HtMcsInfo {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_bytes(out, &self.rx_mask);
         append_u16_le(out, self.rx_highest);
         append_u8(out, self.tx_params.into());
@@ -201,7 +201,7 @@ impl Ieee80211HtCapabilityMask {
 }
 
 impl Emitable for Ieee80211HtCapabilityMask {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_bytes(out, &self.0);
         Ok(())
     }
@@ -277,13 +277,13 @@ impl Ieee80211ElementHtCap {
 }
 
 impl Emitable for Ieee80211ElementHtCap {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
-        self.caps.emit(out)?;
-        self.a_mpdu_para.emit(out)?;
-        self.mcs_set.emit(out)?;
-        self.ht_ext_cap.emit(out)?;
-        self.transmit_beamforming_cap.emit(out)?;
-        self.asel_cap.emit(out)?;
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        self.caps.emit_nested(out)?;
+        self.a_mpdu_para.emit_nested(out)?;
+        self.mcs_set.emit_nested(out)?;
+        self.ht_ext_cap.emit_nested(out)?;
+        self.transmit_beamforming_cap.emit_nested(out)?;
+        self.asel_cap.emit_nested(out)?;
         Ok(())
     }
 }
@@ -322,7 +322,7 @@ impl From<Ieee80211HtAMpduPara> for u8 {
 }
 
 impl Emitable for Ieee80211HtAMpduPara {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u8(out, (*self).into());
         Ok(())
     }
@@ -399,7 +399,7 @@ impl Ieee80211HtExtendedCap {
 }
 
 impl Emitable for Ieee80211HtExtendedCap {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         let data: [u8; 2] = (*self).into();
         append_bytes(out, &data);
         Ok(())
@@ -580,7 +580,7 @@ impl Ieee80211HtTransmitBeamformingCaps {
 }
 
 impl Emitable for Ieee80211HtTransmitBeamformingCaps {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u32_le(out, self.bits());
         Ok(())
     }
@@ -625,7 +625,7 @@ impl Ieee80211HtAselCaps {
 }
 
 impl Emitable for Ieee80211HtAselCaps {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u8(out, self.bits());
         Ok(())
     }

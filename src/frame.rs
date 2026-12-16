@@ -6,8 +6,8 @@ mod auth;
 mod capability;
 
 use netlink_packet_core::{
-    append_u16, parse_u16, DecodeError, Emitable, EncodeError, ErrorContext,
-    Nla, NlaBuffer, NlasIterator, Parseable,
+    append_u16, parse_u16, DecodeError, EmitWriter, Emitable, EncodeError,
+    ErrorContext, Nla, NlaBuffer, NlasIterator, Parseable,
 };
 
 pub use self::{
@@ -112,8 +112,8 @@ pub struct Nl80211IfaceFrameType {
 }
 
 impl Nla for Nl80211IfaceFrameType {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
-        self.attributes.as_slice().emit(out)?;
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        self.attributes.as_slice().emit_nested(out)?;
         Ok(())
     }
 
@@ -125,13 +125,13 @@ impl Nla for Nl80211IfaceFrameType {
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211IfaceFrameType {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
-        let iface_type = Nl80211InterfaceType::from(buf.kind() as u32);
+        let iface_type = Nl80211InterfaceType::from(buf.kind_bare() as u32);
         let mut attributes = Vec::new();
         for nla in NlasIterator::new(payload)? {
             // We are discarding other kind of NLA, but linux kernel
             // most likely will not add new NLA type for
             // NL80211_ATTR_TX_FRAME_TYPES.
-            if nla.kind() == NL80211_ATTR_FRAME_TYPE {
+            if nla.kind_bare() == NL80211_ATTR_FRAME_TYPE {
                 attributes.push(Ieee80211FrameType::from(
                     parse_u16(nla.value()).context(format!(
                         "Invalid NL80211_ATTR_FRAME_TYPE {:?}",
@@ -163,7 +163,7 @@ pub enum Ieee80211FrameType {
 }
 
 impl Nla for Ieee80211FrameType {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u16(out, u16::from(*self));
         Ok(())
     }

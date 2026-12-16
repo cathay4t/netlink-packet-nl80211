@@ -28,7 +28,7 @@ fn parse_attrs(raw: &[u8]) -> Vec<Nl80211Attr> {
 fn find_value(raw: &[u8], kind: u16) -> Vec<u8> {
     NlasIterator::new(raw)
         .unwrap()
-        .find(|nla| nla.kind() == kind)
+        .find(|nla| nla.kind_bare() == kind)
         .map(|nla| nla.value().to_vec())
         .expect("attribute present")
 }
@@ -52,9 +52,9 @@ fn assert_parse_emit_roundtrip(raw: &[u8]) {
         let attr = Nl80211Attr::parse(&nla).unwrap();
         assert_eq!(
             emit(&attr),
-            captured_nla(raw, nla.kind()).unwrap(),
+            captured_nla(raw, nla.kind_bare()).unwrap(),
             "parse/emit roundtrip mismatch for kind {}",
-            nla.kind()
+            nla.kind_bare()
         );
     }
 }

@@ -31,9 +31,9 @@
 
 use netlink_packet_core::{
     append_u16, append_u32, append_u64, parse_i8, parse_string, parse_u16,
-    parse_u32, parse_u64, parse_u8, DecodeError, DefaultNla, Emitable,
-    EncodeError, ErrorContext, EthernetProtocol, Nla, NlaBuffer, NlasIterator,
-    Parseable, ParseableParametrized, NLA_F_NESTED,
+    parse_u32, parse_u64, parse_u8, DecodeError, DefaultNla, EmitWriter,
+    Emitable, EncodeError, ErrorContext, EthernetProtocol, Nla, NlaBuffer,
+    NlasIterator, Parseable, ParseableParametrized, NLA_F_NESTED,
 };
 
 use crate::{
@@ -146,7 +146,7 @@ struct MacAddressNla {
 }
 
 impl Nla for MacAddressNla {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         out.extend_from_slice(&self.mac);
         Ok(())
     }
@@ -201,7 +201,7 @@ pub enum Nl80211RegRuleAttr {
 }
 
 impl Nla for Nl80211RegRuleAttr {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
             Self::Flags(value)
             | Self::FreqRangeStart(value)
@@ -237,7 +237,7 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211RegRuleAttr {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
         let err_msg = format!("Invalid regulatory rule attribute {payload:?}");
-        Ok(match buf.kind() {
+        Ok(match buf.kind_bare() {
             NL80211_ATTR_REG_RULE_FLAGS => {
                 Self::Flags(parse_u32(payload).context(err_msg)?)
             }
@@ -273,8 +273,8 @@ struct Nl80211RegRuleNla {
 }
 
 impl Nla for Nl80211RegRuleNla {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
-        self.attrs.as_slice().emit(out)
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        self.attrs.as_slice().emit_nested(out)
     }
 
     fn kind(&self) -> u16 {
@@ -1275,7 +1275,7 @@ impl Nla for Nl80211Attr {
         matches!(self, Self::ScanSsids(_)) || (self.kind() & NLA_F_NESTED) != 0
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
             Self::IfIndex(d)
             | Self::Wiphy(d)
@@ -1312,7 +1312,7 @@ impl Nla for Nl80211Attr {
             Self::IfType(d) => append_u32(out, (*d).into()),
             Self::Mac(s) | Self::MacMask(s) => out.extend_from_slice(s),
             Self::MacAddrs(s) => {
-                MacAddressNlas::from(s).as_slice().emit(out)?
+                MacAddressNlas::from(s).as_slice().emit_nested(out)?
             }
             Self::ApIsolate(enabled) => out.push(u8::from(*enabled)),
             Self::AclPolicy(policy) => append_u32(out, (*policy).into()),
@@ -1320,9 +1320,9 @@ impl Nla for Nl80211Attr {
                 out.extend_from_slice(country);
                 out.push(0);
             }
-            Self::RegRules(rules) => {
-                Nl80211RegRulesNlas::from(rules).as_slice().emit(out)?
-            }
+            Self::RegRules(rules) => Nl80211RegRulesNlas::from(rules)
+                .as_slice()
+                .emit_nested(out)?,
             Self::RadarEvent(event) => append_u32(out, (*event).into()),
             Self::IfName(s) | Self::WiphyName(s) => {
                 out.extend_from_slice(s.as_bytes());
@@ -1372,10 +1372,12 @@ impl Nla for Nl80211Attr {
             | Self::ControlPortEthertypeSupported => (),
             Self::WiphyChannelType(d) => append_u32(out, (*d).into()),
             Self::ChannelWidth(d) => append_u32(out, (*d).into()),
-            Self::StationInfo(nlas) => nlas.as_slice().emit(out)?,
-            Self::SurveyInfo(nlas) => nlas.as_slice().emit(out)?,
-            Self::TransmitQueueStats(nlas) => nlas.as_slice().emit(out)?,
-            Self::MloLinks(links) => links.as_slice().emit(out)?,
+            Self::StationInfo(nlas) => nlas.as_slice().emit_nested(out)?,
+            Self::SurveyInfo(nlas) => nlas.as_slice().emit_nested(out)?,
+            Self::TransmitQueueStats(nlas) => {
+                nlas.as_slice().emit_nested(out)?
+            }
+            Self::MloLinks(links) => links.as_slice().emit_nested(out)?,
             Self::WiphyRetryShort(d)
             | Self::WiphyRetryLong(d)
             | Self::WiphyCoverageClass(d)
@@ -1389,50 +1391,52 @@ impl Nla for Nl80211Attr {
                     append_u32(out, u32::from(*c));
                 }
             }
-            Self::SupportedIftypes(s) => s.as_slice().emit(out)?,
-            Self::WiphyBands(s) => s.as_slice().emit(out)?,
+            Self::SupportedIftypes(s) => s.as_slice().emit_nested(out)?,
+            Self::WiphyBands(s) => s.as_slice().emit_nested(out)?,
             Self::SplitWiphyDump => (),
             Self::SupportedCommand(s) => {
-                Nl80211Commands::from(s).as_slice().emit(out)?
+                Nl80211Commands::from(s).as_slice().emit_nested(out)?
             }
             Self::MaxRemainOnChannelDuration(d) => append_u32(out, *d),
-            Self::WowlanTriggersSupport(s) => s.as_slice().emit(out)?,
+            Self::WowlanTriggersSupport(s) => s.as_slice().emit_nested(out)?,
             Self::SoftwareIftypes(s) => {
-                Nl80211InterfaceTypes::from(s).as_slice().emit(out)?
+                Nl80211InterfaceTypes::from(s).as_slice().emit_nested(out)?
             }
             Self::Features(d) => out.extend_from_slice(&d.bits().to_ne_bytes()),
-            Self::ExtFeatures(s) => Nl80211ExtFeatures::from(s).emit(out)?,
-            Self::InterfaceCombination(s) => s.as_slice().emit(out)?,
-            Self::HtCapabilityMask(s) => s.emit(out)?,
-            Self::TxFrameTypes(s) => s.as_slice().emit(out)?,
-            Self::RxFrameTypes(s) => s.as_slice().emit(out)?,
-            Self::ExtCap(v) => v.emit(out)?,
-            Self::ExtCapMask(v) => v.emit(out)?,
-            Self::VhtCap(v) => v.emit(out)?,
-            Self::VhtCapMask(v) => v.emit(out)?,
+            Self::ExtFeatures(s) => {
+                Nl80211ExtFeatures::from(s).emit_nested(out)?
+            }
+            Self::InterfaceCombination(s) => s.as_slice().emit_nested(out)?,
+            Self::HtCapabilityMask(s) => s.emit_nested(out)?,
+            Self::TxFrameTypes(s) => s.as_slice().emit_nested(out)?,
+            Self::RxFrameTypes(s) => s.as_slice().emit_nested(out)?,
+            Self::ExtCap(v) => v.emit_nested(out)?,
+            Self::ExtCapMask(v) => v.emit_nested(out)?,
+            Self::VhtCap(v) => v.emit_nested(out)?,
+            Self::VhtCapMask(v) => v.emit_nested(out)?,
             Self::MaxCsaCounters(v) => out.push(*v),
             Self::IfTypeExtCap(s) => {
-                Nl80211IfTypeExtCapas::from(s).as_slice().emit(out)?
+                Nl80211IfTypeExtCapas::from(s).as_slice().emit_nested(out)?
             }
             Self::EmlCapability(d)
             | Self::MldCapaAndOps(d)
             | Self::MaxNumAkmSuites(d)
             | Self::MaxHwTimestampPeers(d)
             | Self::MeasurementDuration(d) => append_u16(out, *d),
-            Self::Bands(v) => v.emit(out)?,
-            Self::Bss(v) => v.as_slice().emit(out)?,
+            Self::Bands(v) => v.emit_nested(out)?,
+            Self::Bss(v) => v.as_slice().emit_nested(out)?,
             Self::ScanSsids(v) => {
-                Nla80211ScanSsidNlas::from(v).as_slice().emit(out)?
+                Nla80211ScanSsidNlas::from(v).as_slice().emit_nested(out)?
             }
-            Self::ScanFlags(v) => v.emit(out)?,
+            Self::ScanFlags(v) => v.emit_nested(out)?,
             Self::ScanFrequencies(v) => {
-                Nla80211ScanFreqNlas::from(v).as_slice().emit(out)?
+                Nla80211ScanFreqNlas::from(v).as_slice().emit_nested(out)?
             }
             Self::SchedScanMatch(v) => {
-                NestedIndexedNlaList::from(v).as_slice().emit(out)?
+                NestedIndexedNlaList::from(v).as_slice().emit_nested(out)?
             }
             Self::SchedScanPlans(v) => {
-                NestedIndexedNlaList::from(v).as_slice().emit(out)?
+                NestedIndexedNlaList::from(v).as_slice().emit_nested(out)?
             }
             Self::VendorData(v) => out.extend_from_slice(v),
             Self::AuthType(d) => append_u32(out, u32::from(*d)),
@@ -1472,10 +1476,10 @@ impl Nla for Nl80211Attr {
             | Self::Pmkid(v)
             | Self::Pmk(v) => out.extend_from_slice(v),
             Self::AuthData(v) => out.extend_from_slice(v),
-            Self::Key(nlas) => nlas.as_slice().emit(out)?,
-            Self::RekeyData(nlas) => nlas.as_slice().emit(out)?,
-            Self::WowlanTriggers(nlas) => nlas.as_slice().emit(out)?,
-            Self::Cqm(nlas) => nlas.as_slice().emit(out)?,
+            Self::Key(nlas) => nlas.as_slice().emit_nested(out)?,
+            Self::RekeyData(nlas) => nlas.as_slice().emit_nested(out)?,
+            Self::WowlanTriggers(nlas) => nlas.as_slice().emit_nested(out)?,
+            Self::Cqm(nlas) => nlas.as_slice().emit_nested(out)?,
             Self::Other(attr) => attr.emit_value(out)?,
         }
         Ok(())
@@ -1485,7 +1489,7 @@ impl Nla for Nl80211Attr {
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
-        Ok(match buf.kind() {
+        Ok(match buf.kind_bare() {
             NL80211_ATTR_IFINDEX => {
                 let err_msg =
                     format!("Invalid NL80211_ATTR_IFINDEX value {payload:?}");
@@ -1937,7 +1941,9 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 );
                 let mut nlas = Vec::new();
                 for nla in NlasIterator::new(payload).context(err_msg)? {
-                    nlas.push(Nl80211InterfaceType::from(nla.kind() as u32));
+                    nlas.push(Nl80211InterfaceType::from(
+                        nla.kind_bare() as u32
+                    ));
                 }
                 Self::SupportedIftypes(nlas)
             }

@@ -34,7 +34,7 @@ use std::{convert::TryInto, fmt::Debug};
 use netlink_packet_core::{
     append_bytes, append_i32, append_u16, append_u32, append_u64, append_u8,
     parse_u16, parse_u32, parse_u64, parse_u8, DecodeError, DefaultNla,
-    Emitable, EncodeError, ErrorContext, Nla, NlaBuffer, Parseable,
+    EmitWriter, Emitable, EncodeError, ErrorContext, Nla, NlaBuffer, Parseable,
 };
 
 use crate::{mac::ETH_ALEN, Ieee80211CapabilityInfo};
@@ -63,7 +63,7 @@ impl Nl80211BssUseFor {
 }
 
 impl Emitable for Nl80211BssUseFor {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u32(out, self.bits());
         Ok(())
     }
@@ -163,7 +163,7 @@ impl Nla for Nl80211BssInfo {
         }
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
             Self::Bssid(v) => append_bytes(out, v),
             Self::SignalUnspec(d) => append_u8(out, *d),
@@ -182,8 +182,8 @@ impl Nla for Nl80211BssInfo {
             | Self::RawProbeResponseInformationElements(v) => {
                 append_bytes(out, v)
             }
-            Self::Capability(v) => v.emit(out)?,
-            Self::UseFor(v) => v.emit(out)?,
+            Self::Capability(v) => v.emit_nested(out)?,
+            Self::UseFor(v) => v.emit_nested(out)?,
             Self::Other(attr) => append_bytes(out, attr.value()),
         }
         Ok(())
@@ -193,7 +193,7 @@ impl Nla for Nl80211BssInfo {
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211BssInfo {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
-        Ok(match buf.kind() {
+        Ok(match buf.kind_bare() {
             NL80211_BSS_BSSID => {
                 if payload.len() < ETH_ALEN {
                     return Err(format!(

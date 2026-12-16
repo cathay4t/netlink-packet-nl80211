@@ -3,7 +3,7 @@
 // WIFI 7(802.11be) specific data types
 
 use netlink_packet_core::{
-    append_bytes, append_u8, DecodeError, Emitable, EncodeError,
+    append_bytes, append_u8, DecodeError, EmitWriter, Emitable, EncodeError,
 };
 
 const EHT_MAC_CAP_INFO_LEN: usize = 2;
@@ -27,7 +27,7 @@ impl Ieee80211EhtMacCapInfo {
 }
 
 impl Emitable for Ieee80211EhtMacCapInfo {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_bytes(out, &self.0);
         Ok(())
     }
@@ -53,7 +53,7 @@ impl Ieee80211EhtPhyCapInfo {
 }
 
 impl Emitable for Ieee80211EhtPhyCapInfo {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_bytes(out, &self.0);
         Ok(())
     }
@@ -87,7 +87,7 @@ impl Ieee80211EhtMcsNssSuppOnly20Mhz {
 }
 
 impl Emitable for Ieee80211EhtMcsNssSuppOnly20Mhz {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u8(out, self.rx_tx_mcs7_max_nss);
         append_u8(out, self.rx_tx_mcs9_max_nss);
         append_u8(out, self.rx_tx_mcs11_max_nss);
@@ -120,7 +120,7 @@ impl Ieee80211EhtMcsNssSuppBw {
 }
 
 impl Emitable for Ieee80211EhtMcsNssSuppBw {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u8(out, self.rx_tx_mcs9_max_nss);
         append_u8(out, self.rx_tx_mcs11_max_nss);
         append_u8(out, self.rx_tx_mcs13_max_nss);
@@ -152,10 +152,10 @@ impl Ieee80211EhtMcsNssSuppMoreThan20Mhz {
 }
 
 impl Emitable for Ieee80211EhtMcsNssSuppMoreThan20Mhz {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
-        self.mhz_80.emit(out)?;
-        self.mhz_160.emit(out)?;
-        self.mhz_320.emit(out)?;
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        self.mhz_80.emit_nested(out)?;
+        self.mhz_160.emit_nested(out)?;
+        self.mhz_320.emit_nested(out)?;
         Ok(())
     }
 }
@@ -172,10 +172,10 @@ pub enum Ieee80211EhtMcsNssSupp {
 }
 
 impl Emitable for Ieee80211EhtMcsNssSupp {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
-            Self::Only20Mhz(v) => v.emit(out),
-            Self::MoreThan20Mhz(v) => v.emit(out),
+            Self::Only20Mhz(v) => v.emit_nested(out),
+            Self::MoreThan20Mhz(v) => v.emit_nested(out),
             Self::Other(v) => {
                 append_bytes(out, v);
                 Ok(())
@@ -230,7 +230,7 @@ impl Ieee80211EhtPpeThres {
 }
 
 impl Emitable for Ieee80211EhtPpeThres {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_bytes(out, &self.0);
         Ok(())
     }

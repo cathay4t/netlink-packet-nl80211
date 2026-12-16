@@ -1,25 +1,25 @@
 // SPDX-License-Identifier: MIT
 
-use netlink_packet_core::DecodeError;
+use netlink_packet_core::{DecodeError, EmitSink};
 
-pub(crate) fn append_u16(out: &mut Vec<u8>, value: u16) {
-    out.extend_from_slice(&value.to_ne_bytes());
+pub(crate) fn append_u16<S: EmitSink + ?Sized>(out: &mut S, value: u16) {
+    out.append_bytes(&value.to_ne_bytes());
 }
 
-pub(crate) fn append_u16_le(out: &mut Vec<u8>, value: u16) {
-    out.extend_from_slice(&value.to_le_bytes());
+pub(crate) fn append_u16_le<S: EmitSink + ?Sized>(out: &mut S, value: u16) {
+    out.append_bytes(&value.to_le_bytes());
 }
 
-pub(crate) fn append_u32(out: &mut Vec<u8>, value: u32) {
-    out.extend_from_slice(&value.to_ne_bytes());
+pub(crate) fn append_u32<S: EmitSink + ?Sized>(out: &mut S, value: u32) {
+    out.append_bytes(&value.to_ne_bytes());
 }
 
-pub(crate) fn append_u32_le(out: &mut Vec<u8>, value: u32) {
-    out.extend_from_slice(&value.to_le_bytes());
+pub(crate) fn append_u32_le<S: EmitSink + ?Sized>(out: &mut S, value: u32) {
+    out.append_bytes(&value.to_le_bytes());
 }
 
-pub(crate) fn append_u32_be(out: &mut Vec<u8>, value: u32) {
-    out.extend_from_slice(&value.to_be_bytes());
+pub(crate) fn append_u32_be<S: EmitSink + ?Sized>(out: &mut S, value: u32) {
+    out.append_bytes(&value.to_be_bytes());
 }
 
 /// The `pos` is index from bit 0.

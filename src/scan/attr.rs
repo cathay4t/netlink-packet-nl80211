@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 
 use netlink_packet_core::{
-    append_bytes, append_u32, parse_u32, DecodeError, Emitable, EncodeError,
-    ErrorContext, Nla, NlasIterator, Parseable,
+    append_bytes, append_u32, parse_u32, DecodeError, EmitWriter, Emitable,
+    EncodeError, ErrorContext, Nla, NlasIterator, Parseable,
 };
 
 #[cfg(doc)]
@@ -16,7 +16,7 @@ pub(crate) struct Nla80211ScanSsidNla {
 }
 
 impl Nla for Nla80211ScanSsidNla {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_bytes(out, self.ssid.as_bytes());
         Ok(())
     }
@@ -167,7 +167,7 @@ impl Nl80211ScanFlags {
 }
 
 impl Emitable for Nl80211ScanFlags {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u32(out, self.bits());
         Ok(())
     }
@@ -180,7 +180,7 @@ pub(crate) struct Nla80211ScanFreqNla {
 }
 
 impl Nla for Nla80211ScanFreqNla {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u32(out, self.freq);
         Ok(())
     }

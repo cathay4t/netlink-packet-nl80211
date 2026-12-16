@@ -2,8 +2,8 @@
 
 use netlink_packet_core::{
     append_bytes, append_u32, append_u8, parse_u32, parse_u8, DecodeError,
-    DefaultNla, Emitable, EncodeError, ErrorContext, Nla, NlaBuffer,
-    NlasIterator, Parseable,
+    DefaultNla, EmitWriter, Emitable, EncodeError, ErrorContext, Nla,
+    NlaBuffer, NlasIterator, Parseable,
 };
 
 const NL80211_KEYTYPE_GROUP: u32 = 0;
@@ -105,14 +105,14 @@ impl Nla for Nl80211KeyDefaultType {
         u8::from(*self) as u16
     }
 
-    fn emit_value(&self, _out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, _out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         Ok(())
     }
 }
 
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211KeyDefaultType {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
-        Ok(Nl80211KeyDefaultType::from(buf.kind() as u8))
+        Ok(Nl80211KeyDefaultType::from(buf.kind_bare() as u8))
     }
 }
 
@@ -166,14 +166,14 @@ impl Nla for Nl80211KeyAttr {
         }
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
             Self::Data(v) | Self::Seq(v) => append_bytes(out, v),
             Self::Idx(d) | Self::Mode(d) => append_u8(out, *d),
             Self::Cipher(d) => append_u32(out, *d),
             Self::Type(d) => append_u32(out, u32::from(*d)),
             Self::Default | Self::DefaultMgmt | Self::DefaultBeacon => (),
-            Self::DefaultTypes(types) => types.as_slice().emit(out)?,
+            Self::DefaultTypes(types) => types.as_slice().emit_nested(out)?,
             Self::Other(attr) => append_bytes(out, attr.value()),
         }
         Ok(())
@@ -183,7 +183,7 @@ impl Nla for Nl80211KeyAttr {
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211KeyAttr {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
-        Ok(match buf.kind() {
+        Ok(match buf.kind_bare() {
             NL80211_KEY_DATA => Self::Data(payload.to_vec()),
             NL80211_KEY_SEQ => Self::Seq(payload.to_vec()),
             NL80211_KEY_IDX => {

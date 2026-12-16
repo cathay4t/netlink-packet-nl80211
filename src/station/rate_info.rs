@@ -2,8 +2,8 @@
 
 use netlink_packet_core::{
     append_bytes, append_u16, append_u32, append_u8, parse_u16, parse_u32,
-    parse_u8, DecodeError, DefaultNla, EncodeError, ErrorContext, Nla,
-    NlaBuffer, Parseable,
+    parse_u8, DecodeError, DefaultNla, EmitWriter, EncodeError, ErrorContext,
+    Nla, NlaBuffer, Parseable,
 };
 
 const NL80211_RATE_INFO_BITRATE: u16 = 1;
@@ -122,7 +122,7 @@ impl Nla for Nl80211RateInfo {
         }
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
             Self::Bitrate(bitrate) => append_u16(out, *bitrate),
             Self::Mcs(d)
@@ -150,7 +150,7 @@ impl Nla for Nl80211RateInfo {
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211RateInfo {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
-        Ok(match buf.kind() {
+        Ok(match buf.kind_bare() {
             NL80211_RATE_INFO_BITRATE => {
                 let err_msg = format!(
                     "Invalid NL80211_RATE_INFO_BITRATE value {payload:?}"

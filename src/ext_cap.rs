@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 
 use netlink_packet_core::{
-    append_bytes, DecodeError, Emitable, EncodeError, ErrorContext, Nla,
-    NlaBuffer, NlasIterator, Parseable,
+    append_bytes, DecodeError, EmitWriter, Emitable, EncodeError, ErrorContext,
+    Nla, NlaBuffer, NlasIterator, Parseable,
 };
 
 use crate::Nl80211Attr;
@@ -20,7 +20,7 @@ impl Ieee80211ExtendedCapability {
 }
 
 impl Emitable for Ieee80211ExtendedCapability {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_bytes(out, self.0.as_slice());
         Ok(())
     }
@@ -78,8 +78,8 @@ pub struct Nl80211IfTypeExtCapa {
 }
 
 impl Nla for Nl80211IfTypeExtCapa {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
-        self.attributes.as_slice().emit(out)?;
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        self.attributes.as_slice().emit_nested(out)?;
         Ok(())
     }
 
@@ -90,7 +90,7 @@ impl Nla for Nl80211IfTypeExtCapa {
 
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211IfTypeExtCapa {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
-        let index = buf.kind();
+        let index = buf.kind_bare();
         let payload = buf.value();
         let mut attributes: Vec<Nl80211Attr> = Vec::new();
         let err_msg =

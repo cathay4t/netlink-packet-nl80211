@@ -3,7 +3,8 @@
 // Hold WIFI6 (802.11ax) specific data types.
 
 use netlink_packet_core::{
-    append_bytes, append_u8, DecodeError, Emitable, EncodeError, Parseable,
+    append_bytes, append_u8, DecodeError, EmitWriter, Emitable, EncodeError,
+    Parseable,
 };
 
 use crate::bytes::{append_u16_le, get_bit, get_bits_as_u8};
@@ -141,7 +142,7 @@ impl Ieee80211HeMacCapInfo {
 }
 
 impl Emitable for Ieee80211HeMacCapInfo {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_bytes(out, &self.0);
         Ok(())
     }
@@ -176,7 +177,7 @@ impl Ieee80211HePhyCapInfo {
 }
 
 impl Emitable for Ieee80211HePhyCapInfo {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_bytes(out, &self.0);
         Ok(())
     }
@@ -217,7 +218,7 @@ impl Ieee80211HeMcsNssSupp {
 }
 
 impl Emitable for Ieee80211HeMcsNssSupp {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u16_le(out, self.rx_mcs_80);
         append_u16_le(out, self.tx_mcs_80);
         append_u16_le(out, self.rx_mcs_160);
@@ -296,7 +297,7 @@ impl Ieee80211HePpeThreshold {
 }
 
 impl Emitable for Ieee80211HePpeThreshold {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_bytes(out, &self.0);
         Ok(())
     }
@@ -362,7 +363,7 @@ impl Ieee80211He6GhzCapa {
 }
 
 impl Emitable for Ieee80211He6GhzCapa {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_bytes(out, &self.0);
         Ok(())
     }
@@ -443,10 +444,10 @@ impl Ieee80211ElementHeCap {
 }
 
 impl Emitable for Ieee80211ElementHeCap {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u8(out, ELEMENT_ID_EXTENSION_HE_CAP);
-        self.mac_caps.emit(out)?;
-        self.phy_caps.emit(out)?;
+        self.mac_caps.emit_nested(out)?;
+        self.phy_caps.emit_nested(out)?;
 
         let mcs_len = Self::mcs_nss_len(&self.phy_caps);
         let mcs = self.mcs_nss_set;

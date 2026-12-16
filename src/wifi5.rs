@@ -2,7 +2,9 @@
 
 // Hold WIFI 5(802.11ac) specific data types
 
-use netlink_packet_core::{DecodeError, Emitable, EncodeError, Parseable};
+use netlink_packet_core::{
+    DecodeError, EmitWriter, Emitable, EncodeError, Parseable,
+};
 
 use crate::bytes::{append_u16_le, append_u32_le};
 
@@ -26,7 +28,7 @@ impl Ieee80211VhtMcsInfo {
 }
 
 impl Emitable for Ieee80211VhtMcsInfo {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u16_le(out, self.rx_mcs_map);
         append_u16_le(out, self.rx_highest);
         append_u16_le(out, self.tx_mcs_map);
@@ -155,7 +157,7 @@ impl Ieee80211VhtCapInfo {
 }
 
 impl Emitable for Ieee80211VhtCapInfo {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u32_le(out, self.bits());
         Ok(())
     }
@@ -174,9 +176,9 @@ impl Ieee80211VhtCapability {
 }
 
 impl Emitable for Ieee80211VhtCapability {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
-        self.cap_info.emit(out)?;
-        self.mcs_info.emit(out)?;
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        self.cap_info.emit_nested(out)?;
+        self.mcs_info.emit_nested(out)?;
         Ok(())
     }
 }
@@ -239,9 +241,9 @@ impl Ieee80211ElementVhtCap {
 }
 
 impl Emitable for Ieee80211ElementVhtCap {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
-        self.caps.emit(out)?;
-        self.mcs_nss_set.emit(out)?;
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        self.caps.emit_nested(out)?;
+        self.mcs_nss_set.emit_nested(out)?;
         Ok(())
     }
 }

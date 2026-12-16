@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 
 use netlink_packet_core::{
-    append_bytes, append_u8, parse_u8, DecodeError, DefaultNla, Emitable,
-    EncodeError, ErrorContext, Nla, NlaBuffer, NlasIterator, Parseable,
+    append_bytes, append_u8, parse_u8, DecodeError, DefaultNla, EmitWriter,
+    Emitable, EncodeError, ErrorContext, Nla, NlaBuffer, NlasIterator,
+    Parseable,
 };
 
 use crate::{attr::NL80211_ATTR_MAC, mac::ETH_ALEN};
@@ -25,7 +26,7 @@ impl Nla for Nl80211MloLinkNla {
         }
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
             Self::Id(d) => append_u8(out, *d),
             Self::Mac(s) => append_bytes(out, s),
@@ -38,7 +39,7 @@ impl Nla for Nl80211MloLinkNla {
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211MloLinkNla {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
-        Ok(match buf.kind() {
+        Ok(match buf.kind_bare() {
             NL80211_ATTR_MLO_LINK_ID => {
                 let err_msg = format!(
                     "Invalid NL80211_ATTR_MLO_LINK_ID value {payload:?}"
@@ -76,8 +77,10 @@ impl Nla for Nl80211MloLink {
         self.id as u16 + 1
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
-        Vec::<Nl80211MloLinkNla>::from(self).as_slice().emit(out)?;
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        Vec::<Nl80211MloLinkNla>::from(self)
+            .as_slice()
+            .emit_nested(out)?;
         Ok(())
     }
 }

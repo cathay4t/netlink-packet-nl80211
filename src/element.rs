@@ -3,8 +3,8 @@
 use std::mem::size_of;
 
 use netlink_packet_core::{
-    append_bytes, append_u8, parse_u8, DecodeError, Emitable, EncodeError,
-    ErrorContext, Parseable,
+    append_bytes, append_u8, parse_u8, DecodeError, EmitWriter, Emitable,
+    EncodeError, ErrorContext, Parseable,
 };
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
@@ -50,9 +50,9 @@ impl Ieee80211Elements {
 }
 
 impl Emitable for Ieee80211Elements {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         for element in &self.0 {
-            element.emit(out)?;
+            element.emit_nested(out)?;
         }
         Ok(())
     }
@@ -334,7 +334,7 @@ fn he_cap_length(v: &Ieee80211ElementHeCap) -> usize {
 }
 
 impl Emitable for Ieee80211Element {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         let header = Ieee80211ElementBuffer::new(self.id(), self.length());
         append_bytes(out, header.as_bytes());
         match self {
@@ -347,13 +347,13 @@ impl Emitable for Ieee80211Element {
                 }
             }
             Self::Channel(v) => append_u8(out, *v),
-            Self::Country(v) => v.emit(out)?,
-            Self::Rsn(v) => v.emit(out)?,
-            Self::RsnExt(v) => v.emit(out)?,
+            Self::Country(v) => v.emit_nested(out)?,
+            Self::Rsn(v) => v.emit_nested(out)?,
+            Self::RsnExt(v) => v.emit_nested(out)?,
             Self::Vendor(v) => append_bytes(out, v.as_slice()),
-            Self::HtCapability(v) => v.emit(out)?,
-            Self::VhtCapability(v) => v.emit(out)?,
-            Self::HeCapability(v) => v.emit(out)?,
+            Self::HtCapability(v) => v.emit_nested(out)?,
+            Self::VhtCapability(v) => v.emit_nested(out)?,
+            Self::HeCapability(v) => v.emit_nested(out)?,
             Self::Other(_, data) => append_bytes(out, data.as_slice()),
         }
         Ok(())
@@ -499,7 +499,7 @@ impl Ieee80211ElementCountry {
 }
 
 impl Emitable for Ieee80211ElementCountry {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         if self.country.len() != 2 {
             log::warn!(
                 "Invalid country string {} for Ieee80211ElementCountry, \
@@ -512,7 +512,7 @@ impl Emitable for Ieee80211ElementCountry {
         }
         append_u8(out, self.environment.into());
         for triplet in self.triplets.iter() {
-            triplet.emit(out)?;
+            triplet.emit_nested(out)?;
         }
         // IEEE 802.11-2024 9.4.2.7: a single zero padding octet is added when
         // needed so that the element length is evenly divisible by 2.
@@ -574,10 +574,10 @@ impl Ieee80211ElementCountryTriplet {
 }
 
 impl Emitable for Ieee80211ElementCountryTriplet {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
-            Self::Subband(v) => v.emit(out),
-            Self::Operating(v) => v.emit(out),
+            Self::Subband(v) => v.emit_nested(out),
+            Self::Operating(v) => v.emit_nested(out),
         }
     }
 }
@@ -619,7 +619,7 @@ impl Ieee80211ElementSubBand {
 }
 
 impl Emitable for Ieee80211ElementSubBand {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u8(out, self.channel_start);
         append_u8(out, self.channel_count);
         append_u8(out, self.max_power_level as u8);
@@ -653,7 +653,7 @@ impl Ieee80211ElementOperating {
 }
 
 impl Emitable for Ieee80211ElementOperating {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u8(out, self.extension_id);
         append_u8(out, self.operating_class);
         append_u8(out, self.coverage_class);
@@ -853,7 +853,7 @@ impl Ieee80211ElementRsn {
 }
 
 impl Emitable for Ieee80211ElementRsn {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u16_le(out, self.version);
         if let Some(g) = self.group_cipher {
             append_u32_be(out, u32::from(g));
@@ -1255,7 +1255,7 @@ impl Ieee80211RsnCapabilities {
 }
 
 impl Emitable for Ieee80211RsnCapabilities {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u16_le(out, self.bits());
         Ok(())
     }
@@ -1393,7 +1393,7 @@ impl Ieee80211ElementRsnExt {
 }
 
 impl Emitable for Ieee80211ElementRsnExt {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         let octets = self.octet_len();
         let caps = self.capabilities.bits() & !RSNX_FIELD_LEN_MASK;
         let field = caps | ((octets as u128 - 1) & RSNX_FIELD_LEN_MASK);
@@ -1641,7 +1641,7 @@ pub fn sae_rsnxe() -> Vec<u8> {
     )]);
 
     let mut buf = Vec::new();
-    elements.emit_value(&mut buf).unwrap();
+    elements.emit(&mut buf).unwrap();
     buf
 }
 
@@ -1679,7 +1679,7 @@ pub fn sae_ie_with_pmkid_cipher(
     ]);
 
     let mut buf = Vec::new();
-    elements.emit_value(&mut buf).unwrap();
+    elements.emit(&mut buf).unwrap();
     buf
 }
 
@@ -1712,7 +1712,7 @@ pub fn sae_ext_key_ie_with_pmkid_cipher(
     ]);
 
     let mut buf = Vec::new();
-    elements.emit_value(&mut buf).unwrap();
+    elements.emit(&mut buf).unwrap();
     buf
 }
 
@@ -1735,7 +1735,7 @@ pub fn ft_sae_ext_key_rsne_cipher(
         })]);
 
     let mut buf = Vec::new();
-    elements.emit_value(&mut buf).unwrap();
+    elements.emit(&mut buf).unwrap();
     buf
 }
 
@@ -1766,7 +1766,7 @@ pub fn owe_ie_cipher(mgmt_cipher: Ieee80211CipherSuite) -> Vec<u8> {
         })]);
 
     let mut buf = Vec::new();
-    elements.emit_value(&mut buf).unwrap();
+    elements.emit(&mut buf).unwrap();
     buf
 }
 
@@ -1794,7 +1794,7 @@ pub fn wpa2_psk_ie_with_pmkid_cipher(
         })]);
 
     let mut buf = Vec::new();
-    elements.emit_value(&mut buf).unwrap();
+    elements.emit(&mut buf).unwrap();
     buf
 }
 
@@ -1822,7 +1822,7 @@ pub fn wpa2_psk_sha256_ie_with_pmkid_cipher(
         })]);
 
     let mut buf = Vec::new();
-    elements.emit_value(&mut buf).unwrap();
+    elements.emit(&mut buf).unwrap();
     buf
 }
 
@@ -1841,7 +1841,7 @@ pub fn wpa2_ent_ie_cipher(mgmt_cipher: Ieee80211CipherSuite) -> Vec<u8> {
         })]);
 
     let mut buf = Vec::new();
-    elements.emit_value(&mut buf).unwrap();
+    elements.emit(&mut buf).unwrap();
     buf
 }
 
@@ -1863,7 +1863,7 @@ pub fn wpa2_ent_sha256_ie_cipher(mgmt_cipher: Ieee80211CipherSuite) -> Vec<u8> {
         })]);
 
     let mut buf = Vec::new();
-    elements.emit_value(&mut buf).unwrap();
+    elements.emit(&mut buf).unwrap();
     buf
 }
 
@@ -1889,7 +1889,7 @@ pub fn ft_sae_rsne_cipher(
         })]);
 
     let mut buf = Vec::new();
-    elements.emit_value(&mut buf).unwrap();
+    elements.emit(&mut buf).unwrap();
     buf
 }
 
@@ -1911,7 +1911,7 @@ pub fn ft_psk_rsne_cipher(
         })]);
 
     let mut buf = Vec::new();
-    elements.emit_value(&mut buf).unwrap();
+    elements.emit(&mut buf).unwrap();
     buf
 }
 

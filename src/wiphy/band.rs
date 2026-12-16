@@ -31,8 +31,8 @@
 
 use netlink_packet_core::{
     append_bytes, append_u8, parse_u16, parse_u32, parse_u8, DecodeError,
-    DefaultNla, Emitable, EncodeError, ErrorContext, Nla, NlaBuffer,
-    NlasIterator, Parseable, ParseableParametrized,
+    DefaultNla, EmitWriter, Emitable, EncodeError, ErrorContext, Nla,
+    NlaBuffer, NlasIterator, Parseable, ParseableParametrized,
 };
 
 use crate::{
@@ -55,14 +55,14 @@ impl Nla for Nl80211Band {
         self.kind.into()
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
-        self.info.as_slice().emit(out)
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        self.info.as_slice().emit_nested(out)
     }
 }
 
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Band {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
-        let band_type = Nl80211BandType::from(buf.kind());
+        let band_type = Nl80211BandType::from(buf.kind_bare());
         let payload = buf.value();
         let mut nlas = Vec::new();
         for nla in NlasIterator::new(payload)? {
@@ -152,7 +152,7 @@ impl Nl80211BandTypes {
 }
 
 impl Emitable for Nl80211BandTypes {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u32(out, self.bits());
         Ok(())
     }
@@ -223,21 +223,21 @@ impl Nla for Nl80211BandInfo {
         }
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
-            Self::Freqs(d) => d.as_slice().emit(out),
+            Self::Freqs(d) => d.as_slice().emit_nested(out),
             Self::Rates(s) => {
-                Nl80211RateAttrsList::from(s).as_slice().emit(out)
+                Nl80211RateAttrsList::from(s).as_slice().emit_nested(out)
             }
-            Self::HtMcsSet(d) => d.emit(out),
-            Self::HtCapa(d) => d.emit(out),
+            Self::HtMcsSet(d) => d.emit_nested(out),
+            Self::HtCapa(d) => d.emit_nested(out),
             Self::HtAmpduFactor(d) | Self::HtAmpduDensity(d) => {
                 append_u8(out, *d);
                 Ok(())
             }
-            Self::VhtMcsSet(d) => d.emit(out),
-            Self::VhtCap(d) => d.emit(out),
-            Self::IftypeData(d) => d.as_slice().emit(out),
+            Self::VhtMcsSet(d) => d.emit_nested(out),
+            Self::VhtCap(d) => d.emit_nested(out),
+            Self::IftypeData(d) => d.as_slice().emit_nested(out),
             Self::EdmgChannels(d) | Self::EdmgBwConfig(d) => {
                 append_u8(out, *d);
                 Ok(())
@@ -250,7 +250,7 @@ impl Nla for Nl80211BandInfo {
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211BandInfo {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
-        Ok(match buf.kind() {
+        Ok(match buf.kind_bare() {
             NL80211_BAND_ATTR_FREQS => {
                 let err_msg = format!(
                     "Invalid NL80211_BAND_ATTR_FREQS value {payload:?}"
@@ -380,14 +380,14 @@ impl Nla for Nl80211BandIftypeData {
         self.index
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
-        self.attributes.as_slice().emit(out)
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        self.attributes.as_slice().emit_nested(out)
     }
 }
 
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211BandIftypeData {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
-        let index = buf.kind();
+        let index = buf.kind_bare();
         let payload = buf.value();
         let err_msg = format!(
             "Invalid NL80211_BAND_ATTR_IFTYPE_DATA entry {index} value \
@@ -421,24 +421,24 @@ impl Nla for Nl80211BandIftypeAttr {
         }
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
             Self::IfTypes(d) => {
-                Nl80211InterfaceTypes::from(d).as_slice().emit(out)
+                Nl80211InterfaceTypes::from(d).as_slice().emit_nested(out)
             }
-            Self::HeCapMac(d) => d.emit(out),
-            Self::HeCapPhy(d) => d.emit(out),
-            Self::HeCapMcsSet(d) => d.emit(out),
-            Self::HeCapPpeThreshold(d) => d.emit(out),
-            Self::He6ghzCapa(d) => d.emit(out),
+            Self::HeCapMac(d) => d.emit_nested(out),
+            Self::HeCapPhy(d) => d.emit_nested(out),
+            Self::HeCapMcsSet(d) => d.emit_nested(out),
+            Self::HeCapPpeThreshold(d) => d.emit_nested(out),
+            Self::He6ghzCapa(d) => d.emit_nested(out),
             Self::VendorElems(d) => {
                 append_bytes(out, d);
                 Ok(())
             }
-            Self::EhtCapMac(d) => d.emit(out),
-            Self::EhtCapPhy(d) => d.emit(out),
-            Self::EhtCapMcsSet(d) => d.emit(out),
-            Self::EhtCapPpe(d) => d.emit(out),
+            Self::EhtCapMac(d) => d.emit_nested(out),
+            Self::EhtCapPhy(d) => d.emit_nested(out),
+            Self::EhtCapMcsSet(d) => d.emit_nested(out),
+            Self::EhtCapPpe(d) => d.emit_nested(out),
             Self::Other(attr) => attr.emit_value(out),
         }
     }
@@ -447,7 +447,7 @@ impl Nla for Nl80211BandIftypeAttr {
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211BandIftypeAttr {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
-        Ok(match buf.kind() {
+        Ok(match buf.kind_bare() {
             NL80211_BAND_IFTYPE_ATTR_IFTYPES => Self::IfTypes(
                 Nl80211InterfaceTypes::parse(
                     payload,
@@ -566,14 +566,14 @@ impl Nla for Nl80211Frequency {
         self.index
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
-        self.info.as_slice().emit(out)
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        self.info.as_slice().emit_nested(out)
     }
 }
 
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Frequency {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
-        let index = buf.kind();
+        let index = buf.kind_bare();
         let payload = buf.value();
         let mut nlas = Vec::new();
         for nla in NlasIterator::new(payload)? {
@@ -759,7 +759,7 @@ impl Nla for Nl80211FrequencyInfo {
         }
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
             Self::Freq(d)
             | Self::MaxTxPower(d)
@@ -805,7 +805,7 @@ impl Nla for Nl80211FrequencyInfo {
                 Ok(())
             }
             Self::Wmm(v) => {
-                Nl80211WmmRuleAttrsList::from(v).as_slice().emit(out)
+                Nl80211WmmRuleAttrsList::from(v).as_slice().emit_nested(out)
             }
             Self::Other(attr) => attr.emit_value(out),
         }
@@ -815,7 +815,7 @@ impl Nla for Nl80211FrequencyInfo {
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211FrequencyInfo {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
-        Ok(match buf.kind() {
+        Ok(match buf.kind_bare() {
             NL80211_FREQUENCY_ATTR_FREQ => {
                 Self::Freq(parse_u32(payload).context(format!(
                     "Invalid NL80211_FREQUENCY_ATTR_FREQ value: {payload:?}"
@@ -949,8 +949,8 @@ impl Nla for Nl80211RateAttrs {
         self.index
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
-        self.attributes.as_slice().emit(out)
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        self.attributes.as_slice().emit_nested(out)
     }
 }
 
@@ -994,7 +994,7 @@ impl Nla for Nl80211Rate {
         }
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
             Self::Rate(d) => {
                 append_u32(out, *d);
@@ -1009,7 +1009,7 @@ impl Nla for Nl80211Rate {
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Rate {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
-        Ok(match buf.kind() {
+        Ok(match buf.kind_bare() {
             NL80211_BITRATE_ATTR_RATE => {
                 Self::Rate(parse_u32(payload).context(format!(
                     "Invalid NL80211_BITRATE_ATTR_RATE value {payload:?}"
@@ -1107,8 +1107,8 @@ impl Nla for Nl80211WmmRuleAttrs {
         self.index
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
-        self.attributes.as_slice().emit(out)
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        self.attributes.as_slice().emit_nested(out)
     }
 }
 
@@ -1161,7 +1161,7 @@ impl Nla for Nl80211WmmRule {
         }
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
             Self::CwMin(d) | Self::CwMax(d) | Self::Txop(d) => {
                 append_u16(out, *d);
@@ -1179,7 +1179,7 @@ impl Nla for Nl80211WmmRule {
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211WmmRule {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
-        Ok(match buf.kind() {
+        Ok(match buf.kind_bare() {
             NL80211_WMMR_CW_MIN => Self::CwMin(parse_u16(payload).context(
                 format!("Invalid NL80211_WMMR_CW_MIN value {payload:?}"),
             )?),

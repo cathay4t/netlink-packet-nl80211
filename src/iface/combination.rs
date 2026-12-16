@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 
 use netlink_packet_core::{
-    append_bytes, parse_u32, DecodeError, DefaultNla, Emitable, EncodeError,
-    ErrorContext, Nla, NlaBuffer, NlasIterator, Parseable,
+    append_bytes, parse_u32, DecodeError, DefaultNla, EmitWriter, Emitable,
+    EncodeError, ErrorContext, Nla, NlaBuffer, NlasIterator, Parseable,
     ParseableParametrized,
 };
 
@@ -28,8 +28,8 @@ impl Nla for Nl80211IfaceComb {
         self.index + 1
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
-        self.attributes.as_slice().emit(out)
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        self.attributes.as_slice().emit_nested(out)
     }
 }
 
@@ -81,7 +81,7 @@ impl Nla for Nl80211IfaceCombAttribute {
         }
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
             Self::Maxnum(d)
             | Self::NumChannels(d)
@@ -89,7 +89,7 @@ impl Nla for Nl80211IfaceCombAttribute {
             | Self::RadarDetectRegins(d)
             | Self::BiMinGcd(d) => append_u32(out, *d),
             Self::StaApiBiMatch => (),
-            Self::Limits(v) => v.as_slice().emit(out)?,
+            Self::Limits(v) => v.as_slice().emit_nested(out)?,
             Self::Other(attr) => append_bytes(out, attr.value()),
         }
         Ok(())
@@ -99,7 +99,7 @@ impl Nla for Nl80211IfaceCombAttribute {
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211IfaceCombAttribute {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
-        Ok(match buf.kind() {
+        Ok(match buf.kind_bare() {
             NL80211_IFACE_COMB_LIMITS => {
                 let err_msg =
                     format!("Invalid NL80211_IFACE_COMB_LIMITS {payload:?}");
@@ -162,8 +162,8 @@ impl Nla for Nl80211IfaceCombLimit {
         self.index + 1
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
-        self.attributes.as_slice().emit(out)
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        self.attributes.as_slice().emit_nested(out)
     }
 }
 
@@ -202,11 +202,11 @@ impl Nla for Nl80211IfaceCombLimitAttribute {
         }
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
             Self::Max(d) => append_u32(out, *d),
             Self::Iftypes(v) => {
-                Nl80211InterfaceTypes::from(v).as_slice().emit(out)?
+                Nl80211InterfaceTypes::from(v).as_slice().emit_nested(out)?
             }
             Self::Other(attr) => append_bytes(out, attr.value()),
         }
@@ -217,7 +217,7 @@ impl Nla for Nl80211IfaceCombLimitAttribute {
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211IfaceCombLimitAttribute {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
-        Ok(match buf.kind() {
+        Ok(match buf.kind_bare() {
             NL80211_IFACE_LIMIT_MAX => Self::Max(parse_u32(payload).context(
                 format!("Invalid NL80211_IFACE_LIMIT_MAX {payload:?}"),
             )?),

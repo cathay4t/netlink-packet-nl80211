@@ -5,8 +5,8 @@ use std::{convert::TryInto, fmt::Debug};
 use netlink_packet_core::{
     append_bytes, append_i64, append_u16, append_u32, append_u64, append_u8,
     parse_u16, parse_u32, parse_u64, parse_u8, DecodeError, DefaultNla,
-    Emitable, EncodeError, ErrorContext, Nla, NlaBuffer, NlasIterator,
-    Parseable,
+    EmitWriter, Emitable, EncodeError, ErrorContext, Nla, NlaBuffer,
+    NlasIterator, Parseable,
 };
 
 use super::Nl80211RateInfo;
@@ -237,7 +237,7 @@ impl Nla for Nl80211StationInfo {
         }
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
             Nl80211StationInfo::Signal(d)
             | Nl80211StationInfo::SignalAvg(d)
@@ -272,10 +272,12 @@ impl Nla for Nl80211StationInfo {
             Nl80211StationInfo::TimingOffset(d) => append_i64(out, *d),
             Nl80211StationInfo::TxBitrate(nlas)
             | Nl80211StationInfo::RxBitrate(nlas) => {
-                nlas.as_slice().emit(out)?
+                nlas.as_slice().emit_nested(out)?
             }
             Nl80211StationInfo::PeerLinkState(d) => append_u8(out, (*d).into()),
-            Nl80211StationInfo::BssParam(nlas) => nlas.as_slice().emit(out)?,
+            Nl80211StationInfo::BssParam(nlas) => {
+                nlas.as_slice().emit_nested(out)?
+            }
             Nl80211StationInfo::StationFlags(d) => {
                 append_u32(out, d.mask.bits());
                 append_u32(out, d.set.bits());
@@ -291,7 +293,9 @@ impl Nla for Nl80211StationInfo {
                     append_u8(out, *signal as u8);
                 }
             }
-            Nl80211StationInfo::TidStats(nlas) => nlas.as_slice().emit(out)?,
+            Nl80211StationInfo::TidStats(nlas) => {
+                nlas.as_slice().emit_nested(out)?
+            }
             Nl80211StationInfo::ConnectedToGate(d)
             | Nl80211StationInfo::ConnectedToAuthServer(d) => {
                 append_u8(out, (*d).into())
@@ -307,7 +311,7 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211StationInfo {
         buf: &NlaBuffer<'a>,
     ) -> Result<Self, netlink_packet_core::DecodeError> {
         let payload = buf.value();
-        Ok(match buf.kind() {
+        Ok(match buf.kind_bare() {
             NL80211_STA_INFO_INACTIVE_TIME => {
                 let err_msg = format!(
                     "Invalid NL80211_STA_INFO_INACTIVE_TIME value {payload:?}"
@@ -730,7 +734,7 @@ impl Nla for Nl80211StationBssParam {
         }
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
             Self::CtsProtection | Self::ShortPreamble | Self::ShortSlotTime => {
             }
@@ -747,7 +751,7 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211StationBssParam {
         buf: &NlaBuffer<'a>,
     ) -> Result<Self, netlink_packet_core::DecodeError> {
         let payload = buf.value();
-        Ok(match buf.kind() {
+        Ok(match buf.kind_bare() {
             NL80211_STA_BSS_PARAM_CTS_PROT => Self::CtsProtection,
             NL80211_STA_BSS_PARAM_SHORT_PREAMBLE => Self::ShortPreamble,
             NL80211_STA_BSS_PARAM_SHORT_SLOT_TIME => Self::ShortSlotTime,

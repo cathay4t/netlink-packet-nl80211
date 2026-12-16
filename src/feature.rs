@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use netlink_packet_core::{DecodeError, Emitable, EncodeError};
+use netlink_packet_core::{DecodeError, EmitWriter, Emitable, EncodeError};
 
 const NL80211_FEATURE_SK_TX_STATUS: u32 = 1 << 0;
 const NL80211_FEATURE_HT_IBSS: u32 = 1 << 1;
@@ -237,7 +237,7 @@ impl Nl80211ExtFeatures {
 }
 
 impl Emitable for Nl80211ExtFeatures {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         let mut length = Self::CURRENT_LENGTH;
         for feature in &self.0 {
             let index = feature.index();

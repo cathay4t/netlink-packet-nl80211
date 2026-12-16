@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use netlink_packet_core::{DecodeError, Emitable, EncodeError};
+use netlink_packet_core::{DecodeError, EmitWriter, Emitable, EncodeError};
 
 use super::buffer::{
     emit_action_frame, parse_action_frame, Ieee80211ActionFrameFixed,
@@ -166,7 +166,7 @@ impl Ieee80211ActionFrameNeighborReportResponse {
 }
 
 impl Emitable for Ieee80211ActionFrameNeighborReportResponse {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         emit_action_frame(&self.fixed(), &self.body, out);
         Ok(())
     }

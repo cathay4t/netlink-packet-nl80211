@@ -31,7 +31,8 @@
 
 use netlink_packet_core::{
     append_i32, append_u32, parse_i32, parse_u32, DecodeError, DefaultNla,
-    EncodeError, ErrorContext, Nla, NlaBuffer, NlasIterator, Parseable,
+    EmitWriter, EncodeError, ErrorContext, Nla, NlaBuffer, NlasIterator,
+    Parseable,
 };
 
 use crate::mac::ETH_ALEN;
@@ -133,7 +134,7 @@ impl Nla for Nl80211CqmAttr {
         }
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
             Self::RssiThold(d) => append_i32(out, *d),
             Self::RssiHyst(d) => append_u32(out, *d),
@@ -148,7 +149,7 @@ impl Nla for Nl80211CqmAttr {
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211CqmAttr {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
-        Ok(match buf.kind() {
+        Ok(match buf.kind_bare() {
             NL80211_ATTR_CQM_RSSI_THOLD => {
                 let err_msg = format!(
                     "Invalid NL80211_ATTR_CQM_RSSI_THOLD value {payload:?}"

@@ -2,7 +2,7 @@
 
 use std::mem::size_of;
 
-use netlink_packet_core::DecodeError;
+use netlink_packet_core::{DecodeError, EmitWriter};
 use zerocopy::{
     byteorder::little_endian::U16, FromBytes, Immutable, IntoBytes,
     KnownLayout, Unaligned,
@@ -90,7 +90,7 @@ pub(crate) fn parse_action_frame(
 pub(crate) fn emit_action_frame(
     fixed: &Ieee80211ActionFrameFixed,
     body: &[u8],
-    out: &mut Vec<u8>,
+    out: &mut EmitWriter<'_>,
 ) {
     let raw = Ieee80211ActionFrameBuffer::from(fixed);
     out.extend_from_slice(raw.as_bytes());

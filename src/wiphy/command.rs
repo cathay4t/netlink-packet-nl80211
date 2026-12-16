@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 
 use netlink_packet_core::{
-    parse_u32, DecodeError, EncodeError, ErrorContext, Nla, NlasIterator,
+    parse_u32, DecodeError, EmitWriter, EncodeError, ErrorContext, Nla,
+    NlasIterator,
 };
 
 use crate::{bytes::append_u32, Nl80211Command};
@@ -12,7 +13,7 @@ pub(crate) struct Nl80211CommandNla {
 }
 
 impl Nla for Nl80211CommandNla {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u32(out, u8::from(self.cmd) as u32);
         Ok(())
     }

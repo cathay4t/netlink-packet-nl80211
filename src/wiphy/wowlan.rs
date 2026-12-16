@@ -30,8 +30,8 @@
  */
 
 use netlink_packet_core::{
-    parse_u32, DecodeError, DefaultNla, Emitable, EncodeError, ErrorContext,
-    Nla, NlaBuffer, NlasIterator, Parseable,
+    parse_u32, DecodeError, DefaultNla, EmitWriter, Emitable, EncodeError,
+    ErrorContext, Nla, NlaBuffer, NlasIterator, Parseable,
 };
 
 use crate::bytes::append_u32;
@@ -103,7 +103,7 @@ impl Nla for Nl80211WowlanWakeup {
         }
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
             Self::Any
             | Self::Disconnect
@@ -124,7 +124,7 @@ impl Nla for Nl80211WowlanWakeup {
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211WowlanWakeup {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
-        Ok(match buf.kind() {
+        Ok(match buf.kind_bare() {
             NL80211_WOWLAN_TRIG_ANY => Self::Any,
             NL80211_WOWLAN_TRIG_DISCONNECT => Self::Disconnect,
             NL80211_WOWLAN_TRIG_MAGIC_PKT => Self::MagicPkt,
@@ -203,7 +203,7 @@ impl Nla for Nl80211WowlanTriggersSupport {
         }
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
             Self::Any
             | Self::Disconnect
@@ -213,12 +213,12 @@ impl Nla for Nl80211WowlanTriggersSupport {
             | Self::EapIdentRequest
             | Self::FourWayHandshake
             | Self::RfkillRelease => Ok(()),
-            Self::PktPattern(s) => s.emit(out),
+            Self::PktPattern(s) => s.emit_nested(out),
             Self::NetDetect(d) => {
                 append_u32(out, *d);
                 Ok(())
             }
-            Self::TcpConnection(s) => s.as_slice().emit(out),
+            Self::TcpConnection(s) => s.as_slice().emit_nested(out),
             Self::Other(attr) => attr.emit_value(out),
         }
     }
@@ -227,7 +227,7 @@ impl Nla for Nl80211WowlanTriggersSupport {
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211WowlanTriggersSupport {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
-        Ok(match buf.kind() {
+        Ok(match buf.kind_bare() {
             NL80211_WOWLAN_TRIG_ANY => Self::Any,
             NL80211_WOWLAN_TRIG_DISCONNECT => Self::Disconnect,
             NL80211_WOWLAN_TRIG_MAGIC_PKT => Self::MagicPkt,
@@ -299,7 +299,7 @@ impl Nl80211WowlanTriggerPatternSupport {
 }
 
 impl Emitable for Nl80211WowlanTriggerPatternSupport {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u32(out, self.max_patterns);
         append_u32(out, self.min_pattern_len);
         append_u32(out, self.max_pattern_len);
@@ -356,7 +356,7 @@ impl Nla for Nl80211WowlanTcpTriggerSupport {
         }
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
             Self::SrcIpv4
             | Self::DstIpv4
@@ -380,7 +380,7 @@ impl Nla for Nl80211WowlanTcpTriggerSupport {
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211WowlanTcpTriggerSupport {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
-        Ok(match buf.kind() {
+        Ok(match buf.kind_bare() {
             NL80211_WOWLAN_TCP_SRC_IPV4 => Self::SrcIpv4,
             NL80211_WOWLAN_TCP_DST_IPV4 => Self::DstIpv4,
             NL80211_WOWLAN_TCP_DST_MAC => Self::DstMac,

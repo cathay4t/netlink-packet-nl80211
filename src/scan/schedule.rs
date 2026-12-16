@@ -4,8 +4,8 @@ use std::ops::Deref;
 
 use netlink_packet_core::{
     append_bytes, append_i32, append_u32, parse_i32, parse_u32, DecodeError,
-    DefaultNla, EncodeError, ErrorContext, Nla, NlaBuffer, NlasIterator,
-    Parseable, NLA_F_NESTED,
+    DefaultNla, EmitWriter, EncodeError, ErrorContext, Nla, NlaBuffer,
+    NlasIterator, Parseable, NLA_F_NESTED,
 };
 
 use crate::{mac::ETH_ALEN, Nl80211Ssid};
@@ -48,9 +48,9 @@ pub(crate) struct NestedIndexedNla<T> {
 pub(crate) trait NestedAttr: Nla {}
 
 impl<T: NestedAttr> Nla for NestedIndexedNla<T> {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         for attr in &self.attrs {
-            attr.emit(out)?;
+            attr.emit_nested(out)?;
         }
         Ok(())
     }
@@ -118,7 +118,7 @@ pub enum Nl80211SchedScanMatchAttr {
 }
 
 impl Nla for Nl80211SchedScanMatchAttr {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
             Self::Ssid(v) => append_bytes(out, v.as_bytes()),
             Self::Bssid(v) => append_bytes(out, v),
@@ -143,7 +143,7 @@ impl NestedAttr for Nl80211SchedScanMatchAttr {}
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211SchedScanMatchAttr {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
-        Ok(match buf.kind() {
+        Ok(match buf.kind_bare() {
             NL80211_SCHED_SCAN_MATCH_ATTR_SSID => {
                 Self::Ssid(Nl80211Ssid::from(payload))
             }
@@ -214,7 +214,7 @@ pub enum Nl80211SchedScanPlanAttr {
 }
 
 impl Nla for Nl80211SchedScanPlanAttr {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
             Self::Interval(d) | Self::Iterations(d) => append_u32(out, *d),
             Self::Other(attr) => append_bytes(out, attr.value()),
@@ -236,7 +236,7 @@ impl NestedAttr for Nl80211SchedScanPlanAttr {}
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211SchedScanPlanAttr {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
-        Ok(match buf.kind() {
+        Ok(match buf.kind_bare() {
             NL80211_SCHED_SCAN_PLAN_INTERVAL => {
                 let err_msg = format!(
                     "Invalid NL80211_SCHED_SCAN_PLAN_INTERVAL value \

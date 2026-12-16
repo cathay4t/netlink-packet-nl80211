@@ -2,8 +2,8 @@
 
 use netlink_packet_core::{
     append_u32, append_u64, parse_u32, parse_u64, DecodeError, DefaultNla,
-    Emitable, EncodeError, ErrorContext, Nla, NlaBuffer, NlasIterator,
-    Parseable,
+    EmitWriter, Emitable, EncodeError, ErrorContext, Nla, NlaBuffer,
+    NlasIterator, Parseable,
 };
 
 #[derive(Debug, PartialEq, Eq, Clone)]
@@ -14,8 +14,8 @@ impl Nla for NestedNl80211TidStats {
         unimplemented!("Variable between 0-16")
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
-        self.0.as_slice().emit(out)?;
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        self.0.as_slice().emit_nested(out)?;
         Ok(())
     }
 }
@@ -69,13 +69,15 @@ impl Nla for Nl80211TidStats {
         }
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
             Self::RxMsdu(d)
             | Self::TxMsdu(d)
             | Self::TxMsduRetries(d)
             | Self::TxMsduFailed(d) => append_u64(out, *d),
-            Self::TransmitQueueStats(nlas) => nlas.as_slice().emit(out)?,
+            Self::TransmitQueueStats(nlas) => {
+                nlas.as_slice().emit_nested(out)?
+            }
             Self::Other(attr) => attr.emit_value(out)?,
         }
         Ok(())
@@ -85,7 +87,7 @@ impl Nla for Nl80211TidStats {
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211TidStats {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
-        Ok(match buf.kind() {
+        Ok(match buf.kind_bare() {
             NL80211_TID_STATS_RX_MSDU => {
                 let err_msg = format!(
                     "Invalid NL80211_TID_STATS_RX_MSDU value: {payload:?}"
@@ -178,7 +180,7 @@ impl Nla for Nl80211TransmitQueueStat {
             Self::Other(attr) => attr.kind(),
         }
     }
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
             Self::BacklogBytes(d)
             | Self::BacklogPackets(d)
@@ -200,7 +202,7 @@ impl Nla for Nl80211TransmitQueueStat {
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211TransmitQueueStat {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
-        Ok(match buf.kind() {
+        Ok(match buf.kind_bare() {
             NL80211_TXQ_STATS_BACKLOG_BYTES => {
                 let err_msg = format!(
                     "Invalid NL80211_TXQ_STATS_BACKLOG_BYTES value {payload:?}"

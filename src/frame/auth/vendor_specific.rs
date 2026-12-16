@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use netlink_packet_core::{DecodeError, Emitable, EncodeError};
+use netlink_packet_core::{DecodeError, EmitWriter, Emitable, EncodeError};
 
 use super::buffer::{
     emit_auth_frame, parse_auth_frame, Ieee80211AuthFrameFixed,
@@ -118,7 +118,7 @@ impl Ieee80211AuthFrameVendorSpecific {
 }
 
 impl Emitable for Ieee80211AuthFrameVendorSpecific {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         emit_auth_frame(&self.fixed(), &self.payload, out);
         Ok(())
     }
