@@ -1545,11 +1545,17 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
             NL80211_ATTR_MAC_ADDRS => {
                 Self::MacAddrs(MacAddressNlas::parse(payload)?.into())
             }
-            // nl80211 uses this attribute both as a u8 in START_AP and as a
-            // zero-length flag in GET_INTERFACE replies.
-            NL80211_ATTR_AP_ISOLATE => {
-                Self::ApIsolate(matches!(payload, [] | [1]))
-            }
+            // SET_BSS carries a u8 that cfg80211 reads as `!!value`. The
+            // NL80211_ATTR_BSS_PARAM nest of wiphy dumps reuses the type as
+            // a flag.
+            NL80211_ATTR_AP_ISOLATE => Self::ApIsolate(match payload {
+                [] => true,
+                _ => {
+                    parse_u8(payload).context(format!(
+                        "Invalid NL80211_ATTR_AP_ISOLATE value {payload:?}"
+                    ))? != 0
+                }
+            }),
             NL80211_ATTR_ACL_POLICY => {
                 let err_msg = format!(
                     "Invalid NL80211_ATTR_ACL_POLICY value {payload:?}"

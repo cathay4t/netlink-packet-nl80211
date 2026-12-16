@@ -116,10 +116,21 @@ fn test_captured_start_ap_request() {
 
 #[test]
 fn test_captured_ap_isolate() {
-    // NL80211_ATTR_AP_ISOLATE from START_AP sent by shuli-apd with
-    // `ap_isolate: true` on mac80211_hwsim.
+    // NL80211_ATTR_AP_ISOLATE from the SET_BSS request sent by hostapd
+    // with `ap_isolate=1` on mac80211_hwsim.
     let raw = vec![0x05, 0x00, 0x60, 0x00, 0x01, 0x00, 0x00, 0x00];
     assert_parse_emit_roundtrip(&raw);
+    assert_eq!(parse_attrs(&raw), vec![Nl80211Attr::ApIsolate(true)]);
+
+    // The same request with the default `ap_isolate=0`.
+    let raw = vec![0x05, 0x00, 0x60, 0x00, 0x00, 0x00, 0x00, 0x00];
+    assert_parse_emit_roundtrip(&raw);
+    assert_eq!(parse_attrs(&raw), vec![Nl80211Attr::ApIsolate(false)]);
+
+    // cfg80211 reads the u8 as `!!value`, so any non-zero value isolates
+    // the stations.
+    let mut raw = raw;
+    raw[4] = 2;
     assert_eq!(parse_attrs(&raw), vec![Nl80211Attr::ApIsolate(true)]);
 }
 
