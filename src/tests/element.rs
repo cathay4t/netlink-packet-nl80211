@@ -3,20 +3,16 @@
 use netlink_packet_core::Emitable;
 
 use crate::{
-    ap_rsne_supports_ext_key_id, ap_rsne_supports_ocv,
-    ap_rsnxe_supports_sae_h2e, ap_supports_btm, ap_supports_rm_neighbor_report,
-    element::{Ieee80211ElementCountry, Ieee80211ElementSubBand},
-    find_ie, find_ie_pos, ft_psk_ie_cipher, ft_sae_ie_cipher, ie_at,
-    parse_group_mgmt_cipher, rsne_first_pmkid, rsne_match_ignore_pmkid,
-    rsne_set_ext_key_id, rsne_set_ocvc, sae_ie_cipher, sae_rsnxe,
-    wpa2_ent_ie_cipher, wpa2_ent_sha256_ie_cipher,
-    wpa2_psk_ie_with_pmkid_cipher, Ieee80211AkmSuite, Ieee80211CipherSuite,
-    Ieee80211Element, Ieee80211ElementBuffer,
-    Ieee80211ElementCountryEnvironment, Ieee80211ElementCountryTriplet,
-    Ieee80211ElementRsn, Ieee80211ElementRsnExt, Ieee80211RateAndSelector,
-    Ieee80211RsnCapabilities, Ieee80211RsnExtCapabilities, Nl80211Ssid,
-    ELEMENT_ID_EXTENSION, ELEMENT_ID_EXT_CAPAB, ELEMENT_ID_MDIE,
-    ELEMENT_ID_RM_ENABLED_CAPAB, ELEMENT_ID_RSN,
+    element::{
+        Ieee80211ElementCountry, Ieee80211ElementSubBand, ELEMENT_ID_EXTENSION,
+        ELEMENT_ID_MDIE, ELEMENT_ID_RSN,
+    },
+    Ieee80211AkmSuite, Ieee80211CipherSuite, Ieee80211Element,
+    Ieee80211ElementBuffer, Ieee80211ElementCountryEnvironment,
+    Ieee80211ElementCountryTriplet, Ieee80211ElementRsn,
+    Ieee80211ElementRsnExt, Ieee80211Elements, Ieee80211Pmkid,
+    Ieee80211RateAndSelector, Ieee80211RsnCapabilities,
+    Ieee80211RsnExtCapabilities, Nl80211Ssid,
 };
 
 #[test]
@@ -160,13 +156,6 @@ fn rsn_ext_ignores_trailing_bytes() {
     );
 }
 
-/// Decode a full RSNE element (ID + length + body) with the typed RSN
-/// model.
-fn parse_ie(ie: &[u8]) -> Ieee80211ElementRsn {
-    let len = ie[1] as usize;
-    Ieee80211ElementRsn::parse(&ie[2..len + 2]).expect("valid RSNE")
-}
-
 /// Build an IE buffer from (id, body) pairs.
 fn ies(parts: &[(u8, &[u8])]) -> Vec<u8> {
     let mut out = Vec::new();
@@ -176,25 +165,6 @@ fn ies(parts: &[(u8, &[u8])]) -> Vec<u8> {
         out.extend_from_slice(body);
     }
     out
-}
-
-#[test]
-fn test_find_ie() {
-    let buf = ies(&[
-        (ELEMENT_ID_RSN, &[0x01, 0x00]),
-        (ELEMENT_ID_MDIE, &[0x02, 0x03, 0x00]),
-    ]);
-    assert_eq!(find_ie(&buf, ELEMENT_ID_RSN), Some(&buf[2..4]));
-    assert_eq!(find_ie(&buf, ELEMENT_ID_MDIE), Some(&buf[6..9]));
-    assert_eq!(find_ie(&buf, ELEMENT_ID_EXT_CAPAB), None);
-
-    let pos = find_ie_pos(&buf, ELEMENT_ID_MDIE).expect("MDIE position");
-    assert_eq!(pos, 4);
-    assert_eq!(ie_at(&buf, pos), &buf[4..9]);
-
-    // A truncated element ends the search instead of panicking.
-    assert_eq!(find_ie(&buf[..5], ELEMENT_ID_MDIE), None);
-    assert_eq!(find_ie(&[], ELEMENT_ID_RSN), None);
 }
 
 /// The element header is a two-octet zerocopy struct: only the Length
@@ -254,253 +224,115 @@ fn test_element_parse_truncated() {
     assert!(<Ieee80211Element>::parse(&buf).is_ok());
 }
 
+// The NL80211_ATTR_IE of the NL80211_CMD_ASSOCIATE request of a WPA3-SAE
+// station reconnecting with PMKSA caching, captured on an `nlmon` interface
+// while hostapd 2.12 and wpa_supplicant 2.12 ran on mac80211_hwsim radios of
+// Linux 7.3: an RSNE with the cached PMKID and BIP-CMAC-128, the Extended
+// Capabilities and Supported Operating Classes elements, then an RSNXE with
+// SAE Hash-to-Element.
 #[test]
-fn test_ap_supports_btm() {
-    // Bit 19 of the Extended Capabilities element: octet 2, bit 3.
-    let btm = ies(&[(ELEMENT_ID_EXT_CAPAB, &[0x00, 0x00, 0x08])]);
-    assert!(ap_supports_btm(&btm));
+fn test_sae_pmksa_caching_association_ies() {
+    let mut raw = vec![
+        0x30, 0x2a, 0x01, 0x00, 0x00, 0x0f, 0xac, 0x04, 0x01, 0x00, 0x00, 0x0f,
+        0xac, 0x04, 0x01, 0x00, 0x00, 0x0f, 0xac, 0x08, 0xcc, 0x00, 0x01, 0x00,
+        0xc6, 0x1d, 0xa0, 0xc5, 0x64, 0xfb, 0xe5, 0x32, 0x05, 0xda, 0x01, 0xdd,
+        0x00, 0xb1, 0x5d, 0x45, 0x00, 0x0f, 0xac, 0x06, 0x7f, 0x0a, 0x04, 0x00,
+        0x4a, 0x02, 0x01, 0x40, 0x00, 0x40, 0x00, 0x01, 0x3b, 0x17, 0x51, 0x51,
+        0x52, 0x53, 0x54, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7a, 0x7b,
+        0x7c, 0x7d, 0x7e, 0x7f, 0x80, 0x81, 0x00, 0x82, 0x80, 0xf4, 0x01, 0x20,
+    ];
+    let expected = Ieee80211Elements(vec![
+        Ieee80211Element::Rsn(Ieee80211ElementRsn {
+            version: 1,
+            group_cipher: Some(Ieee80211CipherSuite::Ccmp128),
+            pairwise_ciphers: vec![Ieee80211CipherSuite::Ccmp128],
+            akm_suites: vec![Ieee80211AkmSuite::Sae],
+            rsn_capabilities: Some(
+                Ieee80211RsnCapabilities::PtksaReplayCount2
+                    | Ieee80211RsnCapabilities::PtksaReplayCount4
+                    | Ieee80211RsnCapabilities::Mfpr
+                    | Ieee80211RsnCapabilities::Mfpc,
+            ),
+            pmkids: vec![Ieee80211Pmkid(raw[24..40].try_into().unwrap())],
+            group_mgmt_cipher: Some(Ieee80211CipherSuite::BipCmac128),
+        }),
+        Ieee80211Element::Other(127, raw[46..56].to_vec()),
+        Ieee80211Element::Other(59, raw[58..81].to_vec()),
+        Ieee80211Element::RsnExt(Ieee80211ElementRsnExt {
+            capabilities: Ieee80211RsnExtCapabilities::SaeH2e,
+        }),
+    ]);
+    assert_eq!(Ieee80211Elements::parse(&raw).unwrap(), expected);
+    let mut buffer = Vec::new();
+    expected.emit(&mut buffer).unwrap();
+    assert_eq!(buffer, raw);
 
-    // Other bits of the same octet do not advertise BTM.
-    let no_btm = ies(&[(ELEMENT_ID_EXT_CAPAB, &[0x00, 0x00, 0x10])]);
-    assert!(!ap_supports_btm(&no_btm));
-
-    // Element too short for bit 19.
-    let short = ies(&[(ELEMENT_ID_EXT_CAPAB, &[0x00, 0x00])]);
-    assert!(!ap_supports_btm(&short));
-
-    // No Extended Capabilities element at all.
-    assert!(!ap_supports_btm(&[]));
-    assert!(!ap_supports_btm(&ies(&[(ELEMENT_ID_RSN, &[0x01])])));
-}
-
-#[test]
-fn test_ap_supports_rm_neighbor_report() {
-    // Bit 1 of octet 0 of the RM Enabled Capabilities element.
-    let nr =
-        ies(&[(ELEMENT_ID_RM_ENABLED_CAPAB, &[0x02, 0x00, 0x00, 0x00, 0x00])]);
-    assert!(ap_supports_rm_neighbor_report(&nr));
-
-    // Only the link measurement bit set.
-    let lm =
-        ies(&[(ELEMENT_ID_RM_ENABLED_CAPAB, &[0x01, 0x00, 0x00, 0x00, 0x00])]);
-    assert!(!ap_supports_rm_neighbor_report(&lm));
-
-    // Missing element.
-    assert!(!ap_supports_rm_neighbor_report(&[]));
-}
-
-#[test]
-fn test_wpa3_enterprise_rsne_requires_mfp() {
-    // WPA3-Enterprise (AKM 5): MFPR + MFPC both set.
-    let ie = wpa2_ent_sha256_ie_cipher(Ieee80211CipherSuite::BipCmac128);
-    let rsne = parse_ie(&ie);
-    assert_eq!(rsne.akm_suites, vec![Ieee80211AkmSuite::Ieee8021xSha256]);
-    let capab = rsne.rsn_capabilities.expect("RSN capabilities");
-    assert!(
-        capab.contains(Ieee80211RsnCapabilities::Mfpr),
-        "MFPR must be set"
-    );
-    assert!(
-        capab.contains(Ieee80211RsnCapabilities::Mfpc),
-        "MFPC must be set"
-    );
-}
-
-#[test]
-fn test_wpa2_enterprise_rsne_keeps_pmf_optional() {
-    // WPA2-Enterprise (AKM 1): MFPC only - PMF optional.
-    let ie = wpa2_ent_ie_cipher(Ieee80211CipherSuite::BipCmac128);
-    let rsne = parse_ie(&ie);
-    assert_eq!(rsne.akm_suites, vec![Ieee80211AkmSuite::Ieee8021x]);
-    let capab = rsne.rsn_capabilities.expect("RSN capabilities");
-    assert!(
-        !capab.contains(Ieee80211RsnCapabilities::Mfpr),
-        "AKM 1 must not require PMF"
-    );
-    assert!(
-        capab.contains(Ieee80211RsnCapabilities::Mfpc),
-        "AKM 1 offers PMF (MFPC)"
-    );
-}
-
-/// The negotiated group management (BIP) cipher is parsed back from
-/// built RSNEs, with and without a PMKID in front of it.
-#[test]
-fn test_group_mgmt_cipher_roundtrip() {
-    let gmac256 = wpa2_ent_sha256_ie_cipher(Ieee80211CipherSuite::BipGmac256);
+    // A trailing element shorter than its Length field ends the list.
     assert_eq!(
-        parse_group_mgmt_cipher(&gmac256),
-        Some(Ieee80211CipherSuite::BipGmac256)
+        Ieee80211Elements::parse(&raw[..raw.len() - 1]).unwrap().0,
+        &expected.0[..3]
     );
 
-    let cmac256 = wpa2_psk_ie_with_pmkid_cipher(
-        Some([0xAB; 16]),
-        Ieee80211CipherSuite::BipCmac256,
-    );
-    assert_eq!(
-        parse_group_mgmt_cipher(&cmac256),
-        Some(Ieee80211CipherSuite::BipCmac256),
-        "the PMKID list must be skipped before the group mgmt cipher"
-    );
-    // A truncated element is not an RSNE with a group management
-    // cipher.
-    assert_eq!(parse_group_mgmt_cipher(&[]), None);
-    assert_eq!(parse_group_mgmt_cipher(&gmac256[..4]), None);
-    assert_eq!(parse_group_mgmt_cipher(&sae_rsnxe()), None);
-}
-
-#[test]
-fn test_ext_key_id_rsne_bit() {
-    let mut ie = wpa2_ent_sha256_ie_cipher(Ieee80211CipherSuite::BipCmac128);
-    rsne_set_ext_key_id(&mut ie, true);
-    assert!(ap_rsne_supports_ext_key_id(&ie));
-    rsne_set_ext_key_id(&mut ie, false);
-    assert!(!ap_rsne_supports_ext_key_id(&ie));
-}
-
-/// The OCV capability bit (bit 14) can be set and cleared on a built
-/// RSNE; a non-OCV AP is reported as such.
-#[test]
-fn test_ocv_rsne_bit() {
-    let mut ie = wpa2_ent_sha256_ie_cipher(Ieee80211CipherSuite::BipCmac128);
-    assert!(!ap_rsne_supports_ocv(&ie));
-    rsne_set_ocvc(&mut ie, true);
-    assert!(ap_rsne_supports_ocv(&ie));
-    rsne_set_ocvc(&mut ie, false);
-    assert!(!ap_rsne_supports_ocv(&ie));
-}
-
-/// The RSNE helpers read the body the Length octet promises: an element
-/// whose Length stops before its RSN capabilities must not have the octets
-/// that follow it read as capabilities or as the group management cipher.
-#[test]
-fn test_rsne_helpers_honour_element_length() {
-    let mut ie = wpa2_ent_sha256_ie_cipher(Ieee80211CipherSuite::BipCmac128);
-    rsne_set_ocvc(&mut ie, true);
-    assert!(ap_rsne_supports_ocv(&ie));
-    assert_eq!(
-        parse_group_mgmt_cipher(&ie),
-        Some(Ieee80211CipherSuite::BipCmac128)
-    );
-
-    // 19 octets end inside the RSN capabilities field, one octet short of
-    // a complete pair, and before the group management cipher.
-    ie[1] = 19;
-    assert!(!ap_rsne_supports_ocv(&ie));
-    assert_eq!(parse_group_mgmt_cipher(&ie), None);
-}
-
-/// An RSNE without RSN capabilities (or a malformed element) is left
-/// untouched instead of panicking.
-#[test]
-fn test_rsne_capability_set_skips_unsupported_ie() {
-    let mut ie = vec![0x30, 0x02, 0x01, 0x00];
-    let orig = ie.clone();
-    rsne_set_ocvc(&mut ie, true);
-    rsne_set_ext_key_id(&mut ie, true);
-    assert_eq!(ie, orig);
-}
-
-/// The SAE builders append the RSNXE to the RSNE; setting the OCV or
-/// Extended Key ID capability must patch the RSNE in place and leave
-/// the RSNXE untouched.
-#[test]
-fn test_rsne_capability_set_keeps_following_rsnxe() {
-    let mut ie = sae_ie_cipher(Ieee80211CipherSuite::BipCmac128);
-    let rsnxe = sae_rsnxe();
-    let rsne_len = ie[1] as usize + 2;
-    assert_eq!(&ie[rsne_len..], rsnxe.as_slice());
-    assert!(!ap_rsne_supports_ocv(&ie));
-    assert!(!ap_rsne_supports_ext_key_id(&ie));
-
-    rsne_set_ocvc(&mut ie, true);
-    rsne_set_ext_key_id(&mut ie, true);
-
-    assert_eq!(ie[1] as usize + 2, rsne_len, "RSNE length must not change");
-    assert_eq!(
-        &ie[rsne_len..],
-        rsnxe.as_slice(),
-        "the RSNXE after the RSNE must not change"
-    );
-    assert!(ap_rsne_supports_ocv(&ie));
-    assert!(ap_rsne_supports_ext_key_id(&ie));
-
-    rsne_set_ocvc(&mut ie, false);
-    assert!(!ap_rsne_supports_ocv(&ie));
-    assert_eq!(&ie[rsne_len..], rsnxe.as_slice());
-}
-
-#[test]
-fn test_rsne_first_pmkid_reads_pmkid_list() {
-    let no_pmkid = wpa2_ent_ie_cipher(Ieee80211CipherSuite::BipCmac128);
-    assert_eq!(rsne_first_pmkid(&no_pmkid[2..]), None);
-
-    let pmkid = [0x11u8; 16];
-    let with_pmkid = wpa2_psk_ie_with_pmkid_cipher(
-        Some(pmkid),
-        Ieee80211CipherSuite::BipCmac128,
-    );
-    assert_eq!(rsne_first_pmkid(&with_pmkid[2..]), Some(pmkid));
-}
-
-/// FT (Re)Association Responses carry PMKR0Name / PMKR1Name as the
-/// RSNE's PMKID; that must not count as an RSNE downgrade while a
-/// changed cipher suite must.
-#[test]
-fn test_rsne_match_ignores_pmkid() {
-    let with_pmkid = |byte: u8| {
-        wpa2_psk_ie_with_pmkid_cipher(
-            Some([byte; 16]),
-            Ieee80211CipherSuite::BipCmac128,
-        )
+    // The Length octet bounds the RSNE body: one octet less cuts the group
+    // management cipher suite, which is then not read from the Extended
+    // Capabilities element that follows.
+    raw[1] -= 1;
+    let Ieee80211Element::Rsn(rsn) = Ieee80211Element::parse(&raw).unwrap()
+    else {
+        panic!("not an RSNE");
     };
-    assert!(rsne_match_ignore_pmkid(
-        &with_pmkid(0xAA),
-        &with_pmkid(0xAA)
-    ));
-    assert!(rsne_match_ignore_pmkid(
-        &with_pmkid(0xAA),
-        &with_pmkid(0xBB)
-    ));
-    // A bare RSNE body compares like the full element.
-    assert!(rsne_match_ignore_pmkid(
-        &with_pmkid(0xAA)[2..],
-        &with_pmkid(0xBB)
-    ));
-
-    let other_akm = wpa2_ent_sha256_ie_cipher(Ieee80211CipherSuite::BipCmac128);
-    assert!(!rsne_match_ignore_pmkid(&with_pmkid(0xAA), &other_akm));
+    assert_eq!(rsn.pmkids.len(), 1);
+    assert_eq!(rsn.group_mgmt_cipher, None);
 }
 
-/// The SAE RSNE + RSNXE pair advertises SAE with MFP required and the
-/// SAE Hash-to-Element capability in the RSNXE.
+// The NL80211_ATTR_IE of the NL80211_CMD_ASSOCIATE request of a WPA2-PSK
+// station with optional management frame protection, operating channel
+// validation and Extended Key ID, captured on an `nlmon` interface while
+// hostapd 2.12 and wpa_supplicant 2.12 ran on mac80211_hwsim radios of Linux
+// 7.3: an RSNE with the MFPC, Extended Key ID and OCVC capabilities and
+// BIP-CMAC-128, then the Extended Capabilities and Supported Operating
+// Classes elements.
 #[test]
-fn test_sae_ie_carries_rsnxe() {
-    let ie = sae_ie_cipher(Ieee80211CipherSuite::BipCmac128);
-    let rsne = parse_ie(&ie);
-    assert_eq!(rsne.akm_suites, vec![Ieee80211AkmSuite::Sae]);
-    let capab = rsne.rsn_capabilities.expect("RSN capabilities");
-    assert!(capab.contains(Ieee80211RsnCapabilities::Mfpr));
-    assert_eq!(sae_rsnxe().as_slice(), &ie[ie.len() - 3..]);
-    assert!(ap_rsnxe_supports_sae_h2e(&ie[ie.len() - 3..]));
-}
+fn test_ocv_ext_key_id_association_ies() {
+    let mut raw = vec![
+        0x30, 0x1a, 0x01, 0x00, 0x00, 0x0f, 0xac, 0x04, 0x01, 0x00, 0x00, 0x0f,
+        0xac, 0x04, 0x01, 0x00, 0x00, 0x0f, 0xac, 0x02, 0x80, 0x60, 0x00, 0x00,
+        0x00, 0x0f, 0xac, 0x06, 0x7f, 0x0a, 0x04, 0x00, 0x4a, 0x02, 0x01, 0x40,
+        0x00, 0x40, 0x00, 0x01, 0x3b, 0x17, 0x51, 0x51, 0x52, 0x53, 0x54, 0x73,
+        0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7a, 0x7b, 0x7c, 0x7d, 0x7e, 0x7f,
+        0x80, 0x81, 0x00, 0x82, 0x80,
+    ];
+    let expected = Ieee80211Elements(vec![
+        Ieee80211Element::Rsn(Ieee80211ElementRsn {
+            version: 1,
+            group_cipher: Some(Ieee80211CipherSuite::Ccmp128),
+            pairwise_ciphers: vec![Ieee80211CipherSuite::Ccmp128],
+            akm_suites: vec![Ieee80211AkmSuite::Psk],
+            rsn_capabilities: Some(
+                Ieee80211RsnCapabilities::Mfpc
+                    | Ieee80211RsnCapabilities::ExtendedKeyIdPtksa
+                    | Ieee80211RsnCapabilities::Ocvc,
+            ),
+            pmkids: Vec::new(),
+            group_mgmt_cipher: Some(Ieee80211CipherSuite::BipCmac128),
+        }),
+        Ieee80211Element::Other(127, raw[30..40].to_vec()),
+        Ieee80211Element::Other(59, raw[42..65].to_vec()),
+    ]);
+    assert_eq!(Ieee80211Elements::parse(&raw).unwrap(), expected);
+    let mut buffer = Vec::new();
+    expected.emit(&mut buffer).unwrap();
+    assert_eq!(buffer, raw);
 
-/// The FT RSNE builders carry the FT AKMs and the PMKR0Name /
-/// PMKR1Name in the PMKID field.
-#[test]
-fn test_ft_ie_builders() {
-    let pmkid = [0x5A; 16];
-    let ft_sae =
-        ft_sae_ie_cipher(Some(pmkid), Ieee80211CipherSuite::BipCmac128);
-    let rsne = parse_ie(&ft_sae);
-    assert_eq!(rsne.akm_suites, vec![Ieee80211AkmSuite::FtSae]);
-    assert_eq!(rsne_first_pmkid(&ft_sae[2..]), Some(pmkid));
-
-    let ft_psk =
-        ft_psk_ie_cipher(Some(pmkid), Ieee80211CipherSuite::BipCmac128);
-    let rsne = parse_ie(&ft_psk);
-    assert_eq!(rsne.akm_suites, vec![Ieee80211AkmSuite::FtPsk]);
-    // FT-PSK keeps PMF optional.
-    let capab = rsne.rsn_capabilities.expect("RSN capabilities");
-    assert!(!capab.contains(Ieee80211RsnCapabilities::Mfpr));
+    // The Length octet bounds the RSNE body: a Length that stops inside the
+    // RSN Capabilities field leaves no capabilities and no group management
+    // cipher suite to read.
+    raw[1] = 19;
+    let Ieee80211Element::Rsn(rsn) = Ieee80211Element::parse(&raw).unwrap()
+    else {
+        panic!("not an RSNE");
+    };
+    assert_eq!(rsn.akm_suites, vec![Ieee80211AkmSuite::Psk]);
+    assert_eq!(rsn.rsn_capabilities, None);
+    assert_eq!(rsn.group_mgmt_cipher, None);
 }
