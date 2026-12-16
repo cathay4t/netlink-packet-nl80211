@@ -20,7 +20,7 @@ use crate::{
     bytes::{append_u16_le, parse_u16_le},
     element::{Ieee80211ElementBuffer, ELEMENT_ID_VENDOR},
     mac::ETH_ALEN,
-    Ieee80211Element, Ieee80211Pmkid,
+    Ieee80211AkmSuite, Ieee80211Element, Ieee80211Pmkid,
 };
 
 /// OUI of the KDEs defined in IEEE 802.11-2024 `Table 12-10`.
@@ -38,8 +38,9 @@ const WFA_KDE_TYPE_TRANSITION_DISABLE: u8 = 0x20;
 /// Octets of the OUI and Data Type fields that start the body of every KDE
 /// (IEEE 802.11-2024 `Figure 12-37`).
 const KDE_HEADER_LEN: usize = 4;
-/// The Key ID subfield of the GTK KDE and of the Key ID KDE.
-const KEY_ID_MASK: u8 = 0b11;
+/// The Key ID subfield of the GTK KDE, of the Key ID KDE and of the Key Info
+/// field of the GTK subelement of the FTE.
+pub(crate) const KEY_ID_MASK: u8 = 0b11;
 /// Octets of the Key ID and Reserved fields of the GTK KDE.
 const GTK_KDE_HEADER_LEN: usize = 2;
 /// Octets of the Key ID and IPN fields of the IGTK and BIGTK KDEs.
@@ -60,9 +61,20 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211KeyData {
     fn parse(buf: &T) -> Result<Self, DecodeError> {
         let mut buf = buf.as_ref();
         let mut elements = Vec::new();
+        // The AKM of the RSNE gives the size of the MIC field of a following
+        // FTE.
+        let mut akm = None;
         while !buf.is_empty() && !is_padding(buf) {
             let (header, body) = Ieee80211ElementBuffer::split(buf)?;
-            elements.push(Ieee80211KeyDataElement::parse_body(header, body)?);
+            let element =
+                Ieee80211KeyDataElement::parse_body(header, body, akm)?;
+            if let Ieee80211KeyDataElement::Element(Ieee80211Element::Rsn(
+                rsn,
+            )) = &element
+            {
+                akm = rsn.negotiated_akm();
+            }
+            elements.push(element);
             buf = &buf[header.buffer_len()..];
         }
         Ok(Self(elements))
@@ -117,16 +129,21 @@ pub enum Ieee80211KeyDataElement {
 }
 
 impl Ieee80211KeyDataElement {
+    /// Parse the body of a KDE or element that follows an RSNE whose only
+    /// AKM is `akm`, which gives the size of the MIC field of an FTE.
     fn parse_body(
         header: &Ieee80211ElementBuffer,
         body: &[u8],
+        akm: Option<Ieee80211AkmSuite>,
     ) -> Result<Self, DecodeError> {
         if header.element_id == ELEMENT_ID_VENDOR {
             if let Some(kde) = Self::parse_kde(body) {
                 return Ok(kde);
             }
         }
-        Ok(Self::Element(Ieee80211Element::parse_body(header, body)?))
+        Ok(Self::Element(Ieee80211Element::parse_body_with_akm(
+            header, body, akm,
+        )?))
     }
 
     /// The KDE held by the body of a vendor specific element, `None` when
@@ -172,7 +189,7 @@ impl Ieee80211KeyDataElement {
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211KeyDataElement {
     fn parse(buf: &T) -> Result<Self, DecodeError> {
         let (header, body) = Ieee80211ElementBuffer::split(buf.as_ref())?;
-        Self::parse_body(header, body)
+        Self::parse_body(header, body, None)
     }
 }
 
@@ -235,7 +252,7 @@ impl Emitable for Ieee80211KeyDataElement {
 
 /// The Key ID subfield holding `key_id`, an error when `key_id` does not
 /// fit in its two bits.
-fn check_key_id(key_id: u8) -> Result<u8, EncodeError> {
+pub(crate) fn check_key_id(key_id: u8) -> Result<u8, EncodeError> {
     if key_id & !KEY_ID_MASK == 0 {
         Ok(key_id)
     } else {
@@ -424,6 +441,10 @@ impl Ieee80211Oci {
             return Some(Self::new(operating_class, channel, 0));
         }
         None
+    }
+
+    pub(crate) fn buffer_len(&self) -> usize {
+        size_of::<Ieee80211OciBuffer>()
     }
 
     /// Whether this OCI refers to the same primary channel as the given

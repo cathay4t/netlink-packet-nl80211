@@ -11,6 +11,7 @@ mod disconnect;
 mod eapol;
 mod element;
 mod feature;
+mod ft;
 mod kde;
 mod key;
 mod radar;

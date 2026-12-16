@@ -6,17 +6,16 @@ use crate::{
     ap_rsne_supports_ext_key_id, ap_rsne_supports_ocv,
     ap_rsnxe_supports_sae_h2e, ap_supports_btm, ap_supports_rm_neighbor_report,
     element::{Ieee80211ElementCountry, Ieee80211ElementSubBand},
-    find_ie, find_ie_pos, ft_psk_ie_cipher, ft_sae_ie_cipher,
-    ftie_auth_request, ie_at, mdie, parse_ftie, parse_group_mgmt_cipher,
-    parse_mdie, rsne_first_pmkid, rsne_match_ignore_pmkid, rsne_set_ext_key_id,
-    rsne_set_ocvc, sae_ie_cipher, sae_rsnxe, wpa2_ent_ie_cipher,
-    wpa2_ent_sha256_ie_cipher, wpa2_psk_ie_with_pmkid_cipher,
-    Ieee80211AkmSuite, Ieee80211CipherSuite, Ieee80211Element,
-    Ieee80211ElementBuffer, Ieee80211ElementCountryEnvironment,
-    Ieee80211ElementCountryTriplet, Ieee80211ElementRsn,
-    Ieee80211ElementRsnExt, Ieee80211RateAndSelector, Ieee80211RsnCapabilities,
-    Ieee80211RsnExtCapabilities, Nl80211Ssid, ELEMENT_ID_EXTENSION,
-    ELEMENT_ID_EXT_CAPAB, ELEMENT_ID_FTIE, ELEMENT_ID_MDIE,
+    find_ie, find_ie_pos, ft_psk_ie_cipher, ft_sae_ie_cipher, ie_at,
+    parse_group_mgmt_cipher, rsne_first_pmkid, rsne_match_ignore_pmkid,
+    rsne_set_ext_key_id, rsne_set_ocvc, sae_ie_cipher, sae_rsnxe,
+    wpa2_ent_ie_cipher, wpa2_ent_sha256_ie_cipher,
+    wpa2_psk_ie_with_pmkid_cipher, Ieee80211AkmSuite, Ieee80211CipherSuite,
+    Ieee80211Element, Ieee80211ElementBuffer,
+    Ieee80211ElementCountryEnvironment, Ieee80211ElementCountryTriplet,
+    Ieee80211ElementRsn, Ieee80211ElementRsnExt, Ieee80211RateAndSelector,
+    Ieee80211RsnCapabilities, Ieee80211RsnExtCapabilities, Nl80211Ssid,
+    ELEMENT_ID_EXTENSION, ELEMENT_ID_EXT_CAPAB, ELEMENT_ID_MDIE,
     ELEMENT_ID_RM_ENABLED_CAPAB, ELEMENT_ID_RSN,
 };
 
@@ -504,34 +503,4 @@ fn test_ft_ie_builders() {
     // FT-PSK keeps PMF optional.
     let capab = rsne.rsn_capabilities.expect("RSN capabilities");
     assert!(!capab.contains(Ieee80211RsnCapabilities::Mfpr));
-}
-
-/// The MDIE builder and parser are inverses.
-#[test]
-fn test_mdie_roundtrip() {
-    let elem = mdie([0x02, 0x03], 0x04);
-    assert_eq!(elem, vec![ELEMENT_ID_MDIE, 3, 0x02, 0x03, 0x04]);
-    assert_eq!(parse_mdie(&elem[2..]), Some(([0x02, 0x03], 0x04)));
-    assert_eq!(parse_mdie(&[0x02]), None);
-}
-
-/// The over-the-air FT Authentication request FTIE carries a zeroed MIC
-/// and ANonce, the SNonce and the R0KH-ID subelement.
-#[test]
-fn test_ftie_auth_request_roundtrip() {
-    let snonce = [0x11u8; 32];
-    let r0kh_id = [0x01u8, 0x02, 0x03, 0x04, 0x05, 0x06];
-    let elem = ftie_auth_request(&snonce, &r0kh_id);
-    assert_eq!(elem[0], ELEMENT_ID_FTIE);
-
-    let ftie = parse_ftie(&elem[2..]).expect("parse FTIE");
-    assert_eq!(ftie.mic, [0u8; 16]);
-    assert_eq!(ftie.anonce, [0u8; 32]);
-    assert_eq!(ftie.snonce, snonce);
-    assert_eq!(ftie.r0kh_id.as_deref(), Some(r0kh_id.as_slice()));
-    assert_eq!(ftie.r1kh_id, None);
-    assert_eq!(ftie.gtk, None);
-
-    // An FTIE shorter than the fixed part is rejected.
-    assert_eq!(parse_ftie(&[]), None);
 }

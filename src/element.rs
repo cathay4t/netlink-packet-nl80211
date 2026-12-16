@@ -4,14 +4,15 @@ use std::mem::size_of;
 
 use netlink_packet_core::{
     append_bytes, append_u8, parse_u8, DecodeError, EmitWriter, Emitable,
-    EncodeError, ErrorContext, Parseable,
+    EncodeError, ErrorContext, Parseable, ParseableParametrized,
 };
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
 use crate::{
     bytes::{append_u16_le, append_u32_be, parse_u16_le},
-    Ieee80211ElementHeCap, Ieee80211ElementHtCap, Ieee80211ElementVhtCap,
-    Nl80211Ssid,
+    Ieee80211ElementFastBssTransition, Ieee80211ElementHeCap,
+    Ieee80211ElementHtCap, Ieee80211ElementMobilityDomain,
+    Ieee80211ElementVhtCap, Nl80211Ssid,
 };
 
 /// [Ieee80211Elements] Vec
@@ -32,13 +33,20 @@ impl Ieee80211Elements {
         let buf = buf.as_ref();
         let mut offset = 0;
         let mut ret = Vec::new();
+        // The AKM of the RSNE gives the size of the MIC field of a following
+        // FTE.
+        let mut akm = None;
         // An element that is not complete - trailing bytes that are too
         // short for their Length field - ends the parse.
         while let Ok((header, body)) =
             Ieee80211ElementBuffer::split(&buf[offset..])
         {
-            let element = Ieee80211Element::parse_body(header, body)?;
+            let element =
+                Ieee80211Element::parse_body_with_akm(header, body, akm)?;
             offset += header.buffer_len();
+            if let Ieee80211Element::Rsn(rsn) = &element {
+                akm = rsn.negotiated_akm();
+            }
             ret.push(element);
         }
         Ok(Self(ret))
@@ -78,11 +86,11 @@ const ELEMENT_ID_COUNTRY: u8 = 7;
 const ELEMENT_ID_HT_CAP: u8 = 45;
 /// Element ID of the RSNE (IEEE 802.11-2020 9.4.2.25).
 pub const ELEMENT_ID_RSN: u8 = 48;
-/// Element ID of the Mobility Domain element (IEEE 802.11-2020
-/// 9.4.2.47).
+/// Element ID of the Mobility Domain element (IEEE 802.11-2024
+/// 9.4.2.45).
 pub const ELEMENT_ID_MDIE: u8 = 54;
-/// Element ID of the Fast BSS Transition element (IEEE 802.11-2020
-/// 9.4.2.48).
+/// Element ID of the Fast BSS Transition element (IEEE 802.11-2024
+/// 9.4.2.46).
 pub const ELEMENT_ID_FTIE: u8 = 55;
 /// Element ID of the RM Enabled Capabilities element (IEEE
 /// 802.11-2020 9.4.2.43).
@@ -205,6 +213,8 @@ pub enum Ieee80211Element {
     Country(Ieee80211ElementCountry),
     HtCapability(Ieee80211ElementHtCap),
     Rsn(Ieee80211ElementRsn),
+    MobilityDomain(Ieee80211ElementMobilityDomain),
+    FastBssTransition(Ieee80211ElementFastBssTransition),
     /// Extended RSN Capabilities (RSNXE), e.g. the SAE Hash-to-Element
     /// indicator.
     RsnExt(Ieee80211ElementRsnExt),
@@ -224,6 +234,8 @@ impl Ieee80211Element {
             Self::Channel(_) => ELEMENT_ID_CHANNEL,
             Self::Country(_) => ELEMENT_ID_COUNTRY,
             Self::Rsn(_) => ELEMENT_ID_RSN,
+            Self::MobilityDomain(_) => ELEMENT_ID_MDIE,
+            Self::FastBssTransition(_) => ELEMENT_ID_FTIE,
             Self::RsnExt(_) => ELEMENT_ID_RSN_EXT,
             Self::Vendor(_) => ELEMENT_ID_VENDOR,
             Self::HtCapability(_) => ELEMENT_ID_HT_CAP,
@@ -241,6 +253,8 @@ impl Ieee80211Element {
             Self::Channel(_) => 1,
             Self::Country(v) => v.buffer_len() as u8,
             Self::Rsn(v) => v.buffer_len() as u8,
+            Self::MobilityDomain(v) => v.buffer_len() as u8,
+            Self::FastBssTransition(v) => v.buffer_len() as u8,
             Self::RsnExt(v) => v.buffer_len() as u8,
             Self::Vendor(v) => v.len() as u8,
             Self::HtCapability(_) => Ieee80211ElementHtCap::LENGTH as u8,
@@ -258,6 +272,16 @@ impl Ieee80211Element {
     pub fn parse_body(
         header: &Ieee80211ElementBuffer,
         body: &[u8],
+    ) -> Result<Self, DecodeError> {
+        Self::parse_body_with_akm(header, body, None)
+    }
+
+    /// [`Self::parse_body`] for an element that follows an RSNE whose only
+    /// AKM is `akm`, which gives the size of the MIC field of an FTE.
+    pub(crate) fn parse_body_with_akm(
+        header: &Ieee80211ElementBuffer,
+        body: &[u8],
+        akm: Option<Ieee80211AkmSuite>,
     ) -> Result<Self, DecodeError> {
         Ok(match header.element_id {
             // IEEE 802.11 SSID holds 0..32 arbitrary octets, store the
@@ -278,6 +302,17 @@ impl Ieee80211Element {
                 Self::Country(Ieee80211ElementCountry::parse(body)?)
             }
             ELEMENT_ID_RSN => Self::Rsn(Ieee80211ElementRsn::parse(body)?),
+            ELEMENT_ID_MDIE => Self::MobilityDomain(
+                Ieee80211ElementMobilityDomain::parse(body)?,
+            ),
+            ELEMENT_ID_FTIE => Self::FastBssTransition(match akm {
+                Some(akm) => {
+                    Ieee80211ElementFastBssTransition::parse_with_param(
+                        body, akm,
+                    )?
+                }
+                None => Ieee80211ElementFastBssTransition::parse(body)?,
+            }),
             ELEMENT_ID_RSN_EXT => {
                 Self::RsnExt(Ieee80211ElementRsnExt::parse(body)?)
             }
@@ -349,6 +384,8 @@ impl Emitable for Ieee80211Element {
             Self::Channel(v) => append_u8(out, *v),
             Self::Country(v) => v.emit_nested(out)?,
             Self::Rsn(v) => v.emit_nested(out)?,
+            Self::MobilityDomain(v) => v.emit_nested(out)?,
+            Self::FastBssTransition(v) => v.emit_nested(out)?,
             Self::RsnExt(v) => v.emit_nested(out)?,
             Self::Vendor(v) => append_bytes(out, v.as_slice()),
             Self::HtCapability(v) => v.emit_nested(out)?,
@@ -701,6 +738,15 @@ impl Default for Ieee80211ElementRsn {
 }
 
 impl Ieee80211ElementRsn {
+    /// The AKM of a frame sent once an AKM is negotiated, when this RSNE
+    /// lists exactly one AKM.
+    pub(crate) fn negotiated_akm(&self) -> Option<Ieee80211AkmSuite> {
+        match self.akm_suites.as_slice() {
+            [akm] => Some(*akm),
+            _ => None,
+        }
+    }
+
     pub fn parse(payload: &[u8]) -> Result<Self, DecodeError> {
         // Per IEEE 802.11-2024 9.4.2.23.1 the RSNE contains up to and
         // including the mandatory 2-octet Version field; every field after it
@@ -1935,162 +1981,6 @@ pub fn ft_psk_ie_cipher(
     mgmt_cipher: Ieee80211CipherSuite,
 ) -> Vec<u8> {
     ft_psk_rsne_cipher(pmkid, mgmt_cipher)
-}
-
-/// Build a Mobility Domain element: MDID (2) || FT Capability and
-/// Policy (1). `ft_capab` is normally echoed from the target AP's MDIE.
-pub fn mdie(mdid: [u8; 2], ft_capab: u8) -> Vec<u8> {
-    vec![ELEMENT_ID_MDIE, 3, mdid[0], mdid[1], ft_capab]
-}
-
-/// Parse a Mobility Domain element body: (MDID, FT capability/policy).
-pub fn parse_mdie(body: &[u8]) -> Option<([u8; 2], u8)> {
-    if body.len() < 3 {
-        return None;
-    }
-    Some(([body[0], body[1]], body[2]))
-}
-
-/// FTIE subelement identifiers (IEEE 802.11-2020 9.4.2.48).
-const FTIE_SUBELEM_R1KH_ID: u8 = 1;
-const FTIE_SUBELEM_GTK: u8 = 2;
-const FTIE_SUBELEM_R0KH_ID: u8 = 3;
-const FTIE_SUBELEM_IGTK: u8 = 4;
-const FTIE_SUBELEM_BIGTK: u8 = 6;
-
-/// Build the FTIE of an over-the-air FT Authentication request
-/// (transaction 1): SNonce and the R0KH-ID subelement, with the MIC
-/// left zeroed. The first FT authentication frame carries no MIC
-/// (wpa_supplicant's `wpa_ft_prepare_auth_request` does the same).
-pub fn ftie_auth_request(snonce: &[u8; 32], r0kh_id: &[u8]) -> Vec<u8> {
-    let body_len = 2 + 16 + 32 + 32 + 2 + r0kh_id.len();
-    let mut e = Vec::with_capacity(2 + body_len);
-    e.push(ELEMENT_ID_FTIE);
-    e.push(body_len as u8);
-    // MIC Control: MIC length code 0 (= 16 octets), element count 0.
-    e.extend_from_slice(&[0, 0]);
-    e.extend_from_slice(&[0u8; 16]); // MIC (zero)
-    e.extend_from_slice(&[0u8; 32]); // ANonce (zero in the request)
-    e.extend_from_slice(snonce);
-    e.push(FTIE_SUBELEM_R0KH_ID);
-    e.push(r0kh_id.len() as u8);
-    e.extend_from_slice(r0kh_id);
-    e
-}
-
-/// A group key delivered in an FTIE subelement (GTK / IGTK / BIGTK),
-/// still AES-Key-Wrapped with the KEK.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct Ieee80211FtKeySubelem {
-    /// Key index: the GTK index (0-3) for a GTK subelement, the full
-    /// key index (4-7) for IGTK / BIGTK.
-    pub key_index: u8,
-    /// Receive sequence counter: RSC (8 octets) for the GTK, IPN/BIPN
-    /// (6 octets) for IGTK / BIGTK.
-    pub rsc: Vec<u8>,
-    /// The key, still AES-Key-Wrapped with the KEK.
-    pub wrapped_key: Vec<u8>,
-}
-
-/// Parsed Fast BSS Transition element (IEEE 802.11-2020 9.4.2.48).
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct Ieee80211FtIe {
-    /// MIC Control field: MIC length code and element count.
-    pub mic_control: [u8; 2],
-    /// MIC over the FT reassociation data.
-    pub mic: [u8; 16],
-    /// ANonce of the authenticator.
-    pub anonce: [u8; 32],
-    /// SNonce of the supplicant.
-    pub snonce: [u8; 32],
-    /// R0KH-ID subelement, when present.
-    pub r0kh_id: Option<Vec<u8>>,
-    /// R1KH-ID subelement, when present.
-    pub r1kh_id: Option<[u8; 6]>,
-    /// GTK subelement, when present.
-    pub gtk: Option<Ieee80211FtKeySubelem>,
-    /// IGTK subelement, when present.
-    pub igtk: Option<Ieee80211FtKeySubelem>,
-    /// BIGTK subelement, when present.
-    pub bigtk: Option<Ieee80211FtKeySubelem>,
-}
-
-fn parse_ft_key_subelem(
-    body: &[u8],
-    rsc_len: usize,
-) -> Option<Ieee80211FtKeySubelem> {
-    if rsc_len == 8 {
-        // GTK: Key Info[2] | Key Length[1] | RSC[8] | wrapped Key
-        // (IEEE 802.11-2020 9.4.2.48.3); only the first 6 RSC octets
-        // are the actual CCMP receive counter.
-        if body.len() < 11 {
-            return None;
-        }
-        let key_index = u16::from_le_bytes([body[0], body[1]]) & 0x03;
-        Some(Ieee80211FtKeySubelem {
-            key_index: key_index as u8,
-            rsc: body[3..9].to_vec(),
-            wrapped_key: body[11..].to_vec(),
-        })
-    } else {
-        // IGTK / BIGTK: Key Info[2] | IPN[6] | Key Length[1] | wrapped
-        // Key. Key Info carries the full key index (4-7), not a GTK
-        // index masked to two bits.
-        if body.len() < 9 {
-            return None;
-        }
-        let key_index = u16::from_le_bytes([body[0], body[1]]) as u8;
-        Some(Ieee80211FtKeySubelem {
-            key_index,
-            rsc: body[2..8].to_vec(),
-            wrapped_key: body[9..].to_vec(),
-        })
-    }
-}
-
-/// Parse a Fast BSS Transition element body (after the IE header).
-pub fn parse_ftie(body: &[u8]) -> Option<Ieee80211FtIe> {
-    // Fixed part: MIC Control(2) || MIC(16) || ANonce(32) || SNonce(32).
-    if body.len() < 2 + 16 + 32 + 32 {
-        return None;
-    }
-    let mut ftie = Ieee80211FtIe {
-        mic_control: [body[0], body[1]],
-        mic: body[2..18].try_into().unwrap(),
-        anonce: body[18..50].try_into().unwrap(),
-        snonce: body[50..82].try_into().unwrap(),
-        r0kh_id: None,
-        r1kh_id: None,
-        gtk: None,
-        igtk: None,
-        bigtk: None,
-    };
-
-    let mut pos = 82;
-    while pos + 2 <= body.len() {
-        let id = body[pos];
-        let len = body[pos + 1] as usize;
-        let start = pos + 2;
-        let end = start + len;
-        if end > body.len() {
-            break;
-        }
-        let sub = &body[start..end];
-        match id {
-            FTIE_SUBELEM_R0KH_ID => ftie.r0kh_id = Some(sub.to_vec()),
-            FTIE_SUBELEM_R1KH_ID if len == 6 => {
-                ftie.r1kh_id = Some(sub.try_into().unwrap());
-            }
-            FTIE_SUBELEM_GTK => ftie.gtk = parse_ft_key_subelem(sub, 8),
-            FTIE_SUBELEM_IGTK => ftie.igtk = parse_ft_key_subelem(sub, 6),
-            FTIE_SUBELEM_BIGTK => ftie.bigtk = parse_ft_key_subelem(sub, 6),
-            _ => {}
-        }
-        pos = end;
-    }
-    Some(ftie)
 }
 
 /// Compare two RSNE elements semantically while ignoring the PMKID

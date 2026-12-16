@@ -24,6 +24,7 @@ mod event_status;
 mod ext_cap;
 mod feature;
 mod frame;
+mod ft;
 mod iface;
 mod key;
 mod mac;
@@ -70,8 +71,7 @@ pub use self::{
         ap_supports_rm_neighbor_report, find_ie, find_ie_pos, ft_psk_ie_cipher,
         ft_psk_rsne_cipher, ft_sae_ext_key_ie_cipher,
         ft_sae_ext_key_rsne_cipher, ft_sae_ie_cipher, ft_sae_rsne_cipher,
-        ftie_auth_request, ie_at, mdie, owe_ie_cipher, parse_ftie,
-        parse_group_mgmt_cipher, parse_mdie, rsne_first_pmkid,
+        ie_at, owe_ie_cipher, parse_group_mgmt_cipher, rsne_first_pmkid,
         rsne_match_ignore_pmkid, rsne_set_ext_key_id, rsne_set_ocvc,
         sae_ext_key_ie_cipher, sae_ext_key_ie_with_pmkid_cipher, sae_ie_cipher,
         sae_ie_with_pmkid_cipher, sae_rsnxe, wpa2_ent_ie_cipher,
@@ -82,11 +82,11 @@ pub use self::{
         Ieee80211ElementCountry, Ieee80211ElementCountryEnvironment,
         Ieee80211ElementCountryTriplet, Ieee80211ElementOperating,
         Ieee80211ElementRsn, Ieee80211ElementRsnExt, Ieee80211ElementSubBand,
-        Ieee80211Elements, Ieee80211FtIe, Ieee80211FtKeySubelem,
-        Ieee80211Pmkid, Ieee80211RateAndSelector, Ieee80211RsnCapabilities,
-        Ieee80211RsnExtCapabilities, ELEMENT_ID_EXTENSION,
-        ELEMENT_ID_EXT_CAPAB, ELEMENT_ID_FTIE, ELEMENT_ID_MDIE,
-        ELEMENT_ID_RM_ENABLED_CAPAB, ELEMENT_ID_RSN, ELEMENT_ID_RSN_EXT,
+        Ieee80211Elements, Ieee80211Pmkid, Ieee80211RateAndSelector,
+        Ieee80211RsnCapabilities, Ieee80211RsnExtCapabilities,
+        ELEMENT_ID_EXTENSION, ELEMENT_ID_EXT_CAPAB, ELEMENT_ID_FTIE,
+        ELEMENT_ID_MDIE, ELEMENT_ID_RM_ENABLED_CAPAB, ELEMENT_ID_RSN,
+        ELEMENT_ID_RSN_EXT,
     },
     event_status::{Ieee80211ReasonCode, Ieee80211StatusCode},
     ext_cap::{
@@ -112,6 +112,12 @@ pub use self::{
         Ieee80211FrameTypeExt, Ieee80211FrameTypeMgmt,
         Ieee80211NeighborReportEntry, Ieee80211NeighborReportRequest,
         Ieee80211NeighborReportResponse, Nl80211IfaceFrameType,
+    },
+    ft::{
+        Ieee80211ElementFastBssTransition, Ieee80211ElementMobilityDomain,
+        Ieee80211FtCapabilities, Ieee80211FtGtkSubelement,
+        Ieee80211FtMgmtKeySubelement, Ieee80211FtMicLength,
+        Ieee80211FtSubelement,
     },
     iface::{
         Nl80211IfaceComb, Nl80211IfaceCombAttribute, Nl80211IfaceCombLimit,
