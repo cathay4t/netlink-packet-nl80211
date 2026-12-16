@@ -1,46 +1,363 @@
 // SPDX-License-Identifier: MIT
 
-//! EAPOL-Key key data KDEs and IEs (IEEE 802.11-2020 §12.7.2).
+//! The Key Data field of EAPOL-Key frames (IEEE 802.11-2024 12.7.2).
 //!
-//! The (decrypted) key data field of the 4-way handshake Message 3 and
-//! of the group-key handshake is a sequence of KDEs - vendor elements
-//! with the IEEE OUI 00-0F-AC or the WFA OUI 50-6F-9A - and plain
-//! information elements. The parsers here extract the GTK, IGTK and
-//! BIGTK KDEs, the WFA Transition Disable KDE, the Extended Key ID KDE,
-//! the AP's RSNE / RSNXE and the Operating Channel Information (OCI)
-//! KDE used by Operating Channel Validation. The key itself is not
-//! touched: unwrapping the GTK and the handshake state machine stay with
-//! the caller.
+//! The Key Data field is a sequence of KDEs - vendor specific elements with
+//! the IEEE 802.11 OUI 00-0F-AC or another OUI, such as the Wi-Fi Alliance
+//! OUI 50-6F-9A - and elements such as the RSNE. Key Data that is encrypted
+//! (the Encrypted Key Data bit of the Key Information field) has to be
+//! decrypted before parsing it.
 
 use std::mem::size_of;
 
-use netlink_packet_core::DecodeError;
+use netlink_packet_core::{
+    append_bytes, append_u8, parse_mac, DecodeError, EmitWriter, Emitable,
+    EncodeError, EncodeErrorKind, Parseable,
+};
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
-use crate::element::{
-    Ieee80211ElementBuffer, ELEMENT_ID_RSN, ELEMENT_ID_RSN_EXT,
-    ELEMENT_ID_VENDOR,
+use crate::{
+    bytes::{append_u16_le, parse_u16_le},
+    element::{Ieee80211ElementBuffer, ELEMENT_ID_VENDOR},
+    mac::ETH_ALEN,
+    Ieee80211Element, Ieee80211Pmkid,
 };
 
-/// The IEEE (802.11) OUI carried by the KDEs defined in IEEE
-/// 802.11-2020 §12.7.2.
+/// OUI of the KDEs defined in IEEE 802.11-2024 `Table 12-10`.
 const KDE_OUI: [u8; 3] = [0x00, 0x0F, 0xAC];
-/// The Wi-Fi Alliance OUI, used by the Transition Disable KDE.
+/// Wi-Fi Alliance OUI, used by the Transition Disable KDE.
 const WFA_OUI: [u8; 3] = [0x50, 0x6F, 0x9A];
 const KDE_TYPE_GTK: u8 = 1;
+const KDE_TYPE_MAC_ADDRESS: u8 = 3;
+const KDE_TYPE_PMKID: u8 = 4;
 const KDE_TYPE_IGTK: u8 = 9;
 const KDE_TYPE_KEY_ID: u8 = 10;
-/// KDE type of the OCI (Operating Channel Information) KDE.
 const KDE_TYPE_OCI: u8 = 13;
 const KDE_TYPE_BIGTK: u8 = 14;
 const WFA_KDE_TYPE_TRANSITION_DISABLE: u8 = 0x20;
+/// Octets of the OUI and Data Type fields that start the body of every KDE
+/// (IEEE 802.11-2024 `Figure 12-37`).
+const KDE_HEADER_LEN: usize = 4;
+/// The Key ID subfield of the GTK KDE and of the Key ID KDE.
+const KEY_ID_MASK: u8 = 0b11;
+/// Octets of the Key ID and Reserved fields of the GTK KDE.
+const GTK_KDE_HEADER_LEN: usize = 2;
+/// Octets of the Key ID and IPN fields of the IGTK and BIGTK KDEs.
+const MGMT_KEY_KDE_HEADER_LEN: usize = 8;
+/// Octets of the Key ID KDE data.
+const KEY_ID_KDE_LEN: usize = 2;
 
-/// Raw wire layout of an Operating Channel Information (OCI) KDE
-/// payload (IEEE 802.11-2020 §12.7.2.3, KDE type 13):
+/// The Key Data field of an EAPOL-Key frame: its KDEs and elements in wire
+/// order (IEEE 802.11-2024 12.7.2).
 ///
-/// ```text
-/// Operating Class (1) | Channel Number (1) | Channel Width Segment (1)
-/// ```
+/// Parsing ignores the padding added before the NIST AES key wrap, a 0xdd
+/// octet followed by zero or more 0x00 octets. Emitting does not add the
+/// padding: the caller pads the Key Data before encrypting it.
+#[derive(Debug, PartialEq, Eq, Clone, Default)]
+pub struct Ieee80211KeyData(pub Vec<Ieee80211KeyDataElement>);
+
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211KeyData {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let mut buf = buf.as_ref();
+        let mut elements = Vec::new();
+        while !buf.is_empty() && !is_padding(buf) {
+            let (header, body) = Ieee80211ElementBuffer::split(buf)?;
+            elements.push(Ieee80211KeyDataElement::parse_body(header, body)?);
+            buf = &buf[header.buffer_len()..];
+        }
+        Ok(Self(elements))
+    }
+}
+
+impl Emitable for Ieee80211KeyData {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        for element in &self.0 {
+            element.emit_nested(out)?;
+        }
+        Ok(())
+    }
+}
+
+/// Whether `buf` is the Key Data padding: 0xdd followed by zero or more
+/// 0x00 octets.
+fn is_padding(buf: &[u8]) -> bool {
+    buf.split_first().is_some_and(|(first, rest)| {
+        *first == ELEMENT_ID_VENDOR && rest.iter().all(|octet| *octet == 0)
+    })
+}
+
+/// A KDE or an element of the Key Data field of an EAPOL-Key frame (IEEE
+/// 802.11-2024 12.7.2).
+#[derive(Debug, PartialEq, Eq, Clone)]
+#[non_exhaustive]
+pub enum Ieee80211KeyDataElement {
+    /// GTK KDE (00-0F-AC:1).
+    Gtk(Ieee80211GtkKde),
+    /// MAC address KDE (00-0F-AC:3), e.g. the MLD MAC address of the
+    /// sender.
+    MacAddress([u8; ETH_ALEN]),
+    /// PMKID KDE (00-0F-AC:4).
+    Pmkid(Ieee80211Pmkid),
+    /// IGTK KDE (00-0F-AC:9).
+    Igtk(Ieee80211MgmtKeyKde),
+    /// Key ID KDE (00-0F-AC:10): the key ID, 0 or 1, the Authenticator
+    /// selected for the pairwise key with Extended Key ID.
+    KeyId(u8),
+    /// OCI KDE (00-0F-AC:13).
+    Oci(Ieee80211Oci),
+    /// BIGTK KDE (00-0F-AC:14).
+    Bigtk(Ieee80211MgmtKeyKde),
+    /// Wi-Fi Alliance Transition Disable KDE (50-6F-9A:32) with a
+    /// one-octet Transition Disable Bitmap.
+    TransitionDisable(Ieee80211TransitionDisable),
+    /// An element, such as the RSNE or the RSNXE. A KDE not listed above,
+    /// or one whose length does not match its format, is kept as
+    /// [`Ieee80211Element::Vendor`].
+    Element(Ieee80211Element),
+}
+
+impl Ieee80211KeyDataElement {
+    fn parse_body(
+        header: &Ieee80211ElementBuffer,
+        body: &[u8],
+    ) -> Result<Self, DecodeError> {
+        if header.element_id == ELEMENT_ID_VENDOR {
+            if let Some(kde) = Self::parse_kde(body) {
+                return Ok(kde);
+            }
+        }
+        Ok(Self::Element(Ieee80211Element::parse_body(header, body)?))
+    }
+
+    /// The KDE held by the body of a vendor specific element, `None` when
+    /// the KDE is unknown or its data does not match the KDE format.
+    fn parse_kde(body: &[u8]) -> Option<Self> {
+        let (&[oui0, oui1, oui2, data_type], data) =
+            body.split_first_chunk::<KDE_HEADER_LEN>()?;
+        Some(match ([oui0, oui1, oui2], data_type) {
+            (KDE_OUI, KDE_TYPE_GTK) => {
+                Self::Gtk(Ieee80211GtkKde::parse(data).ok()?)
+            }
+            (KDE_OUI, KDE_TYPE_MAC_ADDRESS) => {
+                Self::MacAddress(parse_mac(data).ok()?)
+            }
+            (KDE_OUI, KDE_TYPE_PMKID)
+                if data.len() == Ieee80211Pmkid::LENGTH =>
+            {
+                Self::Pmkid(Ieee80211Pmkid::parse(data).ok()?)
+            }
+            (KDE_OUI, KDE_TYPE_IGTK) => {
+                Self::Igtk(Ieee80211MgmtKeyKde::parse(data).ok()?)
+            }
+            (KDE_OUI, KDE_TYPE_KEY_ID) if data.len() == KEY_ID_KDE_LEN => {
+                Self::KeyId(data[0] & KEY_ID_MASK)
+            }
+            (KDE_OUI, KDE_TYPE_OCI) => {
+                Self::Oci(Ieee80211Oci::parse(data).ok()?)
+            }
+            (KDE_OUI, KDE_TYPE_BIGTK) => {
+                Self::Bigtk(Ieee80211MgmtKeyKde::parse(data).ok()?)
+            }
+            (WFA_OUI, WFA_KDE_TYPE_TRANSITION_DISABLE) => match data {
+                [bitmap] => Self::TransitionDisable(
+                    Ieee80211TransitionDisable::from_bits_retain(*bitmap),
+                ),
+                _ => return None,
+            },
+            _ => return None,
+        })
+    }
+}
+
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211KeyDataElement {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let (header, body) = Ieee80211ElementBuffer::split(buf.as_ref())?;
+        Self::parse_body(header, body)
+    }
+}
+
+impl Emitable for Ieee80211KeyDataElement {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        let mut data = Vec::new();
+        let (oui, data_type) = match self {
+            Self::Gtk(v) => {
+                v.emit(&mut data)?;
+                (KDE_OUI, KDE_TYPE_GTK)
+            }
+            Self::MacAddress(v) => {
+                data.extend_from_slice(v);
+                (KDE_OUI, KDE_TYPE_MAC_ADDRESS)
+            }
+            Self::Pmkid(v) => {
+                data.extend_from_slice(&v.0);
+                (KDE_OUI, KDE_TYPE_PMKID)
+            }
+            Self::Igtk(v) => {
+                v.emit(&mut data)?;
+                (KDE_OUI, KDE_TYPE_IGTK)
+            }
+            Self::KeyId(v) => {
+                data.extend_from_slice(&[check_key_id(*v)?, 0]);
+                (KDE_OUI, KDE_TYPE_KEY_ID)
+            }
+            Self::Oci(v) => {
+                v.emit(&mut data)?;
+                (KDE_OUI, KDE_TYPE_OCI)
+            }
+            Self::Bigtk(v) => {
+                v.emit(&mut data)?;
+                (KDE_OUI, KDE_TYPE_BIGTK)
+            }
+            Self::TransitionDisable(v) => {
+                data.push(v.bits());
+                (WFA_OUI, WFA_KDE_TYPE_TRANSITION_DISABLE)
+            }
+            Self::Element(v) => return v.emit_nested(out),
+        };
+        let length =
+            u8::try_from(KDE_HEADER_LEN + data.len()).map_err(|_| {
+                EncodeError::too_large(format!(
+                    "KDE {oui:02x?}:{data_type} does not fit in an element: \
+                     {} octets of data",
+                    data.len()
+                ))
+            })?;
+        append_bytes(
+            out,
+            Ieee80211ElementBuffer::new(ELEMENT_ID_VENDOR, length).as_bytes(),
+        );
+        append_bytes(out, &oui);
+        append_u8(out, data_type);
+        append_bytes(out, &data);
+        Ok(())
+    }
+}
+
+/// The Key ID subfield holding `key_id`, an error when `key_id` does not
+/// fit in its two bits.
+fn check_key_id(key_id: u8) -> Result<u8, EncodeError> {
+    if key_id & !KEY_ID_MASK == 0 {
+        Ok(key_id)
+    } else {
+        Err(EncodeError::new(
+            EncodeErrorKind::InvalidValue,
+            format!("Key ID {key_id} does not fit in the 2-bit Key ID field"),
+        ))
+    }
+}
+
+/// Data of the GTK KDE (IEEE 802.11-2024 `Figure 12-38`).
+#[derive(Debug, PartialEq, Eq, Clone)]
+#[non_exhaustive]
+pub struct Ieee80211GtkKde {
+    /// Key ID of the GTK, 0 to 3.
+    pub key_id: u8,
+    /// The GTK.
+    pub gtk: Vec<u8>,
+}
+
+impl Ieee80211GtkKde {
+    pub fn new(key_id: u8, gtk: Vec<u8>) -> Self {
+        Self { key_id, gtk }
+    }
+}
+
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211GtkKde {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let buf = buf.as_ref();
+        let (&[key_info, _], gtk) = buf
+            .split_first_chunk::<GTK_KDE_HEADER_LEN>()
+            .ok_or_else(|| {
+                DecodeError::buffer_too_small(buf.len(), GTK_KDE_HEADER_LEN)
+            })?;
+        Ok(Self {
+            key_id: key_info & KEY_ID_MASK,
+            gtk: gtk.to_vec(),
+        })
+    }
+}
+
+impl Emitable for Ieee80211GtkKde {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        append_u8(out, check_key_id(self.key_id)?);
+        append_u8(out, 0);
+        append_bytes(out, &self.gtk);
+        Ok(())
+    }
+}
+
+/// Data of the IGTK KDE or of the BIGTK KDE (IEEE 802.11-2024
+/// `Figure 12-44` and `Figure 12-49`).
+#[derive(Debug, PartialEq, Eq, Clone)]
+#[non_exhaustive]
+pub struct Ieee80211MgmtKeyKde {
+    /// Key ID: 4 or 5 for an IGTK, 6 or 7 for a BIGTK.
+    pub key_id: u16,
+    /// The IPN of an IGTK or the BIPN of a BIGTK: the initial value of the
+    /// receive replay counter, least significant octet first.
+    pub ipn: [u8; 6],
+    /// The IGTK or BIGTK.
+    pub key: Vec<u8>,
+}
+
+impl Ieee80211MgmtKeyKde {
+    pub fn new(key_id: u16, ipn: [u8; 6], key: Vec<u8>) -> Self {
+        Self { key_id, ipn, key }
+    }
+}
+
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211MgmtKeyKde {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let buf = buf.as_ref();
+        let (header, key) = buf
+            .split_first_chunk::<MGMT_KEY_KDE_HEADER_LEN>()
+            .ok_or_else(|| {
+                DecodeError::buffer_too_small(
+                    buf.len(),
+                    MGMT_KEY_KDE_HEADER_LEN,
+                )
+            })?;
+        let (key_id, ipn) = header.split_at(2);
+        let mut ret = Self {
+            key_id: parse_u16_le(key_id)?,
+            ipn: [0; 6],
+            key: key.to_vec(),
+        };
+        ret.ipn.copy_from_slice(ipn);
+        Ok(ret)
+    }
+}
+
+impl Emitable for Ieee80211MgmtKeyKde {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        append_u16_le(out, self.key_id);
+        append_bytes(out, &self.ipn);
+        append_bytes(out, &self.key);
+        Ok(())
+    }
+}
+
+bitflags::bitflags! {
+    /// Transition Disable Bitmap of the Wi-Fi Alliance Transition Disable
+    /// KDE (WPA3 Specification v3.3 `Table 5`): the transition modes the AP
+    /// disables.
+    #[derive(Debug, Default, PartialEq, Eq, Clone, Copy)]
+    #[non_exhaustive]
+    pub struct Ieee80211TransitionDisable: u8 {
+        /// WPA3-Personal only: no PSK or FT-PSK AKM.
+        const Wpa3Personal = 1 << 0;
+        /// SAE-PK only.
+        const SaePk = 1 << 1;
+        /// WPA3-Enterprise only: no IEEE 802.1X AKM using SHA-1.
+        const Wpa3Enterprise = 1 << 2;
+        /// Wi-Fi Enhanced Open only: no open system without encryption.
+        const EnhancedOpen = 1 << 3;
+        const _ = !0;
+    }
+}
+
+/// Raw wire layout of the Operating Channel Information of the OCI KDE
+/// (IEEE 802.11-2024 `Figure 12-48`).
 #[derive(
     Debug,
     PartialEq,
@@ -54,20 +371,28 @@ const WFA_KDE_TYPE_TRANSITION_DISABLE: u8 = 0x20;
     Unaligned,
 )]
 #[repr(C, packed)]
-pub struct Ieee80211OciBuffer {
-    /// Global operating class (802.11-2020 Annex E, Table E-1).
+struct Ieee80211OciBuffer {
+    operating_class: u8,
+    channel: u8,
+    segment: u8,
+}
+
+/// Operating Channel Information of the OCI KDE (IEEE 802.11-2024
+/// `Figure 12-48`), carried in EAPOL-Key frames when Operating Channel
+/// Validation is enabled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Ieee80211Oci {
+    /// Global operating class (IEEE 802.11-2024 Annex E, `Table E-4`).
     pub operating_class: u8,
-    /// Primary channel number.
+    /// Primary Channel Number.
     pub channel: u8,
-    /// Channel-width segment index (0 for a 20 MHz channel).
+    /// Frequency Segment 1 Channel Number, 0 unless the channel is an
+    /// 80+80 MHz channel.
     pub segment: u8,
 }
 
-impl Ieee80211OciBuffer {
-    /// Number of octets of an OCI payload.
-    pub const LEN: usize = size_of::<Self>();
-
-    /// The OCI payload of an operating class, channel and segment.
+impl Ieee80211Oci {
     pub fn new(operating_class: u8, channel: u8, segment: u8) -> Self {
         Self {
             operating_class,
@@ -75,37 +400,6 @@ impl Ieee80211OciBuffer {
             segment,
         }
     }
-
-    /// Split `buf` (the start of an OCI payload) into the OCI and the
-    /// octets that follow it.
-    ///
-    /// An error is returned when `buf` does not hold a complete OCI
-    /// payload.
-    pub fn split(buf: &[u8]) -> Result<(&Self, &[u8]), DecodeError> {
-        Self::ref_from_prefix(buf)
-            .map_err(|_| DecodeError::buffer_too_small(buf.len(), Self::LEN))
-    }
-}
-
-/// Operating Channel Information (OCI) KDE payload: the operating
-/// class, the channel number and the channel-width segment of the
-/// sender's channel (IEEE 802.11-2020 §12.7.2.3, KDE type 13). Carried
-/// in the key data of EAPOL-Key Message 2 (by the STA) and Message 3
-/// (by the AP) when Operating Channel Validation is enabled.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Ieee80211Oci {
-    /// Global operating class (802.11-2020 Annex E, Table E-1).
-    pub operating_class: u8,
-    /// Primary channel number.
-    pub channel: u8,
-    /// Channel-width segment index (0 for a 20 MHz channel).
-    pub segment: u8,
-}
-
-impl Ieee80211Oci {
-    /// Length of the OCI payload: operating class (1) || channel (1) ||
-    /// segment (1).
-    pub const LENGTH: usize = Ieee80211OciBuffer::LEN;
 
     /// Derive the OCI (operating class, channel, segment 0) for a BSS
     /// frequency. 20 MHz primary-channel mapping only: 2.4 GHz uses
@@ -116,11 +410,7 @@ impl Ieee80211Oci {
     pub fn from_freq(freq_mhz: u32) -> Option<Self> {
         if (2412..=2472).contains(&freq_mhz) && (freq_mhz - 2407) % 5 == 0 {
             let channel = ((freq_mhz - 2407) / 5) as u8;
-            return Some(Self {
-                operating_class: 81,
-                channel,
-                segment: 0,
-            });
+            return Some(Self::new(81, channel, 0));
         }
         if freq_mhz >= 5000 && (freq_mhz - 5000) % 5 == 0 {
             let channel = ((freq_mhz - 5000) / 5) as u8;
@@ -131,21 +421,9 @@ impl Ieee80211Oci {
                 149..=177 => 118,
                 _ => return None,
             };
-            return Some(Self {
-                operating_class,
-                channel,
-                segment: 0,
-            });
+            return Some(Self::new(operating_class, channel, 0));
         }
         None
-    }
-
-    /// The OCI payload octets, as they appear after the KDE's OUI and
-    /// type octets.
-    pub fn to_bytes(self) -> [u8; Self::LENGTH] {
-        let mut octets = [0u8; Self::LENGTH];
-        octets.copy_from_slice(Ieee80211OciBuffer::from(self).as_bytes());
-        octets
     }
 
     /// Whether this OCI refers to the same primary channel as the given
@@ -158,250 +436,28 @@ impl Ieee80211Oci {
     }
 }
 
-impl From<[u8; Ieee80211Oci::LENGTH]> for Ieee80211Oci {
-    fn from(octets: [u8; Ieee80211Oci::LENGTH]) -> Self {
-        let (oci, _) = Ieee80211OciBuffer::split(&octets)
-            .expect("an OCI payload is exactly 3 octets");
-        Self::from(*oci)
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211Oci {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let buf = buf.as_ref();
+        let oci = Ieee80211OciBuffer::ref_from_bytes(buf).map_err(|_| {
+            DecodeError::from(format!(
+                "Invalid Operating Channel Information, expecting {} octets, \
+                 got {buf:?}",
+                size_of::<Ieee80211OciBuffer>()
+            ))
+        })?;
+        Ok(Self::new(oci.operating_class, oci.channel, oci.segment))
     }
 }
 
-impl From<Ieee80211OciBuffer> for Ieee80211Oci {
-    fn from(oci: Ieee80211OciBuffer) -> Self {
-        Self {
-            operating_class: oci.operating_class,
-            channel: oci.channel,
-            segment: oci.segment,
-        }
+impl Emitable for Ieee80211Oci {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        let oci = Ieee80211OciBuffer {
+            operating_class: self.operating_class,
+            channel: self.channel,
+            segment: self.segment,
+        };
+        append_bytes(out, oci.as_bytes());
+        Ok(())
     }
-}
-
-impl From<Ieee80211Oci> for Ieee80211OciBuffer {
-    fn from(oci: Ieee80211Oci) -> Self {
-        Self {
-            operating_class: oci.operating_class,
-            channel: oci.channel,
-            segment: oci.segment,
-        }
-    }
-}
-
-/// Raw wire layout of an OCI key data element (IEEE 802.11-2020
-/// §12.7.2.3):
-///
-/// ```text
-/// Element ID (1) | Length (1) | OUI (3) | Type (1) | OCI (3)
-/// ```
-///
-/// The Element ID is `ELEMENT_ID_VENDOR`, the OUI is `KDE_OUI`, the type is
-/// 13, and the Length field counts the OUI, the type and the OCI payload.
-#[derive(
-    Debug,
-    PartialEq,
-    Eq,
-    Clone,
-    Copy,
-    FromBytes,
-    IntoBytes,
-    KnownLayout,
-    Immutable,
-    Unaligned,
-)]
-#[repr(C, packed)]
-pub struct Ieee80211OciKeyDataElemBuffer {
-    element_id: u8,
-    length: u8,
-    oui: [u8; 3],
-    kde_type: u8,
-    oci: Ieee80211OciBuffer,
-}
-
-impl Ieee80211OciKeyDataElemBuffer {
-    /// Number of octets of an OCI key data element.
-    pub const LEN: usize = size_of::<Self>();
-
-    /// The Length field of an OCI key data element.
-    const LENGTH: u8 = (Self::LEN - Ieee80211ElementBuffer::LEN) as u8;
-
-    /// The OCI key data element carrying `oci`.
-    pub fn new(oci: Ieee80211Oci) -> Self {
-        Self {
-            element_id: ELEMENT_ID_VENDOR,
-            length: Self::LENGTH,
-            oui: KDE_OUI,
-            kde_type: KDE_TYPE_OCI,
-            oci: oci.into(),
-        }
-    }
-
-    /// The OCI this key data element carries.
-    pub fn oci(&self) -> Ieee80211Oci {
-        self.oci.into()
-    }
-
-    /// Split `buf` (the start of an information element) into the OCI
-    /// key data element and the octets that follow it.
-    ///
-    /// An error is returned when `buf` does not hold a complete OCI key
-    /// data element or holds another element.
-    pub fn split(buf: &[u8]) -> Result<(&Self, &[u8]), DecodeError> {
-        let (kde, rest) = Self::ref_from_prefix(buf)
-            .map_err(|_| DecodeError::buffer_too_small(buf.len(), Self::LEN))?;
-        let (element_id, length, oui, kde_type) =
-            (kde.element_id, kde.length, kde.oui, kde.kde_type);
-        if element_id != ELEMENT_ID_VENDOR
-            || length != Self::LENGTH
-            || oui != KDE_OUI
-            || kde_type != KDE_TYPE_OCI
-        {
-            return Err(DecodeError::from(format!(
-                "Not an OCI key data element: Element ID {element_id}, Length \
-                 {length}, OUI {oui:02x?}, type {kde_type}"
-            )));
-        }
-        Ok((kde, rest))
-    }
-}
-
-/// An IGTK or BIGTK extracted from its EAPOL-Key key data KDE: key index,
-/// the 6-octet IPN (initial packet number = RX sequence counter) and the
-/// key itself (802.11-2020 §12.7.2, KDE types 9 and 10).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Ieee80211MgmtKeyKde {
-    pub key_index: u8,
-    pub ipn: [u8; 6],
-    pub key: Vec<u8>,
-}
-
-/// The KDEs / IEs parsed out of a decrypted EAPOL-Key key data field
-/// (Message 3 of the 4-way handshake, or the group-key handshake).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Ieee80211KeyDataKdes {
-    /// GTK KDE (type 1): (key index, GTK).
-    pub gtk: Option<(u8, Vec<u8>)>,
-    /// IGTK KDE (type 9), present on every PMF AP.
-    pub igtk: Option<Ieee80211MgmtKeyKde>,
-    /// BIGTK KDE (type 10), present when the AP enables beacon
-    /// protection.
-    pub bigtk: Option<Ieee80211MgmtKeyKde>,
-    /// The AP's RSNE as a full element (ID + length + body).
-    pub rsne: Option<Vec<u8>>,
-    /// The AP's RSNXE as a full element (ID 244 + length + body).
-    pub rsnxe: Option<Vec<u8>>,
-    /// Extended Key ID KDE (type 10): the pairwise key id (0/1) the AP
-    /// selected.
-    pub key_id: Option<u8>,
-    /// Transition Disable KDE bitmap (WFA OUI 50:6F:9A, type 0x20):
-    /// bit 0 = WPA3-Personal, 1 = SAE-PK, 2 = WPA3-Enterprise,
-    /// 3 = Enhanced Open.
-    pub transition_disable: Option<u8>,
-}
-
-/// Parse the (decrypted) EAPOL-Key key data of Message 3: a sequence of
-/// KDEs (vendor elements with OUI 00-0F-AC or 50-6F-9A) and plain IEs.
-/// Collects the GTK, IGTK and BIGTK KDEs plus the AP's RSNE / RSNXE for
-/// the downgrade check. Malformed trailing data ends the parse; unknown
-/// KDEs are skipped.
-pub fn parse_key_data_kdes(key_data: &[u8]) -> Ieee80211KeyDataKdes {
-    let mut kdes = Ieee80211KeyDataKdes::default();
-    let mut pos = 0;
-    while pos + 2 <= key_data.len() {
-        let id = key_data[pos];
-        let len = key_data[pos + 1] as usize;
-        let body_start = pos + 2;
-        let body_end = body_start + len;
-        if body_end > key_data.len() {
-            break;
-        }
-        let body = &key_data[body_start..body_end];
-        match id {
-            ELEMENT_ID_VENDOR if body.len() >= 4 && body[..3] == WFA_OUI => {
-                // WFA vendor KDEs: Transition Disable (type 0x20)
-                // carries a bitmap after the OUI + type.
-                if body[3] == WFA_KDE_TYPE_TRANSITION_DISABLE && body.len() >= 5
-                {
-                    kdes.transition_disable = Some(body[4]);
-                }
-            }
-            ELEMENT_ID_VENDOR if body.len() >= 4 && body[..3] == KDE_OUI => {
-                let data_type = body[3];
-                match data_type {
-                    KDE_TYPE_GTK => {
-                        // body: OUI(3) type(1) keyinfo(1) reserved(1)
-                        // GTK(..)
-                        if body.len() >= 7 {
-                            let key_id = body[4] & 0x03;
-                            let gtk = body[6..].to_vec();
-                            if !gtk.is_empty() {
-                                kdes.gtk = Some((key_id, gtk));
-                            }
-                        }
-                    }
-                    KDE_TYPE_IGTK | KDE_TYPE_BIGTK
-                        if body.len() >= 4 + 8 + 16 =>
-                    {
-                        // body: OUI(3) type(1) KeyID(2 LE) IPN(6) Key(..)
-                        let mgmt_key = Ieee80211MgmtKeyKde {
-                            key_index: u16::from_le_bytes([body[4], body[5]])
-                                as u8,
-                            ipn: [
-                                body[6], body[7], body[8], body[9], body[10],
-                                body[11],
-                            ],
-                            key: body[12..].to_vec(),
-                        };
-                        if data_type == KDE_TYPE_IGTK {
-                            kdes.igtk = Some(mgmt_key);
-                        } else {
-                            kdes.bigtk = Some(mgmt_key);
-                        }
-                    }
-                    KDE_TYPE_KEY_ID if body.len() >= 5 => {
-                        // Key ID KDE: OUI(3) type(1) key_id(2 LE); only
-                        // the low two bits of the first octet are used.
-                        kdes.key_id = Some(body[4] & 0x03);
-                    }
-                    _ => {}
-                }
-            }
-            ELEMENT_ID_RSN => {
-                kdes.rsne = Some(key_data[pos..body_end].to_vec())
-            }
-            ELEMENT_ID_RSN_EXT => {
-                kdes.rsnxe = Some(key_data[pos..body_end].to_vec())
-            }
-            _ => {}
-        }
-        pos = body_end;
-    }
-    kdes
-}
-
-/// Parse a GTK KDE from (decrypted) EAPOL-Key key data. Returns the key
-/// index and the GTK. Key data is a sequence of KDEs/IEs; the GTK KDE
-/// has element id 0xDD, OUI 00-0F-AC, data type 1, followed by a
-/// key-info octet (low 2 bits = key id), a reserved octet, then the GTK.
-pub fn parse_gtk_kde(key_data: &[u8]) -> Option<(u8, Vec<u8>)> {
-    parse_key_data_kdes(key_data).gtk
-}
-
-/// Build the OCI KDE carried in EAPOL-Key key data: element `DD`, OUI
-/// 00:0F:AC, type 13 (RSN_KEY_DATA_OCI), then the 3 OCI octets.
-pub fn build_oci_kde(oci: Ieee80211Oci) -> Vec<u8> {
-    Ieee80211OciKeyDataElemBuffer::new(oci).as_bytes().to_vec()
-}
-
-/// Parse an OCI KDE (OUI 00-0F-AC, type 13) out of key data.
-pub fn parse_oci_kde(key_data: &[u8]) -> Option<Ieee80211Oci> {
-    let mut pos = 0;
-    while let Ok((element, _)) = Ieee80211ElementBuffer::split(&key_data[pos..])
-    {
-        if let Ok((kde, _)) =
-            Ieee80211OciKeyDataElemBuffer::split(&key_data[pos..])
-        {
-            return Some(kde.oci());
-        }
-        pos += element.buffer_len();
-    }
-    None
 }
