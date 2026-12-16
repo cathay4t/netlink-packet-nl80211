@@ -3,49 +3,43 @@
 //! The `netlink-packet-nl80211` crate provides Rust types for parsing and
 //! emitting nl80211 Netlink packets.
 //!
-//! The packet family is grouped into modules matching the nl80211 object
-//! being described:
-//!
-//! * [`iface`]: wireless interfaces and supported interface combinations.
-//! * [`scan`]: scan requests and scan results.
-//! * [`station`]: station information and rates.
-//! * [`survey`]: channel survey results.
-//! * [`wiphy`]: physical device capabilities.
-//!
-//! Management-frame and EAPOL parsing is provided by [`frame`] and [`eapol`].
-//! The top-level [`Nl80211Message`] type combines a command with its
-//! attributes. Unknown attributes and values are preserved whenever their
-//! wire representation is available.
+//! Every type is exported from the crate root. [`Nl80211Message`] combines
+//! an [`Nl80211Command`] with its [`Nl80211Attr`] attributes. Nested
+//! attributes describe wireless interfaces, scan results, stations, channel
+//! surveys and physical device capabilities. The IEEE 802.11 management
+//! frames, information elements and EAPOL frames carried in nl80211
+//! attributes have their own types. Unknown attributes and values are
+//! preserved whenever their wire representation is available.
 
-pub mod attr;
+mod attr;
 mod band;
 pub(crate) mod bytes;
 mod channel;
 mod command;
-pub mod connect;
+mod connect;
 mod cqm;
-pub mod eapol;
+mod eapol;
 mod element;
 mod event_status;
 mod ext_cap;
 mod feature;
-pub mod frame;
-pub mod iface;
+mod frame;
+mod iface;
 mod key;
 mod mac;
 mod message;
 mod mlo;
 mod rekey;
-pub mod scan;
+mod scan;
 mod ssid;
-pub mod station;
+mod station;
 mod stats;
-pub mod survey;
+mod survey;
 mod wifi4;
 mod wifi5;
 mod wifi6;
 mod wifi7;
-pub mod wiphy;
+mod wiphy;
 
 // Test data are using hard coded little endian byte order, not for big-endian.
 #[cfg(not(target_endian = "big"))]
