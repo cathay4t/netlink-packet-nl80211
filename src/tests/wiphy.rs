@@ -4,7 +4,7 @@
 // for a mac80211_hwsim radio while `iw phy` ran, captured on an `nlmon`
 // interface.
 
-use netlink_packet_core::{NlaBuffer, Parseable};
+use netlink_packet_core::{Nla, NlaBuffer, Parseable};
 
 use crate::Nl80211Attr;
 
@@ -27,6 +27,9 @@ fn test_captured_wiphy_mac_addrs() {
         Nl80211Attr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap(),
         expected
     );
+    let mut buf = Vec::new();
+    expected.emit(&mut buf).unwrap();
+    assert_eq!(buf, raw);
 
     // Keep only the first entry of the capture and shorten it to four
     // bytes. The nested list stays well formed, but the entry is not a MAC

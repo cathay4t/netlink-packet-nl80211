@@ -126,7 +126,11 @@ fn test_captured_ap_isolate() {
 #[test]
 fn test_captured_set_mac_acl_request() {
     // Attribute region of SET_MAC_ACL sent by shuli-apd with
-    // `macaddr_acl: 1` and one accepted MAC on mac80211_hwsim.
+    // `macaddr_acl: 1` and one accepted MAC on mac80211_hwsim. shuli-apd
+    // used an older version of this crate, which numbered the MAC_ADDRS
+    // entries from 0 and did not set NLA_F_NESTED. The kernel ignores both,
+    // so only parsing is checked here; `tests::wiphy` covers the emission
+    // format.
     let raw = vec![
         0x08, 0x00, 0x03, 0x00, 0x76, 0x04, 0x00, 0x00, // IFINDEX 1142
         0x10, 0x00, 0xa6, 0x00, 0x0a, 0x00, 0x00, 0x00, // MAC_ADDRS
@@ -134,7 +138,6 @@ fn test_captured_set_mac_acl_request() {
         0x02, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x08, 0x00, 0xa5, 0x00,
         0x01, 0x00, 0x00, 0x00, // ACL_POLICY 1
     ];
-    assert_parse_emit_roundtrip(&raw);
     let attrs = parse_attrs(&raw);
     assert!(attrs.contains(&Nl80211Attr::MacAddrs(vec![[
         0x02, 0x00, 0x00, 0x00, 0x00, 0x01

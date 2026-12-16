@@ -107,9 +107,10 @@ impl std::ops::Deref for MacAddressNlas {
 impl From<&Vec<[u8; ETH_ALEN]>> for MacAddressNlas {
     fn from(macs: &Vec<[u8; ETH_ALEN]>) -> Self {
         let mut nlas = Vec::new();
+        // The kernel and hostapd number the entries from 1.
         for (i, mac) in macs.iter().enumerate() {
             let nla = MacAddressNla {
-                index: i as u16,
+                index: (i + 1) as u16,
                 mac: *mac,
             };
             nlas.push(nla);
@@ -1094,7 +1095,7 @@ impl Nla for Nl80211Attr {
             Self::IfType(_) => NL80211_ATTR_IFTYPE,
             Self::Mac(_) => NL80211_ATTR_MAC,
             Self::MacMask(_) => NL80211_ATTR_MAC_MASK,
-            Self::MacAddrs(_) => NL80211_ATTR_MAC_ADDRS,
+            Self::MacAddrs(_) => NL80211_ATTR_MAC_ADDRS | NLA_F_NESTED,
             Self::ApIsolate(_) => NL80211_ATTR_AP_ISOLATE,
             Self::AclPolicy(_) => NL80211_ATTR_ACL_POLICY,
             Self::RegAlpha2(_) => NL80211_ATTR_REG_ALPHA2,
