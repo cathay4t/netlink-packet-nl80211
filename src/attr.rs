@@ -1213,7 +1213,7 @@ impl Nla for Nl80211Attr {
             Self::MaxNumAkmSuites(_) => NL80211_ATTR_MAX_NUM_AKM_SUITES,
             Self::MaxHwTimestampPeers(_) => NL80211_ATTR_MAX_HW_TIMESTAMP_PEERS,
             Self::Bss(_) => NL80211_ATTR_BSS,
-            Self::ScanSsids(_) => NL80211_ATTR_SCAN_SSIDS,
+            Self::ScanSsids(_) => NL80211_ATTR_SCAN_SSIDS | NLA_F_NESTED,
             Self::ScanFlags(_) => NL80211_ATTR_SCAN_FLAGS,
             Self::MeasurementDuration(_) => NL80211_ATTR_MEASUREMENT_DURATION,
             Self::SchedScanInterval(_) => NL80211_ATTR_SCHED_SCAN_INTERVAL,
@@ -1269,10 +1269,6 @@ impl Nla for Nl80211Attr {
             Self::PmkReauthThreshold(_) => NL80211_ATTR_PMK_REAUTH_THRESHOLD,
             Self::Other(attr) => attr.kind(),
         }
-    }
-
-    fn is_nested(&self) -> bool {
-        matches!(self, Self::ScanSsids(_)) || (self.kind() & NLA_F_NESTED) != 0
     }
 
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {

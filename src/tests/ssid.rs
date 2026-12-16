@@ -3,7 +3,7 @@
 // IEEE 802.11 SSIDs contain 0..32 arbitrary octets. The parser must retain
 // those octets verbatim while exposing a UTF-8 view only when one exists.
 
-use netlink_packet_core::{Emitable, Nla, ParseableParametrized};
+use netlink_packet_core::{Emitable, Nla, ParseableParametrized, NLA_F_NESTED};
 use netlink_packet_generic::GenlHeader;
 
 use crate::{
@@ -80,9 +80,10 @@ fn scan_ssids_roundtrip_without_derived_attributes() {
 }
 
 #[test]
-fn scan_ssids_uses_is_nested_instead_of_flagging_kind() {
+fn scan_ssids_flags_kind_as_nested() {
     let attr = Nl80211Attr::ScanSsids(vec![Nl80211Ssid::from("Test-WIFI")]);
-    assert_eq!(attr.kind(), 45);
+    assert_eq!(attr.kind(), 45 | NLA_F_NESTED);
+    assert_eq!(attr.kind_bare(), 45);
     assert!(attr.is_nested());
 }
 
