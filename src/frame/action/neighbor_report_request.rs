@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-use netlink_packet_core::{DecodeError, EmitWriter, Emitable, EncodeError};
+use netlink_packet_core::{
+    DecodeError, EmitWriter, Emitable, EncodeError, Parseable,
+};
 
 use super::buffer::{
     emit_action_frame, parse_action_frame, Ieee80211ActionFrameFixed,
@@ -85,23 +87,7 @@ impl Ieee80211ActionFrameNeighborReportRequest {
         )
     }
 
-    /// Parse a full Neighbor Report Request Action frame.
-    pub fn parse(data: &[u8]) -> Result<Self, DecodeError> {
-        let (fixed, body) = parse_action_frame(data)?;
-        if fixed.category != Ieee80211NeighborReportRequest::CATEGORY
-            || fixed.action != Ieee80211NeighborReportRequest::ACTION
-        {
-            return Err(DecodeError::from(
-                "not a Neighbor Report Request Action frame",
-            ));
-        }
-        let request = Ieee80211NeighborReportRequest::parse(body).ok_or(
-            DecodeError::from("Neighbor Report Request body too short"),
-        )?;
-        Ok(Self::from_fixed(fixed, body.to_vec(), request))
-    }
-
-    pub(crate) fn from_fixed(
+    fn from_fixed(
         fixed: Ieee80211ActionFrameFixed,
         body: Vec<u8>,
         request: Ieee80211NeighborReportRequest,
@@ -132,14 +118,6 @@ impl Ieee80211ActionFrameNeighborReportRequest {
         &self.body
     }
 
-    /// Serialize this frame into raw 802.11 management frame bytes.
-    pub fn to_bytes(&self) -> Vec<u8> {
-        let mut out = Vec::new();
-        self.emit(&mut out)
-            .expect("emitting an action frame cannot fail");
-        out
-    }
-
     fn fixed(&self) -> Ieee80211ActionFrameFixed {
         Ieee80211ActionFrameFixed {
             frame_control: self.frame_control,
@@ -158,5 +136,25 @@ impl Emitable for Ieee80211ActionFrameNeighborReportRequest {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         emit_action_frame(&self.fixed(), &self.body, out);
         Ok(())
+    }
+}
+
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T>
+    for Ieee80211ActionFrameNeighborReportRequest
+{
+    /// Parse a full Neighbor Report Request Action frame.
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let (fixed, body) = parse_action_frame(buf.as_ref())?;
+        if fixed.category != Ieee80211NeighborReportRequest::CATEGORY
+            || fixed.action != Ieee80211NeighborReportRequest::ACTION
+        {
+            return Err(DecodeError::from(
+                "not a Neighbor Report Request Action frame",
+            ));
+        }
+        let request = Ieee80211NeighborReportRequest::parse(body).ok_or(
+            DecodeError::from("Neighbor Report Request body too short"),
+        )?;
+        Ok(Self::from_fixed(fixed, body.to_vec(), request))
     }
 }

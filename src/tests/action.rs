@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use netlink_packet_core::Emitable;
+use netlink_packet_core::{Emitable, Parseable};
 
 use crate::{
     Ieee80211ActionFrame, Ieee80211ActionFrameBtmResponse,
@@ -10,78 +10,94 @@ use crate::{
     Ieee80211NeighborReportResponse, Ieee80211StatusCode,
 };
 
-#[test]
-fn action_frame_other_roundtrip() {
-    let sta = [0x02u8; 6];
-    let ap = [0x01u8; 6];
-    let body = b"action body".to_vec();
-    let frame: Ieee80211ActionFrame =
-        Ieee80211ActionFrameOther::new(sta, ap, 0x7e, 0x01, body.clone())
-            .into();
-    let raw = frame.to_bytes();
+const AP: [u8; 6] = [0x02, 0x00, 0x00, 0x00, 0x00, 0x00];
+const STA: [u8; 6] = [0x02, 0x00, 0x00, 0x00, 0x01, 0x00];
 
-    let parsed = Ieee80211ActionFrame::parse(&raw).expect("parse action frame");
-    let Ieee80211ActionFrame::Other(frame) = &parsed else {
-        panic!("unexpected variant: {parsed:?}");
+fn emit(frame: &impl Emitable) -> Vec<u8> {
+    let mut buf = Vec::new();
+    frame.emit(&mut buf).unwrap();
+    buf
+}
+
+// Action frames of wpa_supplicant, captured on an `nlmon` interface while
+// hostapd 2.12 and wpa_supplicant 2.12 ran on mac80211_hwsim radios of
+// Linux 7.3: the NL80211_ATTR_FRAME of the NL80211_CMD_FRAME events
+// delivering them to hostapd.
+//
+// A BSS Transition Management Query: WNM category 10, action 6, which has
+// no typed variant. Its Action body is the Dialog Token 1 and the BSS
+// Transition Query Reason 10.
+#[test]
+fn test_parse_unmodelled_action() {
+    let raw = vec![
+        0xd0, 0x00, 0x3a, 0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00,
+        0x00, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0xa0, 0x01,
+        0x0a, 0x06, 0x01, 0x0a,
+    ];
+    let frame = Ieee80211ActionFrame::parse(&raw).unwrap();
+    let Ieee80211ActionFrame::Other(other) = &frame else {
+        panic!("unexpected variant: {frame:?}");
     };
-    assert_eq!(frame.frame_control, Ieee80211ActionFrame::FRAME_TYPE);
-    assert_eq!(frame.duration, 0);
-    assert_eq!(frame.da, ap);
-    assert_eq!(frame.sa, sta);
-    assert_eq!(frame.bssid, ap);
-    assert_eq!(frame.seq_ctrl, 0);
-    assert_eq!(frame.category, 0x7e);
-    assert_eq!(frame.action, 0x01);
-    assert_eq!(frame.body(), body.as_slice());
-    assert_eq!(frame.sta_mac(), sta);
-    assert_eq!(parsed.to_bytes(), raw);
+    assert_eq!(other.frame_control, Ieee80211ActionFrame::FRAME_TYPE);
+    assert_eq!(other.da, AP);
+    assert_eq!(other.sa, STA);
+    assert_eq!(other.bssid, AP);
+    assert_eq!(other.seq_ctrl, 0x01a0);
+    assert_eq!((other.category, other.action), (10, 6));
+    assert_eq!(other.body(), [0x01, 0x0a]);
+    assert_eq!(frame.sta_mac(), STA);
+    assert_eq!(&Ieee80211ActionFrameOther::parse(&raw).unwrap(), other);
+    assert_eq!(emit(&frame), raw);
+
+    // The Category and Action fields alone make an Action frame.
+    let frame = Ieee80211ActionFrame::parse(&raw[..26]).unwrap();
+    let Ieee80211ActionFrame::Other(other) = &frame else {
+        panic!("unexpected variant: {frame:?}");
+    };
+    assert!(other.body().is_empty());
+    assert_eq!(emit(&frame), raw[..26]);
+    assert!(Ieee80211ActionFrame::parse(&raw[..25]).is_err());
 }
 
+// A Neighbor Report Request with Dialog Token 1. Without its Dialog Token
+// field, the frame is kept as an unmodelled Action frame.
 #[test]
-fn action_frame_accepts_empty_body() {
-    let frame: Ieee80211ActionFrame = Ieee80211ActionFrameOther::new(
-        [0x02u8; 6],
-        [0x01u8; 6],
-        0x7e,
-        0x01,
-        Vec::new(),
-    )
-    .into();
-    let raw = frame.to_bytes();
-    assert_eq!(raw.len(), 26);
+fn test_parse_malformed_action_body() {
+    let raw = vec![
+        0xd0, 0x00, 0x3a, 0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00,
+        0x00, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0xc0, 0x01,
+        0x05, 0x04, 0x01,
+    ];
+    let frame = Ieee80211ActionFrame::parse(&raw).unwrap();
+    assert!(matches!(
+        frame,
+        Ieee80211ActionFrame::NeighborReportRequest(_)
+    ));
+    assert_eq!(emit(&frame), raw);
 
-    let parsed = Ieee80211ActionFrame::parse(&raw).expect("parse action frame");
-    assert!(parsed.body().is_empty());
+    let truncated = &raw[..26];
+    assert!(
+        Ieee80211ActionFrameNeighborReportRequest::parse(truncated).is_err()
+    );
+    let frame = Ieee80211ActionFrame::parse(truncated).unwrap();
+    let Ieee80211ActionFrame::Other(other) = &frame else {
+        panic!("unexpected variant: {frame:?}");
+    };
+    assert_eq!((other.category, other.action), (5, 4));
+    assert!(other.body().is_empty());
+    assert_eq!(emit(&frame), truncated);
 }
 
+// The Open System Authentication frame of hostapd tested in auth.rs.
 #[test]
-fn action_frame_parse_rejects_short_frame() {
-    let frame: Ieee80211ActionFrame = Ieee80211ActionFrameOther::new(
-        [0x02u8; 6],
-        [0x01u8; 6],
-        0x7e,
-        0x01,
-        Vec::new(),
-    )
-    .into();
-    let mut raw = frame.to_bytes();
-    raw.pop();
+fn test_parse_action_rejects_authentication() {
+    let raw = vec![
+        0xb0, 0x00, 0x3a, 0x01, 0x02, 0x00, 0x00, 0x00, 0x01, 0x00, 0x02, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x00,
+        0x00, 0x00, 0x02, 0x00, 0x00, 0x00,
+    ];
     assert!(Ieee80211ActionFrame::parse(&raw).is_err());
-}
-
-#[test]
-fn action_frame_parse_rejects_other_subtypes() {
-    let mut auth = Vec::new();
-    Ieee80211AuthFrameSae::new(
-        [0x02u8; 6],
-        [0x01u8; 6],
-        1,
-        Ieee80211StatusCode::Success,
-        vec![0; 16],
-    )
-    .emit(&mut auth)
-    .unwrap();
-    assert!(Ieee80211ActionFrame::parse(&auth).is_err());
+    assert!(Ieee80211ActionFrameOther::parse(&raw).is_err());
 }
 
 /// A BTM Request whose Request Mode advertises subelements that the body
@@ -116,7 +132,7 @@ fn build_wnm_btm_response() {
     let expected_body = response.build();
     let frame: Ieee80211ActionFrame =
         Ieee80211ActionFrameBtmResponse::new(sta, ap, response.clone()).into();
-    let raw = frame.to_bytes();
+    let raw = emit(&frame);
 
     let parsed = Ieee80211ActionFrame::parse(&raw).expect("parse BTM response");
     let Ieee80211ActionFrame::BtmResponse(btm) = &parsed else {
@@ -153,7 +169,7 @@ fn parse_rrm_neighbor_report_response() {
         other.da = sta;
         other.sa = ap;
     }
-    let raw = frame.to_bytes();
+    let raw = emit(&frame);
 
     let parsed = Ieee80211ActionFrame::parse(&raw)
         .expect("parse neighbor report response");
@@ -182,7 +198,7 @@ fn build_rrm_neighbor_report_request() {
             request.clone(),
         )
         .into();
-    let raw = frame.to_bytes();
+    let raw = emit(&frame);
 
     let parsed = Ieee80211ActionFrame::parse(&raw)
         .expect("parse neighbor report request");
@@ -222,7 +238,7 @@ fn ieee80211_frame_dispatch() {
             Ieee80211NeighborReportRequest::new(1),
         )
         .into();
-    let action = action_frame.to_bytes();
+    let action = emit(&action_frame);
     assert!(matches!(
         Ieee80211Frame::parse(&action).expect("parse action"),
         Ieee80211Frame::Action(_)

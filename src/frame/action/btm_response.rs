@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-use netlink_packet_core::{DecodeError, EmitWriter, Emitable, EncodeError};
+use netlink_packet_core::{
+    DecodeError, EmitWriter, Emitable, EncodeError, Parseable,
+};
 
 use super::buffer::{
     emit_action_frame, parse_action_frame, Ieee80211ActionFrameFixed,
@@ -126,22 +128,7 @@ impl Ieee80211ActionFrameBtmResponse {
         )
     }
 
-    /// Parse a full BTM Response Action frame.
-    pub fn parse(data: &[u8]) -> Result<Self, DecodeError> {
-        let (fixed, body) = parse_action_frame(data)?;
-        if fixed.category != Ieee80211BtmResponse::CATEGORY
-            || fixed.action != Ieee80211BtmResponse::ACTION
-        {
-            return Err(DecodeError::from(
-                "not a BSS Transition Management Response Action frame",
-            ));
-        }
-        let response = Ieee80211BtmResponse::parse(body)
-            .ok_or(DecodeError::from("BTM Response body too short"))?;
-        Ok(Self::from_fixed(fixed, body.to_vec(), response))
-    }
-
-    pub(crate) fn from_fixed(
+    fn from_fixed(
         fixed: Ieee80211ActionFrameFixed,
         body: Vec<u8>,
         response: Ieee80211BtmResponse,
@@ -172,14 +159,6 @@ impl Ieee80211ActionFrameBtmResponse {
         &self.body
     }
 
-    /// Serialize this frame into raw 802.11 management frame bytes.
-    pub fn to_bytes(&self) -> Vec<u8> {
-        let mut out = Vec::new();
-        self.emit(&mut out)
-            .expect("emitting an action frame cannot fail");
-        out
-    }
-
     fn fixed(&self) -> Ieee80211ActionFrameFixed {
         Ieee80211ActionFrameFixed {
             frame_control: self.frame_control,
@@ -198,5 +177,22 @@ impl Emitable for Ieee80211ActionFrameBtmResponse {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         emit_action_frame(&self.fixed(), &self.body, out);
         Ok(())
+    }
+}
+
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211ActionFrameBtmResponse {
+    /// Parse a full BTM Response Action frame.
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let (fixed, body) = parse_action_frame(buf.as_ref())?;
+        if fixed.category != Ieee80211BtmResponse::CATEGORY
+            || fixed.action != Ieee80211BtmResponse::ACTION
+        {
+            return Err(DecodeError::from(
+                "not a BSS Transition Management Response Action frame",
+            ));
+        }
+        let response = Ieee80211BtmResponse::parse(body)
+            .ok_or(DecodeError::from("BTM Response body too short"))?;
+        Ok(Self::from_fixed(fixed, body.to_vec(), response))
     }
 }

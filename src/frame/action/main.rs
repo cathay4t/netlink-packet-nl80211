@@ -2,7 +2,9 @@
 
 //! IEEE 802.11 Action management frame parsing types.
 
-use netlink_packet_core::DecodeError;
+use netlink_packet_core::{
+    DecodeError, EmitWriter, Emitable, EncodeError, Parseable,
+};
 
 use super::{
     btm_request::{Ieee80211ActionFrameBtmRequest, Ieee80211BtmRequest},
@@ -48,71 +50,6 @@ impl Ieee80211ActionFrame {
     /// Frame Control type/subtype value of a management Action frame
     /// (`IEEE80211_STYPE_ACTION`, also used by `NL80211_CMD_REGISTER_FRAME`).
     pub const FRAME_TYPE: u16 = 0x00D0;
-
-    /// Parse a full IEEE 802.11 Action management frame.
-    ///
-    /// Modelled category/action pairs are decoded into their typed variant;
-    /// unknown pairs and malformed typed bodies fall back to
-    /// [`Other`](Self::Other).
-    pub fn parse(data: &[u8]) -> Result<Self, DecodeError> {
-        let (fixed, body) = parse_action_frame(data)?;
-        let body = body.to_vec();
-        Ok(match (fixed.category, fixed.action) {
-            (
-                Ieee80211NeighborReportRequest::CATEGORY,
-                Ieee80211NeighborReportRequest::ACTION,
-            ) => match Ieee80211NeighborReportRequest::parse(&body) {
-                Some(request) => Self::NeighborReportRequest(
-                    Ieee80211ActionFrameNeighborReportRequest::from_fixed(
-                        fixed, body, request,
-                    ),
-                ),
-                None => Self::Other(Ieee80211ActionFrameOther::from_fixed(
-                    fixed, body,
-                )),
-            },
-            (
-                Ieee80211NeighborReportResponse::CATEGORY,
-                Ieee80211NeighborReportResponse::ACTION,
-            ) => match Ieee80211NeighborReportResponse::parse(&body) {
-                Some(response) => Self::NeighborReportResponse(
-                    Ieee80211ActionFrameNeighborReportResponse::from_fixed(
-                        fixed, body, response,
-                    ),
-                ),
-                None => Self::Other(Ieee80211ActionFrameOther::from_fixed(
-                    fixed, body,
-                )),
-            },
-            (Ieee80211BtmRequest::CATEGORY, Ieee80211BtmRequest::ACTION) => {
-                match Ieee80211BtmRequest::parse(&body) {
-                    Some(request) => Self::BtmRequest(
-                        Ieee80211ActionFrameBtmRequest::from_fixed(
-                            fixed, body, request,
-                        ),
-                    ),
-                    None => Self::Other(Ieee80211ActionFrameOther::from_fixed(
-                        fixed, body,
-                    )),
-                }
-            }
-            (Ieee80211BtmResponse::CATEGORY, Ieee80211BtmResponse::ACTION) => {
-                match Ieee80211BtmResponse::parse(&body) {
-                    Some(response) => Self::BtmResponse(
-                        Ieee80211ActionFrameBtmResponse::from_fixed(
-                            fixed, body, response,
-                        ),
-                    ),
-                    None => Self::Other(Ieee80211ActionFrameOther::from_fixed(
-                        fixed, body,
-                    )),
-                }
-            }
-            _ => {
-                Self::Other(Ieee80211ActionFrameOther::from_fixed(fixed, body))
-            }
-        })
-    }
 
     /// The Action category octet.
     pub fn category(&self) -> u8 {
@@ -165,15 +102,57 @@ impl Ieee80211ActionFrame {
             Self::Other(frame) => frame.body(),
         }
     }
+}
 
-    /// Serialize this frame into raw 802.11 management frame bytes.
-    pub fn to_bytes(&self) -> Vec<u8> {
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211ActionFrame {
+    /// Parse a full IEEE 802.11 Action management frame.
+    ///
+    /// Modelled category/action pairs are decoded into their typed variant;
+    /// unknown pairs and malformed typed bodies fall back to
+    /// [`Other`](Self::Other).
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let data = buf.as_ref();
+        let (fixed, _) = parse_action_frame(data)?;
+        let typed = match (fixed.category, fixed.action) {
+            (
+                Ieee80211NeighborReportRequest::CATEGORY,
+                Ieee80211NeighborReportRequest::ACTION,
+            ) => Ieee80211ActionFrameNeighborReportRequest::parse(data)
+                .ok()
+                .map(Self::NeighborReportRequest),
+            (
+                Ieee80211NeighborReportResponse::CATEGORY,
+                Ieee80211NeighborReportResponse::ACTION,
+            ) => Ieee80211ActionFrameNeighborReportResponse::parse(data)
+                .ok()
+                .map(Self::NeighborReportResponse),
+            (Ieee80211BtmRequest::CATEGORY, Ieee80211BtmRequest::ACTION) => {
+                Ieee80211ActionFrameBtmRequest::parse(data)
+                    .ok()
+                    .map(Self::BtmRequest)
+            }
+            (Ieee80211BtmResponse::CATEGORY, Ieee80211BtmResponse::ACTION) => {
+                Ieee80211ActionFrameBtmResponse::parse(data)
+                    .ok()
+                    .map(Self::BtmResponse)
+            }
+            _ => None,
+        };
+        match typed {
+            Some(frame) => Ok(frame),
+            None => Ok(Self::Other(Ieee80211ActionFrameOther::parse(data)?)),
+        }
+    }
+}
+
+impl Emitable for Ieee80211ActionFrame {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
-            Self::NeighborReportRequest(frame) => frame.to_bytes(),
-            Self::NeighborReportResponse(frame) => frame.to_bytes(),
-            Self::BtmRequest(frame) => frame.to_bytes(),
-            Self::BtmResponse(frame) => frame.to_bytes(),
-            Self::Other(frame) => frame.to_bytes(),
+            Self::NeighborReportRequest(frame) => frame.emit_nested(out),
+            Self::NeighborReportResponse(frame) => frame.emit_nested(out),
+            Self::BtmRequest(frame) => frame.emit_nested(out),
+            Self::BtmResponse(frame) => frame.emit_nested(out),
+            Self::Other(frame) => frame.emit_nested(out),
         }
     }
 }

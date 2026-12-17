@@ -104,7 +104,13 @@ impl Ieee80211Frame {
                     .expect("emitting an authentication frame cannot fail");
                 out
             }
-            Self::Action(frame) => frame.to_bytes(),
+            Self::Action(frame) => {
+                let mut out = Vec::new();
+                frame
+                    .emit(&mut out)
+                    .expect("emitting an action frame cannot fail");
+                out
+            }
             Self::Other(frame) => frame.raw.clone(),
         }
     }

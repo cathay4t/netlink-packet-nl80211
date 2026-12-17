@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: MIT
 
+use netlink_packet_core::{Emitable, Parseable};
+
 use crate::{Ieee80211ActionFrame, Ieee80211BtmRequest, Ieee80211BtmResponse};
+
+fn emit(frame: &impl Emitable) -> Vec<u8> {
+    let mut buf = Vec::new();
+    frame.emit(&mut buf).unwrap();
+    buf
+}
 
 // A BSS Transition Management Request with a preferred candidate list,
 // captured on an `nlmon` interface while hostapd 2.12 and wpa_supplicant
@@ -48,7 +56,7 @@ fn test_parse_btm_request_candidates() {
             ([0x02, 0, 0, 0, 0x03, 0], 0x088f, 115, 36, 9, Some(128)),
         ]
     );
-    assert_eq!(parsed.to_bytes(), raw);
+    assert_eq!(emit(&parsed), raw);
 }
 
 #[test]
@@ -94,7 +102,7 @@ fn test_parse_btm_response_accept() {
     };
     assert_eq!(frame.response, expected);
     assert_eq!(expected.build(), raw[24..]);
-    assert_eq!(parsed.to_bytes(), raw);
+    assert_eq!(emit(&parsed), raw);
 }
 
 #[test]
@@ -115,7 +123,7 @@ fn test_parse_btm_response_reject() {
     };
     assert_eq!(frame.response, expected);
     assert_eq!(expected.build(), raw[24..]);
-    assert_eq!(parsed.to_bytes(), raw);
+    assert_eq!(emit(&parsed), raw);
 
     // An accepting response must name the target BSS.
     let mut accept = raw[24..].to_vec();
