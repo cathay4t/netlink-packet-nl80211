@@ -2048,9 +2048,9 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 }
                 Self::InterfaceCombination(nlas)
             }
-            NL80211_ATTR_HT_CAPABILITY_MASK => {
-                Self::HtCapabilityMask(Ieee80211HtCapabilityMask::new(payload))
-            }
+            NL80211_ATTR_HT_CAPABILITY_MASK => Self::HtCapabilityMask(
+                Ieee80211HtCapabilityMask::parse(payload)?,
+            ),
             NL80211_ATTR_RX_FRAME_TYPES => {
                 let mut nlas = Vec::new();
                 for nla in NlasIterator::new(payload)? {

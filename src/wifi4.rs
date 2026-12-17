@@ -7,7 +7,9 @@ use netlink_packet_core::{
     EncodeError, ErrorContext, Parseable,
 };
 
-use crate::bytes::{append_u16_le, append_u32_le, get_bit, get_bits_as_u8};
+use crate::bytes::{
+    append_u16_le, append_u32_le, get_bit, get_bits_as_u8, parse_array,
+};
 
 const NL80211_CHAN_NO_HT: u32 = 0;
 const NL80211_CHAN_HT20: u32 = 1;
@@ -191,15 +193,14 @@ pub struct Ieee80211HtCapabilityMask(pub [u8; NL80211_HT_CAPABILITY_LEN]);
 
 impl Ieee80211HtCapabilityMask {
     pub const LENGTH: usize = NL80211_HT_CAPABILITY_LEN;
+}
 
-    pub fn new(value: &[u8]) -> Self {
-        let mut data = [0u8; Self::LENGTH];
-        if value.len() > Self::LENGTH {
-            data.copy_from_slice(&value[..Self::LENGTH]);
-        } else {
-            data[..value.len()].copy_from_slice(value)
-        }
-        Self(data)
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211HtCapabilityMask {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        Ok(Self(parse_array(
+            buf.as_ref(),
+            "Ieee80211HtCapabilityMask",
+        )?))
     }
 }
 

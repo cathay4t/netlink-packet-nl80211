@@ -7,8 +7,8 @@
 use netlink_packet_core::{Nla, NlaBuffer, Parseable};
 
 use crate::{
-    Ieee80211ElementVhtCap, Ieee80211VhtCapInfo, Ieee80211VhtMcsInfo,
-    Nl80211Attr,
+    Ieee80211ElementVhtCap, Ieee80211HtCapabilityMask, Ieee80211VhtCapInfo,
+    Ieee80211VhtMcsInfo, Nl80211Attr,
 };
 
 // NL80211_ATTR_MAC_ADDRS of hwsim radio 0: the kernel nests the three
@@ -41,6 +41,37 @@ fn test_captured_wiphy_mac_addrs() {
     malformed[0] = 12;
     malformed[4] = 8;
     assert!(Nl80211Attr::parse(&NlaBuffer::new(&malformed).unwrap()).is_err());
+}
+
+// NL80211_ATTR_HT_CAPABILITY_MASK: the HT capabilities that mac80211 lets
+// userspace override, `mac80211_ht_capa_mod_mask` in the kernel, followed by
+// its two octets of attribute padding.
+#[cfg(not(target_endian = "big"))]
+#[test]
+fn test_captured_wiphy_ht_capability_mask() {
+    let raw = vec![
+        0x1e, 0x00, 0x94, 0x00, 0xe3, 0x4b, 0x1f, 0xff, 0xff, 0xff, 0xff, 0xff,
+        0xff, 0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    ];
+    let expected = Nl80211Attr::HtCapabilityMask(Ieee80211HtCapabilityMask([
+        0xe3, 0x4b, 0x1f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+        0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00,
+    ]));
+    assert_eq!(
+        Nl80211Attr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap(),
+        expected
+    );
+    let mut buf = Vec::new();
+    expected.emit(&mut buf).unwrap();
+    assert_eq!(buf, raw);
+
+    // Like the kernel, refuse a mask shorter than the 26 octets of the HT
+    // Capabilities element body instead of padding it with zeros.
+    let mut short = raw[..29].to_vec();
+    short[0] = 29;
+    assert!(Nl80211Attr::parse(&NlaBuffer::new(&short).unwrap()).is_err());
 }
 
 // NL80211_ATTR_VHT_CAPABILITY_MASK: the VHT capabilities that mac80211 lets
