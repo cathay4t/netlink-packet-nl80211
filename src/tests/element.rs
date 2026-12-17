@@ -500,4 +500,13 @@ fn test_psk_association_ht_he_ies() {
     let mut buffer = Vec::new();
     expected.emit(&mut buffer).unwrap();
     assert_eq!(buffer, raw);
+
+    // Once its HE PHY Capabilities Information field announces 160 MHz or
+    // 80+80 MHz, the HE Capabilities element misses the HE-MCS maps of that
+    // channel width.
+    for bit in [3, 4] {
+        let mut he_cap = raw[98..120].to_vec();
+        he_cap[7] |= 1 << bit;
+        assert!(Ieee80211ElementHeCap::parse(&he_cap).is_err());
+    }
 }

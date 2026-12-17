@@ -411,17 +411,22 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211ElementHeCap {
 
         let remains = &buf[offset..];
         let mcs_nss_len = Self::mcs_nss_len(&phy_caps);
-        let mcs_len = remains.len().min(mcs_nss_len);
-        let mut raw = vec![0u8; Ieee80211HeMcsNssSupp::LENGTH];
-
-        raw[..mcs_len].copy_from_slice(&remains[..mcs_len]);
+        if remains.len() < mcs_nss_len {
+            return Err(format!(
+                "Ieee80211ElementHeCap: the HE PHY Capabilities Information \
+                 field requires {mcs_nss_len} octets of Supported HE-MCS And \
+                 NSS Set, but got {remains:?}"
+            )
+            .into());
+        }
+        let (mcs_nss, ppe) = remains.split_at(mcs_nss_len);
+        // The maps of channel widths the station does not support are absent
+        // and stay zero.
+        let mut raw = [0u8; Ieee80211HeMcsNssSupp::LENGTH];
+        raw[..mcs_nss_len].copy_from_slice(mcs_nss);
 
         let mcs_nss_set = Ieee80211HeMcsNssSupp::parse(&raw)?;
-        let ppe_thresholds = if remains.len() > mcs_nss_len {
-            Some(remains[mcs_nss_len..].to_vec())
-        } else {
-            None
-        };
+        let ppe_thresholds = (!ppe.is_empty()).then(|| ppe.to_vec());
 
         Ok(Self {
             mac_caps,
