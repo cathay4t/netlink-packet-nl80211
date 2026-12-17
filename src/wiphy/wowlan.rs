@@ -277,8 +277,13 @@ pub struct Nl80211WowlanTriggerPatternSupport {
 
 impl Nl80211WowlanTriggerPatternSupport {
     const LENGTH: usize = 16;
+}
 
-    pub fn parse(payload: &[u8]) -> Result<Self, DecodeError> {
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T>
+    for Nl80211WowlanTriggerPatternSupport
+{
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let payload: &[u8] = buf.as_ref();
         if payload.len() < Self::LENGTH {
             Err(format!(
                 "Invalid NL80211_WOWLAN_TRIG_PKT_PATTERN for support query, \

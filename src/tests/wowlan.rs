@@ -12,7 +12,10 @@
 
 use netlink_packet_core::{DefaultNla, Nla, NlaBuffer, Parseable};
 
-use crate::{Nl80211Attr, Nl80211WowlanTriggersSupport, Nl80211WowlanWakeup};
+use crate::{
+    Nl80211Attr, Nl80211WowlanTriggerPatternSupport,
+    Nl80211WowlanTriggersSupport, Nl80211WowlanWakeup,
+};
 
 // NL80211_ATTR_WOWLAN_TRIGGERS = 117, nested value with two empty trigger
 // NLAs: Disconnect (kind 2) then GtkRekeyFailure (kind 6). Each empty NLA
@@ -71,4 +74,43 @@ fn test_wowlan_triggers_unmodeled_payload_is_lenient() {
     let mut buf = Vec::new();
     expected.emit(&mut buf).unwrap();
     assert_eq!(buf, raw);
+}
+
+// NL80211_ATTR_WOWLAN_TRIGGERS_SUPPORTED of an MT7921U USB adapter, captured
+// on an `nlmon` interface while `iw phy` ran on Linux 7.3: it wakes up on
+// disconnect, on a magic packet and on one pattern of 1 to 128 octets, can do
+// GTK rekeying and handles up to 10 net-detect match sets.
+#[cfg(not(target_endian = "big"))]
+#[test]
+fn test_captured_wowlan_triggers_supported() {
+    let raw = vec![
+        0x2c, 0x00, 0x76, 0x00, 0x04, 0x00, 0x02, 0x00, 0x04, 0x00, 0x03, 0x00,
+        0x04, 0x00, 0x05, 0x00, 0x14, 0x00, 0x04, 0x00, 0x01, 0x00, 0x00, 0x00,
+        0x01, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x08, 0x00, 0x12, 0x00, 0x0a, 0x00, 0x00, 0x00,
+    ];
+    let expected = Nl80211Attr::WowlanTriggersSupport(vec![
+        Nl80211WowlanTriggersSupport::Disconnect,
+        Nl80211WowlanTriggersSupport::MagicPkt,
+        Nl80211WowlanTriggersSupport::GtkRekeySupported,
+        Nl80211WowlanTriggersSupport::PktPattern(
+            Nl80211WowlanTriggerPatternSupport {
+                max_patterns: 1,
+                min_pattern_len: 1,
+                max_pattern_len: 128,
+                max_pkt_offset: 0,
+            },
+        ),
+        Nl80211WowlanTriggersSupport::NetDetect(10),
+    ]);
+    assert_eq!(
+        expected,
+        Nl80211Attr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap()
+    );
+    let mut buf = Vec::new();
+    expected.emit(&mut buf).unwrap();
+    assert_eq!(buf, raw);
+
+    // The pattern support is the 16-octet struct nl80211_pattern_support.
+    assert!(Nl80211WowlanTriggerPatternSupport::parse(&raw[20..35]).is_err());
 }
