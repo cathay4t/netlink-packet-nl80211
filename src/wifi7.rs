@@ -4,6 +4,7 @@
 
 use netlink_packet_core::{
     append_bytes, append_u8, DecodeError, EmitWriter, Emitable, EncodeError,
+    Parseable,
 };
 
 const EHT_MAC_CAP_INFO_LEN: usize = 2;
@@ -208,24 +209,18 @@ impl Ieee80211EhtMcsNssSupp {
     }
 }
 
-const IEEE80211_EHT_PPE_THRES_MAX_LEN: usize = 32;
+/// EHT PPE Thresholds field
+///
+/// IEEE 802.11be-2024 9.4.2.323.5. Its size depends on the NSS_PE and RU
+/// Index Bitmask subfields it starts with. The kernel reports it empty when
+/// the PPE Thresholds Present subfield of the EHT PHY Capabilities
+/// Information field is 0.
+#[derive(Debug, Default, PartialEq, Eq, Clone)]
+pub struct Ieee80211EhtPpeThres(pub Vec<u8>);
 
-/// PPE thresholds
-// TODO: write passing function
-#[derive(Debug, PartialEq, Eq, Clone)]
-pub struct Ieee80211EhtPpeThres(pub [u8; IEEE80211_EHT_PPE_THRES_MAX_LEN]);
-
-impl Ieee80211EhtPpeThres {
-    pub const LENGTH: usize = IEEE80211_EHT_PPE_THRES_MAX_LEN;
-
-    pub fn new(value: &[u8]) -> Self {
-        let mut data = [0u8; Self::LENGTH];
-        if value.len() > Self::LENGTH {
-            data.copy_from_slice(&value[..Self::LENGTH]);
-        } else {
-            data[..value.len()].copy_from_slice(value)
-        }
-        Self(data)
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211EhtPpeThres {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        Ok(Self(buf.as_ref().to_vec()))
     }
 }
 

@@ -546,7 +546,7 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211BandIftypeAttr {
                 Self::EhtCapMcsSet(Ieee80211EhtMcsNssSupp::parse(payload)?)
             }
             NL80211_BAND_IFTYPE_ATTR_EHT_CAP_PPE => {
-                Self::EhtCapPpe(Ieee80211EhtPpeThres::new(payload))
+                Self::EhtCapPpe(Ieee80211EhtPpeThres::parse(payload)?)
             }
             _ => Self::Other(
                 DefaultNla::parse(buf).context("invalid NLA (unknown kind)")?,
