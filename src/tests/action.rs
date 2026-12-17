@@ -8,21 +8,6 @@ use crate::{
     Ieee80211NeighborReportResponse, Ieee80211StatusCode,
 };
 
-fn btm_request_body(dialog_token: u8) -> Vec<u8> {
-    let mut body = vec![
-        dialog_token,
-        0x01, // preferred candidate list included
-        0x00,
-        0x00, // disassociation timer
-        0x14, // validity interval
-    ];
-    body.extend_from_slice(&[52, 14]); // Neighbor Report element
-    body.extend_from_slice(&[0x02, 0, 0, 0, 1, 0]); // BSSID
-    body.extend_from_slice(&[13, 0, 0, 0]); // BSSID info
-    body.extend_from_slice(&[81, 6, 10, 255]); // op class, ch, PHY, pref
-    body
-}
-
 #[test]
 fn action_frame_other_roundtrip() {
     let sta = [0x02u8; 6];
@@ -93,41 +78,6 @@ fn action_frame_parse_rejects_other_subtypes() {
     )
     .to_bytes();
     assert!(Ieee80211ActionFrame::parse(&auth).is_err());
-}
-
-#[test]
-fn parse_wnm_btm_request() {
-    let sta = [0x02u8; 6];
-    let ap = [0x01u8; 6];
-    let mut frame: Ieee80211ActionFrame = Ieee80211ActionFrameOther::new(
-        ap,
-        ap,
-        Ieee80211BtmRequest::CATEGORY,
-        Ieee80211BtmRequest::ACTION,
-        btm_request_body(7),
-    )
-    .into();
-    // A BTM Request travels AP -> STA.
-    if let Ieee80211ActionFrame::Other(other) = &mut frame {
-        other.da = sta;
-        other.sa = ap;
-    }
-    let raw = frame.to_bytes();
-
-    let parsed = Ieee80211ActionFrame::parse(&raw).expect("parse BTM request");
-    assert_eq!(parsed.category(), Ieee80211BtmRequest::CATEGORY);
-    assert_eq!(parsed.action(), Ieee80211BtmRequest::ACTION);
-    let Ieee80211ActionFrame::BtmRequest(btm) = &parsed else {
-        panic!("unexpected variant: {parsed:?}");
-    };
-    assert_eq!(btm.sta_mac(), sta);
-    assert_eq!(btm.request.dialog_token, 7);
-    assert!(btm.request.preferred_candidates);
-    assert_eq!(btm.request.candidates.len(), 1);
-    let candidate = &btm.request.candidates[0];
-    assert_eq!(candidate.bssid, [0x02, 0, 0, 0, 1, 0]);
-    assert_eq!(candidate.bssid_info, 13);
-    assert_eq!(candidate.preference, Some(255));
 }
 
 /// A BTM Request whose Request Mode advertises subelements that the body

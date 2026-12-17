@@ -16,6 +16,10 @@ const REQ_MODE_ESS_DISASSOC_IMMINENT: u8 = 1 << 4;
 /// (802.11-2020 §9.4.2.21).
 const IE_ID_NEIGHBOR_REPORT: u8 = 52;
 
+/// BSS Transition Candidate Preference subelement ID of the Neighbor Report
+/// element (IEEE 802.11-2024 `Table 9-212`).
+const NEIGHBOR_REPORT_SUBELEMENT_PREFERENCE: u8 = 3;
+
 /// One BSS Transition Management candidate: the fields of its Neighbor
 /// Report element body.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,8 +30,10 @@ pub struct Ieee80211BtmCandidate {
     pub operating_class: u8,
     pub channel: u8,
     pub phy_type: u8,
-    /// Preference octet (present when the request carries a preferred
-    /// candidate list; higher = preferred).
+    /// The Preference field of the BSS Transition Candidate Preference
+    /// subelement (IEEE 802.11-2024 `Table 9-213`): 0 excludes the BSS, 1
+    /// to 255 order the candidates, 255 being the most preferred. `None`
+    /// when the subelement is absent.
     pub preference: Option<u8>,
 }
 
@@ -94,9 +100,7 @@ impl Ieee80211BtmRequest {
                     operating_class: elem[10],
                     channel: elem[11],
                     phy_type: elem[12],
-                    // The preference octet trails the mandatory part when
-                    // the AP sends preferred candidates.
-                    preference: elem.get(13).copied(),
+                    preference: candidate_preference(&elem[13..]),
                 });
             }
         }
@@ -109,6 +113,20 @@ impl Ieee80211BtmRequest {
             candidates,
         })
     }
+}
+
+/// The Preference field of the BSS Transition Candidate Preference
+/// subelement (IEEE 802.11-2024 `Figure 9-420`) among the optional
+/// subelements of a Neighbor Report element. Subelements share the
+/// `ID || Length || data` layout of elements.
+fn candidate_preference(mut subelements: &[u8]) -> Option<u8> {
+    while let Ok((header, data)) = Ieee80211ElementBuffer::split(subelements) {
+        if header.element_id == NEIGHBOR_REPORT_SUBELEMENT_PREFERENCE {
+            return data.first().copied();
+        }
+        subelements = &subelements[header.buffer_len()..];
+    }
+    None
 }
 
 /// A full IEEE 802.11 WNM BSS Transition Management Request Action frame.

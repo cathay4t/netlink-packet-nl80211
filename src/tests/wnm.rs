@@ -1,58 +1,54 @@
 // SPDX-License-Identifier: MIT
 
-use crate::{Ieee80211BtmRequest, Ieee80211BtmResponse};
+use crate::{Ieee80211ActionFrame, Ieee80211BtmRequest, Ieee80211BtmResponse};
 
-/// Build a BTM Request body: dialog token, request mode, disassociation
-/// timer, validity interval, then Neighbor Report candidate elements.
-/// Each candidate is (BSSID, BSSID info, op class, channel, phy type,
-/// preference).
-#[allow(clippy::type_complexity)]
-fn btm_request_body(
-    dialog_token: u8,
-    req_mode: u8,
-    candidates: &[([u8; 6], u32, u8, u8, u8, u8)],
-) -> Vec<u8> {
-    let mut body = vec![
-        dialog_token,
-        req_mode,
-        0x00,
-        0x00, // disassociation timer
-        0x14, // validity interval
-    ];
-    for (bssid, info, op_class, channel, phy, preference) in candidates {
-        body.push(52); // Neighbor Report element ID
-        body.push(14); // length: 13 fixed + preference
-        body.extend_from_slice(bssid);
-        body.extend_from_slice(&info.to_le_bytes());
-        body.push(*op_class);
-        body.push(*channel);
-        body.push(*phy);
-        body.push(*preference);
-    }
-    body
-}
-
+// A BSS Transition Management Request with a preferred candidate list,
+// captured on an `nlmon` interface while hostapd 2.12 and wpa_supplicant
+// 2.12 ran on mac80211_hwsim radios of Linux 7.3: the NL80211_ATTR_FRAME of
+// the NL80211_CMD_FRAME event delivering it to the station. Each Neighbor
+// Report element ends with a BSS Transition Candidate Preference
+// subelement, 255 for the first candidate and 128 for the second.
 #[test]
 fn test_parse_btm_request_candidates() {
-    let candidate_bssid = [0x02, 0x00, 0x00, 0x00, 0x01, 0x00];
-    let body = btm_request_body(
-        7,
-        0x01, // preferred candidate list included
-        &[(candidate_bssid, 0x0000_000d, 81, 6, 10, 255)],
-    );
-    let req = Ieee80211BtmRequest::parse(&body).expect("parse");
-    assert_eq!(req.dialog_token, 7);
+    let raw = vec![
+        0xd0, 0x00, 0x3c, 0x00, 0x02, 0x00, 0x00, 0x00, 0x01, 0x00, 0x02, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0xe0, 0x00,
+        0x0a, 0x07, 0x05, 0x03, 0x00, 0x00, 0xff, 0x34, 0x10, 0x02, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x73, 0x24, 0x09, 0x03, 0x01,
+        0xff, 0x34, 0x10, 0x02, 0x00, 0x00, 0x00, 0x03, 0x00, 0x8f, 0x08, 0x00,
+        0x00, 0x73, 0x24, 0x09, 0x03, 0x01, 0x80,
+    ];
+    let parsed = Ieee80211ActionFrame::parse(&raw).unwrap();
+    let Ieee80211ActionFrame::BtmRequest(frame) = &parsed else {
+        panic!("unexpected variant: {parsed:?}");
+    };
+    let req = &frame.request;
+    assert_eq!(req.dialog_token, 5);
     assert!(req.preferred_candidates);
     assert_eq!(req.disassoc_timer, 0);
-    assert_eq!(req.validity_interval, 0x14);
-    assert_eq!(req.candidates.len(), 1);
-    let candidate = &req.candidates[0];
-    assert_eq!(candidate.bssid, candidate_bssid);
-    assert_eq!(candidate.bssid_info, 0x0000_000d);
-    assert_eq!(candidate.operating_class, 81);
-    assert_eq!(candidate.channel, 6);
-    assert_eq!(candidate.phy_type, 10);
-    assert_eq!(candidate.preference, Some(255));
+    assert_eq!(req.validity_interval, 255);
+    let candidates: Vec<_> = req
+        .candidates
+        .iter()
+        .map(|c| {
+            (
+                c.bssid,
+                c.bssid_info,
+                c.operating_class,
+                c.channel,
+                c.phy_type,
+                c.preference,
+            )
+        })
+        .collect();
+    assert_eq!(
+        candidates,
+        vec![
+            ([0x02, 0, 0, 0, 0, 0], 0, 115, 36, 9, Some(255)),
+            ([0x02, 0, 0, 0, 0x03, 0], 0x088f, 115, 36, 9, Some(128)),
+        ]
+    );
+    assert_eq!(parsed.to_bytes(), raw);
 }
 
 #[test]
