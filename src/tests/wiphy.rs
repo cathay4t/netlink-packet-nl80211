@@ -4,11 +4,12 @@
 // for a mac80211_hwsim radio while `iw phy` ran, captured on an `nlmon`
 // interface.
 
-use netlink_packet_core::{Nla, NlaBuffer, Parseable};
+use netlink_packet_core::{Emitable, Nla, NlaBuffer, NlasIterator, Parseable};
 
 use crate::{
-    Ieee80211ElementVhtCap, Ieee80211HtCapabilityMask, Ieee80211VhtCapInfo,
-    Ieee80211VhtMcsInfo, Nl80211Attr, Nl80211BandTypes,
+    Ieee80211ElementVhtCap, Ieee80211ExtendedCapability,
+    Ieee80211HtCapabilityMask, Ieee80211VhtCapInfo, Ieee80211VhtMcsInfo,
+    Nl80211Attr, Nl80211BandTypes,
 };
 
 // NL80211_ATTR_MAC_ADDRS of hwsim radio 0: the kernel nests the three
@@ -125,5 +126,33 @@ fn test_captured_wiphy_nan_bands() {
     );
     let mut buf = Vec::new();
     expected.emit(&mut buf).unwrap();
+    assert_eq!(buf, raw);
+}
+
+// NL80211_ATTR_EXT_CAPA and NL80211_ATTR_EXT_CAPA_MASK: the Extended
+// Capabilities field mac80211 announces for the radio, with the Extended
+// Channel Switching, Multiple BSSID and Operating Mode Notification bits set,
+// and the bits of it that userspace may change.
+#[cfg(not(target_endian = "big"))]
+#[test]
+fn test_captured_wiphy_ext_capa() {
+    let raw = vec![
+        0x0c, 0x00, 0xa9, 0x00, 0x04, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0x40,
+        0x0c, 0x00, 0xaa, 0x00, 0x04, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0x40,
+    ];
+    let ext_capa = Ieee80211ExtendedCapability(vec![
+        0x04, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0x40,
+    ]);
+    let expected = vec![
+        Nl80211Attr::ExtCap(ext_capa.clone()),
+        Nl80211Attr::ExtCapMask(ext_capa),
+    ];
+    let attrs: Vec<Nl80211Attr> = NlasIterator::new(&raw)
+        .unwrap()
+        .map(|nla| Nl80211Attr::parse(&nla).unwrap())
+        .collect();
+    assert_eq!(attrs, expected);
+    let mut buf = Vec::new();
+    expected.as_slice().emit(&mut buf).unwrap();
     assert_eq!(buf, raw);
 }

@@ -2091,10 +2091,10 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 )?)
             }
             NL80211_ATTR_EXT_CAPA => {
-                Self::ExtCap(Ieee80211ExtendedCapability::new(payload))
+                Self::ExtCap(Ieee80211ExtendedCapability::parse(payload)?)
             }
             NL80211_ATTR_EXT_CAPA_MASK => {
-                Self::ExtCapMask(Ieee80211ExtendedCapability::new(payload))
+                Self::ExtCapMask(Ieee80211ExtendedCapability::parse(payload)?)
             }
             NL80211_ATTR_VHT_CAPABILITY => {
                 Self::VhtCap(Ieee80211ElementVhtCap::parse(payload)?)

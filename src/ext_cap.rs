@@ -13,9 +13,9 @@ pub struct Ieee80211ExtendedCapability(pub Vec<u8>);
 //TODO: 802.11-2020 section `9.4.2.26 Extended Capabilities element` has
 //      definition on every bit, we can expose getter and setter function
 //      when required.
-impl Ieee80211ExtendedCapability {
-    pub fn new(payload: &[u8]) -> Self {
-        Self(payload.to_vec())
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211ExtendedCapability {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        Ok(Self(buf.as_ref().to_vec()))
     }
 }
 
