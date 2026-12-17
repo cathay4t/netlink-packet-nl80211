@@ -18,7 +18,7 @@ pub use self::{
         Ieee80211ActionFrameBtmResponse,
         Ieee80211ActionFrameNeighborReportRequest,
         Ieee80211ActionFrameNeighborReportResponse, Ieee80211ActionFrameOther,
-        Ieee80211BtmCandidate, Ieee80211BtmRequest, Ieee80211BtmResponse,
+        Ieee80211BtmRequest, Ieee80211BtmRequestMode, Ieee80211BtmResponse,
         Ieee80211NeighborReportEntry, Ieee80211NeighborReportRequest,
         Ieee80211NeighborReportResponse,
     },

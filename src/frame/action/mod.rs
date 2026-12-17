@@ -12,8 +12,8 @@ mod other;
 
 pub use self::{
     btm_request::{
-        Ieee80211ActionFrameBtmRequest, Ieee80211BtmCandidate,
-        Ieee80211BtmRequest,
+        Ieee80211ActionFrameBtmRequest, Ieee80211BtmRequest,
+        Ieee80211BtmRequestMode,
     },
     btm_response::{Ieee80211ActionFrameBtmResponse, Ieee80211BtmResponse},
     main::Ieee80211ActionFrame,

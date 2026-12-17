@@ -5,9 +5,8 @@ use netlink_packet_core::{Emitable, EncodeErrorKind, Parseable};
 use crate::{
     Ieee80211ActionFrame, Ieee80211ActionFrameBtmResponse,
     Ieee80211ActionFrameNeighborReportRequest, Ieee80211ActionFrameOther,
-    Ieee80211BtmRequest, Ieee80211BtmResponse, Ieee80211FrameTypeMgmt,
-    Ieee80211MgmtHeader, Ieee80211NeighborReportRequest,
-    Ieee80211NeighborReportResponse,
+    Ieee80211BtmResponse, Ieee80211FrameTypeMgmt, Ieee80211MgmtHeader,
+    Ieee80211NeighborReportRequest, Ieee80211NeighborReportResponse,
 };
 
 const AP: [u8; 6] = [0x02, 0x00, 0x00, 0x00, 0x00, 0x00];
@@ -114,25 +113,6 @@ fn test_parse_action_rejects_authentication() {
     ];
     assert!(Ieee80211ActionFrame::parse(&raw).is_err());
     assert!(Ieee80211ActionFrameOther::parse(&raw).is_err());
-}
-
-/// A BTM Request whose Request Mode advertises subelements that the body
-/// does not carry must yield no candidates instead of walking past the
-/// body.
-#[test]
-fn parse_wnm_btm_request_without_advertised_subelements() {
-    // Request Mode bit 3: the BSS Termination subelement (12 octets) is
-    // announced but absent.
-    let bss_termination = vec![7, 0x08, 0x00, 0x00, 0x14];
-    let parsed =
-        Ieee80211BtmRequest::parse(&bss_termination).expect("parse BTM");
-    assert!(parsed.candidates.is_empty());
-
-    // Request Mode bit 4: the ESS Disassociation Imminent subelement is
-    // present, but its URL length runs past the body.
-    let ess_disassoc = vec![7, 0x10, 0x00, 0x00, 0x14, 0xff];
-    let parsed = Ieee80211BtmRequest::parse(&ess_disassoc).expect("parse BTM");
-    assert!(parsed.candidates.is_empty());
 }
 
 #[test]

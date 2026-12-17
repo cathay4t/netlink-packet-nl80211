@@ -22,28 +22,48 @@ pub struct Ieee80211Elements(pub Vec<Ieee80211Element>);
 
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211Elements {
     /// Parse a sequence of information elements.
+    ///
+    /// An element that is not complete - trailing octets too short for
+    /// their Length field - ends the parse.
     fn parse(buf: &T) -> Result<Self, DecodeError> {
-        let buf = buf.as_ref();
-        let mut offset = 0;
-        let mut ret = Vec::new();
-        // The AKM of the RSNE gives the size of the MIC field of a following
-        // FTE.
-        let mut akm = None;
-        // An element that is not complete - trailing bytes that are too
-        // short for their Length field - ends the parse.
-        while let Ok((header, body)) =
-            Ieee80211ElementBuffer::split(&buf[offset..])
-        {
-            let element =
-                Ieee80211Element::parse_body_with_akm(header, body, akm)?;
-            offset += header.buffer_len();
-            if let Ieee80211Element::Rsn(rsn) = &element {
-                akm = rsn.negotiated_akm();
-            }
-            ret.push(element);
-        }
-        Ok(Self(ret))
+        parse_elements(buf.as_ref(), false).map(Self)
     }
+}
+
+/// Parse `buf`, which holds complete elements only: unlike
+/// [`Ieee80211Elements::parse`], fail on trailing octets too short for
+/// their Length field.
+pub(crate) fn parse_complete_elements(
+    buf: &[u8],
+) -> Result<Vec<Ieee80211Element>, DecodeError> {
+    parse_elements(buf, true)
+}
+
+/// Parse the elements of `buf`. Trailing octets too short for their Length
+/// field end the parse, or fail it when `complete` is set.
+fn parse_elements(
+    buf: &[u8],
+    complete: bool,
+) -> Result<Vec<Ieee80211Element>, DecodeError> {
+    let mut rest = buf;
+    let mut ret = Vec::new();
+    // The AKM of the RSNE gives the size of the MIC field of a following
+    // FTE.
+    let mut akm = None;
+    while !rest.is_empty() {
+        let (header, body) = match Ieee80211ElementBuffer::split(rest) {
+            Ok(split) => split,
+            Err(_) if !complete => break,
+            Err(e) => return Err(e),
+        };
+        let element = Ieee80211Element::parse_body_with_akm(header, body, akm)?;
+        rest = &rest[header.buffer_len()..];
+        if let Ieee80211Element::Rsn(rsn) = &element {
+            akm = rsn.negotiated_akm();
+        }
+        ret.push(element);
+    }
+    Ok(ret)
 }
 
 impl Emitable for Ieee80211Elements {

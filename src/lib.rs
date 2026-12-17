@@ -89,7 +89,7 @@ pub use self::{
         Ieee80211AuthFrameLeap, Ieee80211AuthFrameOpenSystem,
         Ieee80211AuthFrameOther, Ieee80211AuthFramePasn, Ieee80211AuthFrameSae,
         Ieee80211AuthFrameSharedKey, Ieee80211AuthFrameVendorSpecific,
-        Ieee80211BtmCandidate, Ieee80211BtmRequest, Ieee80211BtmResponse,
+        Ieee80211BtmRequest, Ieee80211BtmRequestMode, Ieee80211BtmResponse,
         Ieee80211CapabilityInfo, Ieee80211Frame, Ieee80211FrameControlFlags,
         Ieee80211FrameOther, Ieee80211FrameType, Ieee80211FrameTypeCtl,
         Ieee80211FrameTypeData, Ieee80211FrameTypeExt, Ieee80211FrameTypeMgmt,

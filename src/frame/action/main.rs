@@ -92,17 +92,6 @@ impl Ieee80211ActionFrame {
             Self::Other(frame) => &frame.header,
         }
     }
-
-    /// The raw Action body after the category and action octets.
-    pub fn body(&self) -> &[u8] {
-        match self {
-            Self::NeighborReportRequest(frame) => frame.body(),
-            Self::NeighborReportResponse(frame) => frame.body(),
-            Self::BtmRequest(frame) => frame.body(),
-            Self::BtmResponse(frame) => frame.body(),
-            Self::Other(frame) => frame.body(),
-        }
-    }
 }
 
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211ActionFrame {
