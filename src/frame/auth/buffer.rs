@@ -2,7 +2,9 @@
 
 use std::mem::size_of;
 
-use netlink_packet_core::{DecodeError, EmitWriter, EncodeError};
+use netlink_packet_core::{
+    DecodeError, EmitWriter, EncodeError, EncodeErrorKind,
+};
 use zerocopy::{
     byteorder::little_endian::U16, FromBytes, Immutable, IntoBytes,
     KnownLayout, Unaligned,
@@ -107,6 +109,15 @@ impl TryFrom<&Ieee80211AuthFrameFixed> for Ieee80211AuthFrameBuffer {
     type Error = EncodeError;
 
     fn try_from(fixed: &Ieee80211AuthFrameFixed) -> Result<Self, Self::Error> {
+        if fixed.header.subtype != Ieee80211FrameTypeMgmt::Auth {
+            return Err(EncodeError::new(
+                EncodeErrorKind::InvalidValue,
+                format!(
+                    "not a management Authentication frame: subtype {:?}",
+                    fixed.header.subtype
+                ),
+            ));
+        }
         Ok(Self {
             header: Ieee80211MgmtHeaderBuffer::try_from(&fixed.header)?,
             auth_alg: U16::new(fixed.auth_alg),

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use netlink_packet_core::{Emitable, Parseable};
+use netlink_packet_core::{Emitable, EncodeErrorKind, Parseable};
 
 use crate::{
     Ieee80211ActionFrame, Ieee80211ActionFrameBtmResponse,
@@ -56,6 +56,14 @@ fn test_parse_unmodelled_action() {
     assert_eq!(other.body(), [0x01, 0x0a]);
     assert_eq!(&Ieee80211ActionFrameOther::parse(&raw).unwrap(), other);
     assert_eq!(emit(&frame), raw);
+
+    // An Action No Ack frame has the same body, but another subtype.
+    let mut no_ack = other.clone();
+    no_ack.header.subtype = Ieee80211FrameTypeMgmt::ActionNoAck;
+    let mut buf = Vec::new();
+    let err = no_ack.emit(&mut buf).unwrap_err();
+    assert_eq!(err.kind, EncodeErrorKind::InvalidValue);
+    assert!(buf.is_empty());
 
     // The Category and Action fields alone make an Action frame.
     let frame = Ieee80211ActionFrame::parse(&raw[..26]).unwrap();

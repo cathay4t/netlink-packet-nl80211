@@ -5,7 +5,7 @@
 // Linux 7.3: the NL80211_ATTR_FRAME of the NL80211_CMD_AUTHENTICATE events
 // delivering them to wpa_supplicant.
 
-use netlink_packet_core::{Emitable, Parseable};
+use netlink_packet_core::{Emitable, EncodeErrorKind, Parseable};
 
 use crate::{
     Ieee80211AuthAlgorithm, Ieee80211AuthFrame, Ieee80211AuthFrameSae,
@@ -52,6 +52,13 @@ fn test_parse_open_system_auth() {
     assert_eq!(Ieee80211MgmtHeader::parse(&raw).unwrap(), open.header);
     assert_eq!(emit(&open.header), raw[..24]);
     assert!(Ieee80211MgmtHeader::parse(&raw[..23]).is_err());
+
+    let mut deauth = open.clone();
+    deauth.header.subtype = Ieee80211FrameTypeMgmt::Deauth;
+    let mut buf = Vec::new();
+    let err = deauth.emit(&mut buf).unwrap_err();
+    assert_eq!(err.kind, EncodeErrorKind::InvalidValue);
+    assert!(buf.is_empty());
 }
 
 // SAE commit using hash-to-element: finite cyclic group 19, then the

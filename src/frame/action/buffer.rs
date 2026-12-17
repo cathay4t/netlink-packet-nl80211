@@ -2,7 +2,9 @@
 
 use std::mem::size_of;
 
-use netlink_packet_core::{DecodeError, EmitWriter, EncodeError};
+use netlink_packet_core::{
+    DecodeError, EmitWriter, EncodeError, EncodeErrorKind,
+};
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
 use crate::{
@@ -88,6 +90,15 @@ impl TryFrom<&Ieee80211ActionFrameFixed> for Ieee80211ActionFrameBuffer {
     fn try_from(
         fixed: &Ieee80211ActionFrameFixed,
     ) -> Result<Self, Self::Error> {
+        if fixed.header.subtype != Ieee80211FrameTypeMgmt::Action {
+            return Err(EncodeError::new(
+                EncodeErrorKind::InvalidValue,
+                format!(
+                    "not a management Action frame: subtype {:?}",
+                    fixed.header.subtype
+                ),
+            ));
+        }
         Ok(Self {
             header: Ieee80211MgmtHeaderBuffer::try_from(&fixed.header)?,
             category: fixed.category,
