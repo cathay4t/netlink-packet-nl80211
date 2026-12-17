@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use std::mem::size_of;
+use std::mem::{offset_of, size_of};
 
 use netlink_packet_core::{
     append_bytes, append_u8, parse_u8, DecodeError, EmitWriter, Emitable,
@@ -51,10 +51,6 @@ impl Ieee80211Elements {
             ret.push(element);
         }
         Ok(Self(ret))
-    }
-
-    pub fn buffer_len(&self) -> usize {
-        self.0.iter().map(Ieee80211Element::buffer_len).sum()
     }
 }
 
@@ -240,26 +236,6 @@ impl Ieee80211Element {
         }
     }
 
-    /// The octets of the body, which the Length field of IEEE 802.11-2024
-    /// `Figure 9-208` holds when they are at most 255.
-    pub(crate) fn length(&self) -> usize {
-        match self {
-            Self::Ssid(v) => v.as_bytes().len(),
-            Self::SupportedRatesAndSelectors(v) => v.len(),
-            Self::Channel(_) => 1,
-            Self::Country(v) => v.buffer_len(),
-            Self::Rsn(v) => v.buffer_len(),
-            Self::MobilityDomain(v) => v.buffer_len(),
-            Self::FastBssTransition(v) => v.buffer_len(),
-            Self::RsnExt(v) => v.buffer_len(),
-            Self::Vendor(v) => v.len(),
-            Self::HtCapability(_) => Ieee80211ElementHtCap::LENGTH,
-            Self::VhtCapability(_) => Ieee80211ElementVhtCap::LENGTH,
-            Self::HeCapability(v) => he_cap_length(v),
-            Self::Other(_, data) => data.len(),
-        }
-    }
-
     /// Parse the body of an element whose header was decoded by
     /// [`Ieee80211ElementBuffer::split`].
     ///
@@ -339,29 +315,12 @@ impl Ieee80211Element {
         let (header, body) = Ieee80211ElementBuffer::split(buf)?;
         Self::parse_body(header, body)
     }
-
-    pub fn buffer_len(&self) -> usize {
-        Ieee80211ElementBuffer::LEN + self.length()
-    }
 }
 
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211Element {
     fn parse(buf: &T) -> Result<Self, DecodeError> {
         Self::parse(buf)
     }
-}
-
-/// Length of the body of an HE Capabilities element, including the Element ID
-/// Extension field.
-fn he_cap_length(v: &Ieee80211ElementHeCap) -> usize {
-    let cap0 = v.phy_caps.0[0];
-    let mcs_nss_len = 4
-        + if cap0 & (1 << 3) != 0 { 4 } else { 0 }
-        + if cap0 & (1 << 4) != 0 { 4 } else { 0 };
-    1 + v.mac_caps.0.len()
-        + v.phy_caps.0.len()
-        + mcs_nss_len
-        + v.ppe_thresholds.as_ref().map_or(0, Vec::len)
 }
 
 impl Emitable for Ieee80211Element {
@@ -371,15 +330,9 @@ impl Emitable for Ieee80211Element {
     /// fragmented element is parsed as its leading element followed by
     /// [`Self::Other`] Fragment elements, which emit back unchanged.
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
-        let length = u8::try_from(self.length()).map_err(|_| {
-            EncodeError::too_large(format!(
-                "Element {} does not fit in its Length field: {} octets of \
-                 body",
-                self.id(),
-                self.length()
-            ))
-        })?;
-        let header = Ieee80211ElementBuffer::new(self.id(), length);
+        let start = out.len();
+        // The Length field is set once the body is emitted.
+        let header = Ieee80211ElementBuffer::new(self.id(), 0);
         append_bytes(out, header.as_bytes());
         match self {
             Self::Ssid(s) => {
@@ -402,7 +355,18 @@ impl Emitable for Ieee80211Element {
             Self::HeCapability(v) => v.emit_nested(out)?,
             Self::Other(_, data) => append_bytes(out, data.as_slice()),
         }
-        Ok(())
+        let length = out.len() - start - Ieee80211ElementBuffer::LEN;
+        let length = u8::try_from(length).map_err(|_| {
+            EncodeError::too_large(format!(
+                "Element {} does not fit in its Length field: {length} octets \
+                 of body",
+                self.id()
+            ))
+        })?;
+        out.patch(
+            start + offset_of!(Ieee80211ElementBuffer, length),
+            &[length],
+        )
     }
 }
 
@@ -538,12 +502,6 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211ElementCountry {
     }
 }
 
-impl Ieee80211ElementCountry {
-    pub fn buffer_len(&self) -> usize {
-        (self.triplets.len() * 3 + 3).div_ceil(2) * 2
-    }
-}
-
 impl Emitable for Ieee80211ElementCountry {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         if self.country.len() != 2 {
@@ -613,12 +571,6 @@ pub enum Ieee80211ElementCountryTriplet {
     Operating(Ieee80211ElementOperating),
 }
 
-impl Ieee80211ElementCountryTriplet {
-    pub fn buffer_len(&self) -> usize {
-        3
-    }
-}
-
 impl Emitable for Ieee80211ElementCountryTriplet {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
@@ -658,12 +610,6 @@ pub struct Ieee80211ElementSubBand {
     pub max_power_level: i8,
 }
 
-impl Ieee80211ElementSubBand {
-    pub fn buffer_len(&self) -> usize {
-        3
-    }
-}
-
 impl Emitable for Ieee80211ElementSubBand {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u8(out, self.channel_start);
@@ -690,12 +636,6 @@ pub struct Ieee80211ElementOperating {
     /// The `aAirPropagationTime` is `coverage_class` * 3 in μs for range
     /// between 0 - 31. Bigger than 31 is reserved.
     pub coverage_class: u8,
-}
-
-impl Ieee80211ElementOperating {
-    pub fn buffer_len(&self) -> usize {
-        3
-    }
 }
 
 impl Emitable for Ieee80211ElementOperating {
@@ -860,50 +800,6 @@ impl Ieee80211ElementRsn {
             &payload[offset..offset + Ieee80211CipherSuite::LENGTH],
         )?);
         Ok(ret)
-    }
-}
-
-impl Ieee80211ElementRsn {
-    pub fn buffer_len(&self) -> usize {
-        // version field
-        let mut len = 2usize;
-        if self.group_cipher.is_none() {
-            return len;
-        } else {
-            len += Ieee80211CipherSuite::LENGTH;
-        }
-
-        if self.pairwise_ciphers.is_empty() {
-            return len;
-        } else {
-            len +=
-                2 + self.pairwise_ciphers.len() * Ieee80211CipherSuite::LENGTH;
-        }
-
-        if self.akm_suites.is_empty() {
-            return len;
-        } else {
-            len += 2 + self.akm_suites.len() * Ieee80211AkmSuite::LENGTH;
-        }
-
-        if self.rsn_capabilities.is_none() {
-            return len;
-        } else {
-            len += 2;
-        }
-
-        if self.pmkids.is_empty() && self.group_mgmt_cipher.is_none() {
-            return len;
-        }
-        // PMKID count is always present once a PMKID list and/or a group
-        // management cipher follows the RSN capabilities.
-        len += 2 + self.pmkids.len() * Ieee80211Pmkid::LENGTH;
-
-        if self.group_mgmt_cipher.is_some() {
-            len += Ieee80211CipherSuite::LENGTH;
-        }
-
-        len
     }
 }
 
@@ -1311,12 +1207,6 @@ impl Ieee80211RsnCapabilities {
     }
 }
 
-impl Ieee80211RsnCapabilities {
-    pub fn buffer_len(&self) -> usize {
-        Self::LENGTH
-    }
-}
-
 impl Emitable for Ieee80211RsnCapabilities {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u16_le(out, self.bits());
@@ -1446,12 +1336,6 @@ impl Ieee80211ElementRsnExt {
         Ok(Self {
             capabilities: Ieee80211RsnExtCapabilities::from_bits_retain(bits),
         })
-    }
-}
-
-impl Ieee80211ElementRsnExt {
-    pub fn buffer_len(&self) -> usize {
-        self.octet_len()
     }
 }
 

@@ -10,9 +10,13 @@ use crate::{
     },
     Ieee80211AkmSuite, Ieee80211CipherSuite, Ieee80211Element,
     Ieee80211ElementCountryEnvironment, Ieee80211ElementCountryTriplet,
-    Ieee80211ElementRsn, Ieee80211ElementRsnExt, Ieee80211Elements,
-    Ieee80211Pmkid, Ieee80211RateAndSelector, Ieee80211RsnCapabilities,
-    Ieee80211RsnExtCapabilities, Nl80211Ssid,
+    Ieee80211ElementHeCap, Ieee80211ElementHtCap, Ieee80211ElementRsn,
+    Ieee80211ElementRsnExt, Ieee80211Elements, Ieee80211HeMacCapInfo,
+    Ieee80211HeMcsNssSupp, Ieee80211HePhyCapInfo, Ieee80211HtAMpduPara,
+    Ieee80211HtAselCaps, Ieee80211HtCaps, Ieee80211HtExtendedCap,
+    Ieee80211HtMcsInfo, Ieee80211HtTransmitBeamformingCaps,
+    Ieee80211HtTxParameter, Ieee80211Pmkid, Ieee80211RateAndSelector,
+    Ieee80211RsnCapabilities, Ieee80211RsnExtCapabilities, Nl80211Ssid,
 };
 
 #[test]
@@ -384,4 +388,116 @@ fn test_ocv_ext_key_id_association_ies() {
     assert_eq!(rsn.akm_suites, vec![Ieee80211AkmSuite::Psk]);
     assert_eq!(rsn.rsn_capabilities, None);
     assert_eq!(rsn.group_mgmt_cipher, None);
+}
+
+// The NL80211_ATTR_REQ_IE of the NL80211_CMD_ASSOCIATE event of a WPA2-PSK
+// station, captured on an `nlmon` interface while hostapd 2.12 and
+// wpa_supplicant 2.12 ran on mac80211_hwsim radios of Linux 7.3: the elements
+// of its Association Request frame, among them the HT and HE Capabilities
+// elements.
+#[test]
+fn test_psk_association_ht_he_ies() {
+    let raw = vec![
+        0x00, 0x0c, 0x6e, 0x6c, 0x63, 0x61, 0x70, 0x2d, 0x68, 0x69, 0x64, 0x64,
+        0x65, 0x6e, 0x01, 0x08, 0x02, 0x04, 0x0b, 0x16, 0x0c, 0x12, 0x18, 0x24,
+        0x32, 0x04, 0x30, 0x48, 0x60, 0x6c, 0x21, 0x02, 0x00, 0x14, 0x30, 0x14,
+        0x01, 0x00, 0x00, 0x0f, 0xac, 0x04, 0x01, 0x00, 0x00, 0x0f, 0xac, 0x04,
+        0x01, 0x00, 0x00, 0x0f, 0xac, 0x02, 0x0c, 0x00, 0x2d, 0x1a, 0xfe, 0x13,
+        0x1b, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x7f, 0x0a, 0x04, 0x00, 0x4a, 0x02, 0x01, 0x40, 0x00, 0x40, 0x00, 0x01,
+        0xff, 0x16, 0x23, 0x01, 0x78, 0xc8, 0x1a, 0x40, 0x00, 0x02, 0xbf, 0xce,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xfa, 0xff, 0xfa, 0xff,
+        0xff, 0x11, 0x6c, 0x07, 0x00, 0x7c, 0x00, 0x00, 0xfe, 0xff, 0xff, 0x0f,
+        0x01, 0x00, 0x88, 0x88, 0x88, 0x00, 0x00, 0x46, 0x05, 0x70, 0x00, 0x00,
+        0x00, 0x00, 0x3b, 0x17, 0x51, 0x51, 0x52, 0x53, 0x54, 0x73, 0x74, 0x75,
+        0x76, 0x77, 0x78, 0x79, 0x7a, 0x7b, 0x7c, 0x7d, 0x7e, 0x7f, 0x80, 0x81,
+        0x00, 0x82, 0x80, 0xdd, 0x07, 0x00, 0x50, 0xf2, 0x02, 0x00, 0x01, 0x00,
+    ];
+    let expected = Ieee80211Elements(vec![
+        Ieee80211Element::Ssid(Nl80211Ssid::from(b"nlcap-hidden".as_slice())),
+        Ieee80211Element::SupportedRatesAndSelectors(
+            [2, 4, 11, 22, 12, 18, 24, 36]
+                .map(Ieee80211RateAndSelector::Rate)
+                .to_vec(),
+        ),
+        Ieee80211Element::Other(50, raw[26..30].to_vec()),
+        Ieee80211Element::Other(33, raw[32..34].to_vec()),
+        Ieee80211Element::Rsn(Ieee80211ElementRsn {
+            version: 1,
+            group_cipher: Some(Ieee80211CipherSuite::Ccmp128),
+            pairwise_ciphers: vec![Ieee80211CipherSuite::Ccmp128],
+            akm_suites: vec![Ieee80211AkmSuite::Psk],
+            rsn_capabilities: Some(
+                Ieee80211RsnCapabilities::PtksaReplayCount2
+                    | Ieee80211RsnCapabilities::PtksaReplayCount4,
+            ),
+            pmkids: Vec::new(),
+            group_mgmt_cipher: None,
+        }),
+        Ieee80211Element::HtCapability(Ieee80211ElementHtCap {
+            caps: Ieee80211HtCaps::SupWidth2040
+                | Ieee80211HtCaps::SmPsDynamic
+                | Ieee80211HtCaps::SmPsReserve
+                | Ieee80211HtCaps::HtGreenfield
+                | Ieee80211HtCaps::Sgi20
+                | Ieee80211HtCaps::Sgi40
+                | Ieee80211HtCaps::TxStbc
+                | Ieee80211HtCaps::RxStbc1
+                | Ieee80211HtCaps::RxStbc2
+                | Ieee80211HtCaps::Dssscck40,
+            a_mpdu_para: Ieee80211HtAMpduPara {
+                max_len_exponent: 3,
+                min_space: 6,
+            },
+            mcs_set: Ieee80211HtMcsInfo {
+                rx_mask: [0xff, 0xff, 0, 0, 0, 0, 0, 0, 0, 0],
+                rx_highest: 0,
+                tx_params: Ieee80211HtTxParameter {
+                    mcs_set_defined: true,
+                    tx_rx_mcs_set_not_equal: false,
+                    max_spatial_streams: 0,
+                    unequal_modulation_supported: false,
+                },
+            },
+            ht_ext_cap: Ieee80211HtExtendedCap {
+                pco: false,
+                pco_trans_time: 0,
+                mcs_feedback: 0,
+                support_ht_control: false,
+                rd_responder: false,
+            },
+            transmit_beamforming_cap: Ieee80211HtTransmitBeamformingCaps::empty(
+            ),
+            asel_cap: Ieee80211HtAselCaps::empty(),
+        }),
+        Ieee80211Element::Other(127, raw[86..96].to_vec()),
+        Ieee80211Element::HeCapability(Ieee80211ElementHeCap {
+            mac_caps: Ieee80211HeMacCapInfo([
+                0x01, 0x78, 0xc8, 0x1a, 0x40, 0x00,
+            ]),
+            phy_caps: Ieee80211HePhyCapInfo([
+                0x02, 0xbf, 0xce, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                0x00,
+            ]),
+            mcs_nss_set: Ieee80211HeMcsNssSupp {
+                rx_mcs_80: 0xfffa,
+                tx_mcs_80: 0xfffa,
+                rx_mcs_160: 0,
+                tx_mcs_160: 0,
+                rx_mcs_80p80: 0,
+                tx_mcs_80p80: 0,
+            },
+            ppe_thresholds: None,
+        }),
+        // EHT Capabilities
+        Ieee80211Element::Other(ELEMENT_ID_EXTENSION, raw[122..139].to_vec()),
+        Ieee80211Element::Other(70, raw[141..146].to_vec()),
+        Ieee80211Element::Other(59, raw[148..171].to_vec()),
+        Ieee80211Element::Vendor(raw[173..180].to_vec()),
+    ]);
+    assert_eq!(Ieee80211Elements::parse(&raw).unwrap(), expected);
+    let mut buffer = Vec::new();
+    expected.emit(&mut buffer).unwrap();
+    assert_eq!(buffer, raw);
 }

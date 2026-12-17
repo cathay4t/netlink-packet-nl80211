@@ -39,8 +39,6 @@ const FT_SUBELEMENT_R0KH_ID: u8 = 3;
 const FT_SUBELEMENT_IGTK: u8 = 4;
 const FT_SUBELEMENT_OCI: u8 = 5;
 const FT_SUBELEMENT_BIGTK: u8 = 6;
-/// Octets of the Subelement ID and Length fields of an FTE subelement.
-const FT_SUBELEMENT_HEADER_LEN: usize = 2;
 /// Octets of the Key Info, Key Length and RSC fields of the GTK subelement.
 const FT_GTK_HEADER_LEN: usize = 11;
 /// Octets of the Key ID, IPN and Key Length fields of the IGTK and BIGTK
@@ -79,10 +77,6 @@ impl Ieee80211ElementMobilityDomain {
             mdid,
             ft_capabilities,
         }
-    }
-
-    pub(crate) fn buffer_len(&self) -> usize {
-        MDE_LEN
     }
 }
 
@@ -228,17 +222,6 @@ impl Ieee80211ElementFastBssTransition {
     /// An FTE with a zero 16-octet MIC, zero nonces and no subelements.
     pub fn new() -> Self {
         Self::default()
-    }
-
-    pub(crate) fn buffer_len(&self) -> usize {
-        FTE_MIC_CONTROL_LEN
-            + self.mic.len()
-            + 2 * FTE_NONCE_LEN
-            + self
-                .subelements
-                .iter()
-                .map(Ieee80211FtSubelement::buffer_len)
-                .sum::<usize>()
     }
 
     /// Parse an FTE body whose MIC field is `mic_len` octets long, or as
@@ -423,10 +406,6 @@ impl Ieee80211FtSubelement {
             }
             Self::Oci(v) => v.buffer_len(),
         }
-    }
-
-    pub(crate) fn buffer_len(&self) -> usize {
-        FT_SUBELEMENT_HEADER_LEN + self.data_len()
     }
 }
 
