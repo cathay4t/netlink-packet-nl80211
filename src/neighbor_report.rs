@@ -10,8 +10,8 @@ use netlink_packet_core::{
     ErrorContext, Parseable,
 };
 use zerocopy::{
-    byteorder::little_endian::U32, FromBytes, Immutable, IntoBytes,
-    KnownLayout, Unaligned,
+    byteorder::little_endian::{U16, U32, U64},
+    FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned,
 };
 
 use crate::{
@@ -45,6 +45,7 @@ const PHY_TYPE_EHT: u8 = 18;
 const SUBELEMENT_TSF: u8 = 1;
 const SUBELEMENT_CONDENSED_COUNTRY_STRING: u8 = 2;
 const SUBELEMENT_BSS_TRANSITION_CANDIDATE_PREFERENCE: u8 = 3;
+const SUBELEMENT_BSS_TERMINATION_DURATION: u8 = 4;
 const SUBELEMENT_WIDE_BANDWIDTH_CHANNEL: u8 = 6;
 
 const CHANNEL_WIDTH_20: u8 = 0;
@@ -366,6 +367,8 @@ pub enum Ieee80211NeighborReportSubelement {
     /// excludes the reported BSS as a transition target, 1 to 255 rank the
     /// candidates, 255 being the most preferred.
     BssTransitionCandidatePreference(u8),
+    /// BSS Termination Duration subelement.
+    BssTerminationDuration(Ieee80211BssTerminationDuration),
     /// Wide Bandwidth Channel subelement.
     WideBandwidthChannel(Ieee80211WideBandwidthChannel),
     /// A subelement not listed above, or one whose length does not match
@@ -388,6 +391,11 @@ impl Ieee80211NeighborReportSubelement {
                 }
                 _ => None,
             },
+            SUBELEMENT_BSS_TERMINATION_DURATION => {
+                Ieee80211BssTerminationDuration::parse(data)
+                    .ok()
+                    .map(Self::BssTerminationDuration)
+            }
             SUBELEMENT_WIDE_BANDWIDTH_CHANNEL => {
                 Ieee80211WideBandwidthChannel::parse(data)
                     .ok()
@@ -416,6 +424,9 @@ impl Ieee80211NeighborReportSubelement {
             Self::BssTransitionCandidatePreference(_) => {
                 SUBELEMENT_BSS_TRANSITION_CANDIDATE_PREFERENCE
             }
+            Self::BssTerminationDuration(_) => {
+                SUBELEMENT_BSS_TERMINATION_DURATION
+            }
             Self::WideBandwidthChannel(_) => SUBELEMENT_WIDE_BANDWIDTH_CHANNEL,
             Self::Other(id, _) => *id,
         }
@@ -442,6 +453,7 @@ impl Emitable for Ieee80211NeighborReportSubelement {
             Self::Tsf(v) => v.emit_nested(out)?,
             Self::CondensedCountryString(v) => append_bytes(out, v),
             Self::BssTransitionCandidatePreference(v) => append_u8(out, *v),
+            Self::BssTerminationDuration(v) => v.emit_nested(out)?,
             Self::WideBandwidthChannel(v) => v.emit_nested(out)?,
             Self::Other(_, data) => append_bytes(out, data),
         }
@@ -501,6 +513,62 @@ impl Emitable for Ieee80211NeighborReportTsf {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u16_le(out, self.tsf_offset);
         append_u16_le(out, self.beacon_interval);
+        Ok(())
+    }
+}
+
+#[derive(FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned)]
+#[repr(C, packed)]
+struct Ieee80211BssTerminationDurationBuffer {
+    tsf: U64,
+    duration: U16,
+}
+
+/// Data of the BSS Termination Duration subelement (IEEE 802.11-2024
+/// `Figure 9-421`): when a BSS terminates and for how long. In a Neighbor
+/// Report element it describes the reported BSS; the BSS Termination
+/// Duration field of the BSS Transition Management Request frame carries the
+/// complete subelement for the BSS of the sending AP.
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+#[non_exhaustive]
+pub struct Ieee80211BssTerminationDuration {
+    /// BSS Termination TSF field: the value of the TSF timer of the BSS
+    /// sending the frame at which the BSS terminates. 0 means that the BSS
+    /// terminates imminently.
+    pub tsf: u64,
+    /// Duration field: the number of minutes for which the BSS is not
+    /// present. 0 is reserved and 65535 means 65535 minutes or longer.
+    pub duration: u16,
+}
+
+impl Ieee80211BssTerminationDuration {
+    pub fn new(tsf: u64, duration: u16) -> Self {
+        Self { tsf, duration }
+    }
+}
+
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211BssTerminationDuration {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let buf = buf.as_ref();
+        let data = Ieee80211BssTerminationDurationBuffer::ref_from_bytes(buf)
+            .map_err(|_| {
+            DecodeError::from(format!(
+                "Invalid BSS Termination Duration subelement, expecting {} \
+                 octets, got {buf:?}",
+                size_of::<Ieee80211BssTerminationDurationBuffer>()
+            ))
+        })?;
+        Ok(Self::new(data.tsf.get(), data.duration.get()))
+    }
+}
+
+impl Emitable for Ieee80211BssTerminationDuration {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        let data = Ieee80211BssTerminationDurationBuffer {
+            tsf: U64::new(self.tsf),
+            duration: U16::new(self.duration),
+        };
+        append_bytes(out, data.as_bytes());
         Ok(())
     }
 }

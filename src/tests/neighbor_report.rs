@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: MIT
 
-// Neighbor Report elements of Neighbor Report Response frames, captured on
-// an `nlmon` interface while hostapd 2.12 and wpa_supplicant 2.12 ran on
+// Neighbor Report elements of Neighbor Report Response frames and a Neighbor
+// Report subelement of a BSS Transition Management Request frame, captured
+// on an `nlmon` interface while hostapd 2.12 and wpa_supplicant 2.12 ran on
 // mac80211_hwsim radios of Linux 7.3.
 
 use netlink_packet_core::{Emitable, Parseable};
 
 use crate::{
-    Ieee80211ApReachability, Ieee80211BssidInfo, Ieee80211Element,
-    Ieee80211ElementNeighborReport, Ieee80211Elements,
-    Ieee80211NeighborReportSubelement, Ieee80211NeighborReportTsf,
-    Ieee80211OperatingClass, Ieee80211PhyType, Ieee80211WideBandwidthChannel,
-    Ieee80211WideBandwidthChannelWidth,
+    Ieee80211ApReachability, Ieee80211BssTerminationDuration,
+    Ieee80211BssidInfo, Ieee80211Element, Ieee80211ElementNeighborReport,
+    Ieee80211Elements, Ieee80211NeighborReportSubelement,
+    Ieee80211NeighborReportTsf, Ieee80211OperatingClass, Ieee80211PhyType,
+    Ieee80211WideBandwidthChannel, Ieee80211WideBandwidthChannelWidth,
 };
 
 /// Subelement ID of the Measurement Report subelement.
@@ -181,4 +182,29 @@ fn test_parse_neighbor_report_eht() {
     assert!(Ieee80211ElementNeighborReport::parse(&raw[2..14]).is_err());
     // A subelement shorter than its Length field is an error.
     assert!(Ieee80211ElementNeighborReport::parse(&raw[2..19]).is_err());
+}
+
+// The BSS Termination Duration field of the BSS Transition Management
+// Request frame hostapd sends for `BSS_TM_REQ <sta> disassoc_imminent=1
+// disassoc_timer=300 valid_int=20 dialog_token=6 bss_term=0,5
+// url=http://example.com/wnm`: a BSS Termination Duration subelement saying
+// that the BSS terminates imminently, for 5 minutes.
+#[test]
+fn test_parse_bss_termination_duration() {
+    let raw = vec![
+        0x04, 0x0a, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x00,
+    ];
+
+    let expected = Ieee80211NeighborReportSubelement::BssTerminationDuration(
+        Ieee80211BssTerminationDuration::new(0, 5),
+    );
+    assert_eq!(
+        Ieee80211NeighborReportSubelement::parse(&raw).unwrap(),
+        expected
+    );
+    assert_eq!(emit(&expected), raw);
+
+    // The Duration field is incomplete.
+    assert!(Ieee80211BssTerminationDuration::parse(&raw[2..11]).is_err());
+    assert!(Ieee80211NeighborReportSubelement::parse(&raw[..11]).is_err());
 }

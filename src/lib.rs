@@ -110,10 +110,11 @@ pub use self::{
     message::Nl80211Message,
     mlo::Nl80211MloLink,
     neighbor_report::{
-        Ieee80211ApReachability, Ieee80211BssidInfo,
-        Ieee80211ElementNeighborReport, Ieee80211NeighborReportSubelement,
-        Ieee80211NeighborReportTsf, Ieee80211PhyType,
-        Ieee80211WideBandwidthChannel, Ieee80211WideBandwidthChannelWidth,
+        Ieee80211ApReachability, Ieee80211BssTerminationDuration,
+        Ieee80211BssidInfo, Ieee80211ElementNeighborReport,
+        Ieee80211NeighborReportSubelement, Ieee80211NeighborReportTsf,
+        Ieee80211PhyType, Ieee80211WideBandwidthChannel,
+        Ieee80211WideBandwidthChannelWidth,
     },
     rekey::Nl80211RekeyData,
     scan::{
