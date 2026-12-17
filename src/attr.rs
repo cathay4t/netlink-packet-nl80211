@@ -40,18 +40,19 @@ use crate::{
     mac::ETH_ALEN,
     scan::{NestedIndexedNlaList, Nla80211ScanFreqNlas, Nla80211ScanSsidNlas},
     wiphy::Nl80211Commands,
-    Ieee80211AkmSuite, Ieee80211CipherSuite, Ieee80211ExtendedCapability,
-    Ieee80211HtCapabilityMask, Ieee80211StatusCode, Ieee80211VhtCapability,
-    Nl80211AuthType, Nl80211Band, Nl80211BandTypes, Nl80211BssInfo,
-    Nl80211ChannelWidth, Nl80211Command, Nl80211CqmAttr, Nl80211ExtFeature,
-    Nl80211ExtFeatures, Nl80211ExternalAuthAction, Nl80211Features,
-    Nl80211HtWiphyChannelType, Nl80211IfTypeExtCapa, Nl80211IfTypeExtCapas,
-    Nl80211IfaceComb, Nl80211IfaceFrameType, Nl80211InterfaceType,
-    Nl80211InterfaceTypes, Nl80211KeyAttr, Nl80211MloLink, Nl80211RekeyData,
-    Nl80211ScanFlags, Nl80211SchedScanMatch, Nl80211SchedScanPlan, Nl80211Ssid,
-    Nl80211StationFlagUpdate, Nl80211StationFlags, Nl80211StationInfo,
-    Nl80211SurveyInfo, Nl80211TransmitQueueStat, Nl80211UseMfp,
-    Nl80211WowlanTriggersSupport, Nl80211WpaVersions,
+    Ieee80211AkmSuite, Ieee80211CipherSuite, Ieee80211ElementVhtCap,
+    Ieee80211ExtendedCapability, Ieee80211HtCapabilityMask,
+    Ieee80211StatusCode, Nl80211AuthType, Nl80211Band, Nl80211BandTypes,
+    Nl80211BssInfo, Nl80211ChannelWidth, Nl80211Command, Nl80211CqmAttr,
+    Nl80211ExtFeature, Nl80211ExtFeatures, Nl80211ExternalAuthAction,
+    Nl80211Features, Nl80211HtWiphyChannelType, Nl80211IfTypeExtCapa,
+    Nl80211IfTypeExtCapas, Nl80211IfaceComb, Nl80211IfaceFrameType,
+    Nl80211InterfaceType, Nl80211InterfaceTypes, Nl80211KeyAttr,
+    Nl80211MloLink, Nl80211RekeyData, Nl80211ScanFlags, Nl80211SchedScanMatch,
+    Nl80211SchedScanPlan, Nl80211Ssid, Nl80211StationFlagUpdate,
+    Nl80211StationFlags, Nl80211StationInfo, Nl80211SurveyInfo,
+    Nl80211TransmitQueueStat, Nl80211UseMfp, Nl80211WowlanTriggersSupport,
+    Nl80211WpaVersions,
 };
 
 fn parse_cipher_suites(
@@ -915,8 +916,8 @@ pub enum Nl80211Attr {
     MaxScanPlanIterations(u32),
     ExtCap(Ieee80211ExtendedCapability),
     ExtCapMask(Ieee80211ExtendedCapability),
-    VhtCap(Ieee80211VhtCapability),
-    VhtCapMask(Ieee80211VhtCapability),
+    VhtCap(Ieee80211ElementVhtCap),
+    VhtCapMask(Ieee80211ElementVhtCap),
     MaxCsaCounters(u8),
     WiphySelfManagedReg,
     SchedScanMaxReqs(u32),
@@ -2092,10 +2093,10 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 Self::ExtCapMask(Ieee80211ExtendedCapability::new(payload))
             }
             NL80211_ATTR_VHT_CAPABILITY => {
-                Self::VhtCap(Ieee80211VhtCapability::parse(payload)?)
+                Self::VhtCap(Ieee80211ElementVhtCap::parse(payload)?)
             }
             NL80211_ATTR_VHT_CAPABILITY_MASK => {
-                Self::VhtCapMask(Ieee80211VhtCapability::parse(payload)?)
+                Self::VhtCapMask(Ieee80211ElementVhtCap::parse(payload)?)
             }
             NL80211_ATTR_MAX_CSA_COUNTERS => {
                 Self::MaxCsaCounters(parse_u8(payload).context(format!(

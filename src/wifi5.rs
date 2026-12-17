@@ -163,50 +163,6 @@ impl Emitable for Ieee80211VhtCapInfo {
     }
 }
 
-#[derive(Debug, PartialEq, Eq, Clone, Copy)]
-pub struct Ieee80211VhtCapability {
-    pub cap_info: Ieee80211VhtCapInfo,
-    pub mcs_info: Ieee80211VhtMcsInfo,
-}
-
-// TODO: Please add getter and setter function according to
-//       802.11ac-2013 section '8.4.2.160 VHT Capabilities element'
-impl Ieee80211VhtCapability {
-    pub const LENGTH: usize = 12;
-}
-
-impl Emitable for Ieee80211VhtCapability {
-    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
-        self.cap_info.emit_nested(out)?;
-        self.mcs_info.emit_nested(out)?;
-        Ok(())
-    }
-}
-
-impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211VhtCapability {
-    fn parse(buf: &T) -> Result<Self, DecodeError> {
-        let buf: &[u8] = buf.as_ref();
-        if buf.len() < Self::LENGTH {
-            Err(format!(
-                "Invalid length of payload for Ieee80211VhtCapability, \
-                 expecting {}, but got {}",
-                Self::LENGTH,
-                buf.len()
-            )
-            .into())
-        } else {
-            Ok(Self {
-                cap_info: Ieee80211VhtCapInfo::parse(
-                    &buf[..Ieee80211VhtCapInfo::LENGTH],
-                )?,
-                mcs_info: Ieee80211VhtMcsInfo::parse(
-                    &buf[Ieee80211VhtCapInfo::LENGTH..],
-                )?,
-            })
-        }
-    }
-}
-
 /// IEEE 802-11 2020: 9.4.2.157 VHT Capabilities element
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub struct Ieee80211ElementVhtCap {

@@ -6,7 +6,10 @@
 
 use netlink_packet_core::{Nla, NlaBuffer, Parseable};
 
-use crate::Nl80211Attr;
+use crate::{
+    Ieee80211ElementVhtCap, Ieee80211VhtCapInfo, Ieee80211VhtMcsInfo,
+    Nl80211Attr,
+};
 
 // NL80211_ATTR_MAC_ADDRS of hwsim radio 0: the kernel nests the three
 // addresses of the radio as attribute types 1, 2 and 3.
@@ -38,4 +41,40 @@ fn test_captured_wiphy_mac_addrs() {
     malformed[0] = 12;
     malformed[4] = 8;
     assert!(Nl80211Attr::parse(&NlaBuffer::new(&malformed).unwrap()).is_err());
+}
+
+// NL80211_ATTR_VHT_CAPABILITY_MASK: the VHT capabilities that mac80211 lets
+// userspace override, `mac80211_vht_capa_mod_mask` in the kernel.
+#[cfg(not(target_endian = "big"))]
+#[test]
+fn test_captured_wiphy_vht_capability_mask() {
+    let raw = vec![
+        0x10, 0x00, 0xb0, 0x00, 0xf0, 0x1f, 0x80, 0x33, 0xff, 0xff, 0x00, 0x00,
+        0xff, 0xff, 0x00, 0x00,
+    ];
+    let expected = Nl80211Attr::VhtCapMask(Ieee80211ElementVhtCap {
+        caps: Ieee80211VhtCapInfo::Rxldpc
+            | Ieee80211VhtCapInfo::ShortGi80
+            | Ieee80211VhtCapInfo::ShortGi160
+            | Ieee80211VhtCapInfo::TxStbc
+            | Ieee80211VhtCapInfo::RxstbcMask
+            | Ieee80211VhtCapInfo::SuBeamformerCapable
+            | Ieee80211VhtCapInfo::SuBeamformeeCapable
+            | Ieee80211VhtCapInfo::MaxAMpduLengthExponentMask
+            | Ieee80211VhtCapInfo::RxAntennaPattern
+            | Ieee80211VhtCapInfo::TxAntennaPattern,
+        mcs_nss_set: Ieee80211VhtMcsInfo {
+            rx_mcs_map: 0xffff,
+            rx_highest: 0,
+            tx_mcs_map: 0xffff,
+            tx_highest: 0,
+        },
+    });
+    assert_eq!(
+        Nl80211Attr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap(),
+        expected
+    );
+    let mut buf = Vec::new();
+    expected.emit(&mut buf).unwrap();
+    assert_eq!(buf, raw);
 }

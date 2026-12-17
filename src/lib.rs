@@ -132,10 +132,7 @@ pub use self::{
         Ieee80211HtMcsInfo, Ieee80211HtTransmitBeamformingCaps,
         Ieee80211HtTxParameter, Nl80211HtWiphyChannelType,
     },
-    wifi5::{
-        Ieee80211ElementVhtCap, Ieee80211VhtCapInfo, Ieee80211VhtCapability,
-        Ieee80211VhtMcsInfo,
-    },
+    wifi5::{Ieee80211ElementVhtCap, Ieee80211VhtCapInfo, Ieee80211VhtMcsInfo},
     wifi6::{
         Ieee80211ElementHeCap, Ieee80211He6GhzCapa, Ieee80211HeMacCapInfo,
         Ieee80211HeMcsNssSupp, Ieee80211HePhyCapInfo, Ieee80211HePpeThreshold,
