@@ -11,12 +11,14 @@ use crate::{
     Ieee80211AkmSuite, Ieee80211CipherSuite, Ieee80211Element,
     Ieee80211ElementCountryEnvironment, Ieee80211ElementCountryTriplet,
     Ieee80211ElementHeCap, Ieee80211ElementHtCap, Ieee80211ElementRsn,
-    Ieee80211ElementRsnExt, Ieee80211Elements, Ieee80211HeMacCapInfo,
-    Ieee80211HeMcsNssSupp, Ieee80211HePhyCapInfo, Ieee80211HtAMpduPara,
-    Ieee80211HtAselCaps, Ieee80211HtCaps, Ieee80211HtExtendedCap,
-    Ieee80211HtMcsInfo, Ieee80211HtTransmitBeamformingCaps,
-    Ieee80211HtTxParameter, Ieee80211Pmkid, Ieee80211RateAndSelector,
-    Ieee80211RsnCapabilities, Ieee80211RsnExtCapabilities, Nl80211Ssid,
+    Ieee80211ElementRsnExt, Ieee80211ElementVhtCap, Ieee80211Elements,
+    Ieee80211HeMacCapInfo, Ieee80211HeMcsNssSupp, Ieee80211HePhyCapInfo,
+    Ieee80211HtAMpduPara, Ieee80211HtAselCaps, Ieee80211HtCaps,
+    Ieee80211HtExtendedCap, Ieee80211HtMcsInfo,
+    Ieee80211HtTransmitBeamformingCaps, Ieee80211HtTxParameter, Ieee80211Pmkid,
+    Ieee80211RateAndSelector, Ieee80211RsnCapabilities,
+    Ieee80211RsnExtCapabilities, Ieee80211VhtCapInfo, Ieee80211VhtMcsInfo,
+    Nl80211Ssid,
 };
 
 #[test]
@@ -509,4 +511,78 @@ fn test_psk_association_ht_he_ies() {
         he_cap[7] |= 1 << bit;
         assert!(Ieee80211ElementHeCap::parse(&he_cap).is_err());
     }
+}
+
+// The NL80211_ATTR_REQ_IE of the NL80211_CMD_ASSOCIATE event of a WPA2-PSK
+// station joining an 80 MHz VHT BSS on channel 36, captured on an `nlmon`
+// interface while hostapd 2.12 and wpa_supplicant 2.12 ran on mac80211_hwsim
+// radios of Linux 7.3: the elements of its Association Request frame, among
+// them the VHT Capabilities element and an HE Capabilities element carrying
+// the HE-MCS maps of 160 MHz and 80+80 MHz.
+#[test]
+fn test_vht_association_vht_he_ies() {
+    let raw = vec![
+        0x00, 0x09, 0x6e, 0x6c, 0x63, 0x61, 0x70, 0x2d, 0x76, 0x68, 0x74, 0x01,
+        0x08, 0x0c, 0x12, 0x18, 0x24, 0x30, 0x48, 0x60, 0x6c, 0x30, 0x14, 0x01,
+        0x00, 0x00, 0x0f, 0xac, 0x04, 0x01, 0x00, 0x00, 0x0f, 0xac, 0x04, 0x01,
+        0x00, 0x00, 0x0f, 0xac, 0x02, 0x0c, 0x00, 0x2d, 0x1a, 0xfe, 0x13, 0x1b,
+        0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x7f,
+        0x0a, 0x04, 0x00, 0x4a, 0x02, 0x01, 0x40, 0x00, 0x40, 0x00, 0x01, 0xbf,
+        0x0c, 0xfa, 0x04, 0x80, 0x03, 0xaa, 0xaa, 0x00, 0x00, 0xaa, 0xaa, 0x00,
+        0x00, 0xff, 0x1e, 0x23, 0x01, 0x78, 0xc8, 0x1a, 0x40, 0x00, 0x1c, 0xbf,
+        0xce, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xfa, 0xff, 0xfa,
+        0xff, 0xfa, 0xff, 0xfa, 0xff, 0xfa, 0xff, 0xfa, 0xff, 0x3b, 0x17, 0x80,
+        0x51, 0x52, 0x53, 0x54, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7a,
+        0x7b, 0x7c, 0x7d, 0x7e, 0x7f, 0x80, 0x81, 0x00, 0x82, 0x80, 0xdd, 0x07,
+        0x00, 0x50, 0xf2, 0x02, 0x00, 0x01, 0x00,
+    ];
+    let elements = Ieee80211Elements::parse(&raw).unwrap();
+    assert_eq!(elements.0.len(), 9);
+    assert_eq!(
+        elements.0[5],
+        Ieee80211Element::VhtCapability(Ieee80211ElementVhtCap {
+            caps: Ieee80211VhtCapInfo::MaxMpduLength11454
+                | Ieee80211VhtCapInfo::SuppChanWidth160With80plus80mhz
+                | Ieee80211VhtCapInfo::Rxldpc
+                | Ieee80211VhtCapInfo::ShortGi80
+                | Ieee80211VhtCapInfo::ShortGi160
+                | Ieee80211VhtCapInfo::TxStbc
+                | Ieee80211VhtCapInfo::Rxstbc4
+                | Ieee80211VhtCapInfo::MaxAMpduLengthExponentMask,
+            mcs_nss_set: Ieee80211VhtMcsInfo {
+                rx_mcs_map: 0xaaaa,
+                rx_highest: 0,
+                tx_mcs_map: 0xaaaa,
+                tx_highest: 0,
+            },
+        })
+    );
+    assert_eq!(
+        elements.0[6],
+        Ieee80211Element::HeCapability(Ieee80211ElementHeCap {
+            mac_caps: Ieee80211HeMacCapInfo([
+                0x01, 0x78, 0xc8, 0x1a, 0x40, 0x00,
+            ]),
+            phy_caps: Ieee80211HePhyCapInfo([
+                0x1c, 0xbf, 0xce, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                0x00,
+            ]),
+            mcs_nss_set: Ieee80211HeMcsNssSupp {
+                rx_mcs_80: 0xfffa,
+                tx_mcs_80: 0xfffa,
+                rx_mcs_160: 0xfffa,
+                tx_mcs_160: 0xfffa,
+                rx_mcs_80p80: 0xfffa,
+                tx_mcs_80p80: 0xfffa,
+            },
+            ppe_thresholds: None,
+        })
+    );
+    let mut buffer = Vec::new();
+    elements.emit(&mut buffer).unwrap();
+    assert_eq!(buffer, raw);
+
+    // The VHT Capabilities element has a fixed 12-octet body.
+    assert!(Ieee80211ElementVhtCap::parse(&raw[85..96]).is_err());
 }

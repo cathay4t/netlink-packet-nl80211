@@ -6,7 +6,7 @@ use netlink_packet_core::{
     DecodeError, EmitWriter, Emitable, EncodeError, Parseable,
 };
 
-use crate::bytes::{append_u16_le, append_u32_le};
+use crate::bytes::{append_u16_le, append_u32_le, parse_array};
 
 const NL80211_BAND_VHT_MCS_INFO_LEN: usize = 8;
 
@@ -219,24 +219,17 @@ pub struct Ieee80211ElementVhtCap {
 impl Ieee80211ElementVhtCap {
     // Hard coded by IEEE 802.11-2020: 9.4.2.157
     pub const LENGTH: usize = 12;
+}
 
-    pub fn parse(buf: &[u8]) -> Result<Self, DecodeError> {
-        if buf.len() < Self::LENGTH {
-            return Err(format!(
-                "Ieee80211ElementVhtCap buffer size is smaller than required \
-                 size {}: {buf:?}",
-                Self::LENGTH
-            )
-            .into());
-        }
-        let mut offset = 0;
-        let caps = Ieee80211VhtCapInfo::parse(
-            &buf[offset..offset + Ieee80211VhtCapInfo::LENGTH],
-        )?;
-        offset += Ieee80211VhtCapInfo::LENGTH;
-
-        let mcs_nss_set = Ieee80211VhtMcsInfo::parse(&buf[offset..])?;
-        Ok(Self { caps, mcs_nss_set })
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211ElementVhtCap {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let buf: [u8; Ieee80211ElementVhtCap::LENGTH] =
+            parse_array(buf.as_ref(), "VHT Capabilities element")?;
+        let (caps, mcs_nss_set) = buf.split_at(Ieee80211VhtCapInfo::LENGTH);
+        Ok(Self {
+            caps: Ieee80211VhtCapInfo::parse(caps)?,
+            mcs_nss_set: Ieee80211VhtMcsInfo::parse(mcs_nss_set)?,
+        })
     }
 }
 
