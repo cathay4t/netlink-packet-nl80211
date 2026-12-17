@@ -1520,9 +1520,13 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                     format!("Invalid NL80211_ATTR_IFNAME value {payload:?}");
                 Self::IfName(parse_string(payload).context(err_msg)?)
             }
-            NL80211_ATTR_IFTYPE => {
-                Self::IfType(Nl80211InterfaceType::parse(payload)?)
-            }
+            NL80211_ATTR_IFTYPE => Self::IfType(
+                parse_u32(payload)
+                    .context(format!(
+                        "Invalid NL80211_ATTR_IFTYPE value {payload:?}"
+                    ))?
+                    .into(),
+            ),
             NL80211_ATTR_WDEV => {
                 let err_msg =
                     format!("Invalid NL80211_ATTR_WDEV value {payload:?}");

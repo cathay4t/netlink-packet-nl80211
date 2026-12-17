@@ -10,7 +10,8 @@ use netlink_packet_core::{EthernetProtocol, Nla, NlasIterator, Parseable};
 use crate::{
     Ieee80211ElementVhtCap, Ieee80211VhtCapInfo, Ieee80211VhtMcsInfo,
     Nl80211AclPolicy, Nl80211Attr, Nl80211AuthType, Nl80211Command,
-    Nl80211Ssid, Nl80211StationFlagUpdate, Nl80211StationFlags,
+    Nl80211InterfaceType, Nl80211Ssid, Nl80211StationFlagUpdate,
+    Nl80211StationFlags,
 };
 
 fn emit(attr: &Nl80211Attr) -> Vec<u8> {
@@ -347,6 +348,29 @@ fn test_captured_set_station_vht_request() {
         },
     };
     assert!(attrs.contains(&Nl80211Attr::VhtCap(vht_cap)));
+}
+
+// SET_INTERFACE of the same capture: hostapd turns the mac80211_hwsim
+// interface it manages into an access point.
+#[cfg(not(target_endian = "big"))]
+#[test]
+fn test_captured_set_interface_request() {
+    let raw = vec![
+        0x28, 0x00, 0x00, 0x00, 0x2b, 0x00, 0x05, 0x00, 0x52, 0x71, 0xdc, 0x94,
+        0xcc, 0xe4, 0x44, 0x61, 0x06, 0x00, 0x00, 0x00, 0x0c, 0x00, 0x99, 0x00,
+        0x01, 0x00, 0x00, 0x00, 0x17, 0x00, 0x00, 0x00, 0x08, 0x00, 0x05, 0x00,
+        0x03, 0x00, 0x00, 0x00,
+    ];
+    assert_eq!(40, raw.len());
+    let attr_raw = &raw[20..];
+    assert_eq!(
+        parse_attrs(attr_raw),
+        vec![
+            Nl80211Attr::Wdev(0x17_0000_0001),
+            Nl80211Attr::IfType(Nl80211InterfaceType::Ap),
+        ]
+    );
+    assert_parse_emit_roundtrip(attr_raw);
 }
 
 #[test]

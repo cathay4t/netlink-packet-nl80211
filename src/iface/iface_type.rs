@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use netlink_packet_core::{
-    parse_u32, DecodeError, EmitWriter, EncodeError, ErrorContext, Nla,
-    NlasIterator,
+    DecodeError, EmitWriter, EncodeError, ErrorContext, Nla, NlasIterator,
 };
 
 #[derive(Debug, PartialEq, Eq, Clone)]
@@ -95,16 +94,6 @@ pub enum Nl80211InterfaceType {
     /// PD device interface type (not a netdev)
     Pd,
     Other(u32),
-}
-
-impl Nl80211InterfaceType {
-    pub const LENGTH: usize = 4;
-
-    pub fn parse(payload: &[u8]) -> Result<Self, DecodeError> {
-        Ok(parse_u32(payload)
-            .context(format!("Invalid Nl80211InterfaceType data {payload:?}"))?
-            .into())
-    }
 }
 
 impl Nla for Nl80211InterfaceType {
