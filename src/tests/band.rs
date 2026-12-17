@@ -5,8 +5,10 @@ use netlink_packet_core::{Emitable, Nla, NlaBuffer, Parseable};
 use crate::{
     Ieee80211EhtMacCapInfo, Ieee80211EhtMcsNssSupp, Ieee80211EhtMcsNssSuppBw,
     Ieee80211EhtMcsNssSuppMoreThan20Mhz, Ieee80211EhtPhyCapInfo,
-    Ieee80211EhtPpeThres, Ieee80211OperatingClass, Nl80211BandIftypeAttr,
-    Nl80211BandIftypeData, Nl80211BandInfo, Nl80211InterfaceType,
+    Ieee80211EhtPpeThres, Ieee80211He6GhzCapa, Ieee80211HeMacCapInfo,
+    Ieee80211HePhyCapInfo, Ieee80211HePpeThreshold, Ieee80211OperatingClass,
+    Nl80211BandIftypeAttr, Nl80211BandIftypeData, Nl80211BandInfo,
+    Nl80211InterfaceType,
 };
 
 #[test]
@@ -167,6 +169,43 @@ fn parse_iftype_data_6ghz_mesh_point() {
     let mut emitted = Vec::new();
     parsed.emit(&mut emitted).unwrap();
     assert_eq!(emitted, raw);
+
+    let Nl80211BandIftypeAttr::HeCapMac(he_mac) = &parsed.attributes[1] else {
+        panic!("expected HE MAC capabilities, got {parsed:?}");
+    };
+    assert_eq!(he_mac.0, [0x01, 0x70, 0x80, 0x1a, 0x40, 0x00]);
+    let Nl80211BandIftypeAttr::HeCapPhy(he_phy) = &parsed.attributes[2] else {
+        panic!("expected HE PHY capabilities, got {parsed:?}");
+    };
+    assert_eq!(
+        he_phy.0,
+        [0x1c, 0xbf, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
+    );
+    assert_eq!(he_phy.supported_channel_width_set(), 0b1110);
+    let Nl80211BandIftypeAttr::HeCapPpeThreshold(he_ppe) =
+        &parsed.attributes[4]
+    else {
+        panic!("expected HE PPE Thresholds, got {parsed:?}");
+    };
+    assert_eq!(he_ppe.0, [0; Ieee80211HePpeThreshold::LENGTH]);
+    let Nl80211BandIftypeAttr::He6ghzCapa(he_6ghz) = &parsed.attributes[11]
+    else {
+        panic!("expected HE 6 GHz capabilities, got {parsed:?}");
+    };
+    assert_eq!(he_6ghz.0, [0xff, 0x3e]);
+    assert_eq!(he_6ghz.minimum_mpdu_start_spacing(), 7);
+    assert_eq!(he_6ghz.maximum_a_mpdu_length_exponent(), 7);
+    assert_eq!(he_6ghz.maximum_mpdu_length(), 3);
+    assert_eq!(he_6ghz.sm_power_save(), 3);
+    assert!(he_6ghz.rd_responder());
+    assert!(he_6ghz.rx_antenna_pattern_consistency());
+    assert!(he_6ghz.tx_antenna_pattern_consistency());
+
+    // HE fields cut short are rejected instead of zero padded.
+    assert!(Ieee80211HeMacCapInfo::parse(&he_mac.0[..5]).is_err());
+    assert!(Ieee80211HePhyCapInfo::parse(&he_phy.0[..10]).is_err());
+    assert!(Ieee80211HePpeThreshold::parse(&he_ppe.0[..24]).is_err());
+    assert!(Ieee80211He6GhzCapa::parse(&he_6ghz.0[..1]).is_err());
 
     let Nl80211BandIftypeAttr::EhtCapMac(mac) = &parsed.attributes[5] else {
         panic!("expected EHT MAC capabilities, got {parsed:?}");

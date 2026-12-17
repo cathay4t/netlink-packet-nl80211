@@ -456,64 +456,19 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211BandIftypeAttr {
                 .into(),
             ),
             NL80211_BAND_IFTYPE_ATTR_HE_CAP_MAC => {
-                if payload.len() < Ieee80211HeMacCapInfo::LENGTH {
-                    return Err(format!(
-                        "NL80211_BAND_IFTYPE_ATTR_HE_CAP_MAC value length is \
-                         less than expected {}: {:?}",
-                        Ieee80211HeMacCapInfo::LENGTH,
-                        payload
-                    )
-                    .into());
-                }
-                Self::HeCapMac(Ieee80211HeMacCapInfo::new(payload))
+                Self::HeCapMac(Ieee80211HeMacCapInfo::parse(payload)?)
             }
             NL80211_BAND_IFTYPE_ATTR_HE_CAP_PHY => {
-                if payload.len() < Ieee80211HePhyCapInfo::LENGTH {
-                    return Err(format!(
-                        "NL80211_BAND_IFTYPE_ATTR_HE_CAP_PHY value length is \
-                         less than expected {}: {:?}",
-                        Ieee80211HePhyCapInfo::LENGTH,
-                        payload
-                    )
-                    .into());
-                }
-                Self::HeCapPhy(Ieee80211HePhyCapInfo::new(payload))
+                Self::HeCapPhy(Ieee80211HePhyCapInfo::parse(payload)?)
             }
             NL80211_BAND_IFTYPE_ATTR_HE_CAP_MCS_SET => {
-                if payload.len() < Ieee80211HeMcsNssSupp::LENGTH {
-                    return Err(format!(
-                        "NL80211_BAND_IFTYPE_ATTR_HE_CAP_MCS_SET value length \
-                         is less than expected {}: {:?}",
-                        Ieee80211HeMcsNssSupp::LENGTH,
-                        payload
-                    )
-                    .into());
-                }
                 Self::HeCapMcsSet(Ieee80211HeMcsNssSupp::parse(payload)?)
             }
-            NL80211_BAND_IFTYPE_ATTR_HE_CAP_PPE => {
-                if payload.len() < Ieee80211HePpeThreshold::LENGTH {
-                    return Err(format!(
-                        "NL80211_BAND_IFTYPE_ATTR_HE_CAP_PPE value length is \
-                         less than expected {}: {:?}",
-                        Ieee80211HePpeThreshold::LENGTH,
-                        payload
-                    )
-                    .into());
-                }
-                Self::HeCapPpeThreshold(Ieee80211HePpeThreshold::new(payload))
-            }
+            NL80211_BAND_IFTYPE_ATTR_HE_CAP_PPE => Self::HeCapPpeThreshold(
+                Ieee80211HePpeThreshold::parse(payload)?,
+            ),
             NL80211_BAND_IFTYPE_ATTR_HE_6GHZ_CAPA => {
-                if payload.len() < Ieee80211He6GhzCapa::LENGTH {
-                    return Err(format!(
-                        "NL80211_BAND_IFTYPE_ATTR_HE_6GHZ_CAPA value length \
-                         is less than expected {}: {:?}",
-                        Ieee80211He6GhzCapa::LENGTH,
-                        payload
-                    )
-                    .into());
-                }
-                Self::He6ghzCapa(Ieee80211He6GhzCapa::new(payload))
+                Self::He6ghzCapa(Ieee80211He6GhzCapa::parse(payload)?)
             }
             NL80211_BAND_IFTYPE_ATTR_VENDOR_ELEMS => {
                 Self::VendorElems(payload.to_vec())
