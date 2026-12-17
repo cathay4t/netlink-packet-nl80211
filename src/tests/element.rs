@@ -503,6 +503,15 @@ fn test_psk_association_ht_he_ies() {
     expected.emit(&mut buffer).unwrap();
     assert_eq!(buffer, raw);
 
+    // The HT Capabilities element has a fixed 26-octet body.
+    assert_eq!(
+        Ieee80211Element::HtCapability(
+            Ieee80211ElementHtCap::parse(&raw[58..84]).unwrap()
+        ),
+        expected.0[5]
+    );
+    assert!(Ieee80211ElementHtCap::parse(&raw[58..83]).is_err());
+
     // Once its HE PHY Capabilities Information field announces 160 MHz or
     // 80+80 MHz, the HE Capabilities element misses the HE-MCS maps of that
     // channel width.

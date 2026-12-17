@@ -109,8 +109,11 @@ bitflags::bitflags! {
 
 impl Ieee80211HtCaps {
     pub const LENGTH: usize = 2;
+}
 
-    pub fn parse(buf: &[u8]) -> Result<Self, DecodeError> {
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211HtCaps {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let buf: &[u8] = buf.as_ref();
         if buf.len() < Self::LENGTH {
             return Err(
                 format!("Invalid Ieee80211HtCaps payload {buf:?}").into()
@@ -226,8 +229,11 @@ pub struct Ieee80211ElementHtCap {
 impl Ieee80211ElementHtCap {
     // Hard coded to 26 by IEEE 802.11n-2009
     pub const LENGTH: usize = 26;
+}
 
-    pub fn parse(buf: &[u8]) -> Result<Self, DecodeError> {
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211ElementHtCap {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let buf: &[u8] = buf.as_ref();
         if buf.len() < Self::LENGTH {
             return Err(format!(
                 "Ieee80211ElementHtCap buffer size is smaller than required \
@@ -330,8 +336,11 @@ impl Emitable for Ieee80211HtAMpduPara {
 
 impl Ieee80211HtAMpduPara {
     pub const LENGTH: usize = 1;
+}
 
-    pub fn parse(buf: &[u8]) -> Result<Self, DecodeError> {
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211HtAMpduPara {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let buf: &[u8] = buf.as_ref();
         if buf.len() != Self::LENGTH {
             return Err(format!(
                 "Invalid Ieee80211HtAMpduPara , expected length {}, but got \
@@ -384,8 +393,11 @@ pub struct Ieee80211HtExtendedCap {
 
 impl Ieee80211HtExtendedCap {
     pub const LENGTH: usize = 2;
+}
 
-    pub fn parse(buf: &[u8]) -> Result<Self, DecodeError> {
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211HtExtendedCap {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let buf: &[u8] = buf.as_ref();
         if buf.len() != Self::LENGTH {
             return Err(format!(
                 "Invalid Ieee80211HtExtendedCap, expected length {}, but got \
@@ -565,8 +577,13 @@ bitflags::bitflags! {
 
 impl Ieee80211HtTransmitBeamformingCaps {
     pub const LENGTH: usize = 4;
+}
 
-    pub fn parse(buf: &[u8]) -> Result<Self, DecodeError> {
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T>
+    for Ieee80211HtTransmitBeamformingCaps
+{
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let buf: &[u8] = buf.as_ref();
         if buf.len() < Self::LENGTH {
             return Err(format!(
                 "Invalid Ieee80211HtTransmitBeamformingCaps payload {buf:?}"
@@ -615,8 +632,11 @@ bitflags::bitflags! {
 
 impl Ieee80211HtAselCaps {
     pub const LENGTH: usize = 1;
+}
 
-    pub fn parse(buf: &[u8]) -> Result<Self, DecodeError> {
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211HtAselCaps {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let buf: &[u8] = buf.as_ref();
         Ok(Self::from_bits_retain(
             parse_u8(buf)
                 .context(format!("Invalid Ieee80211HtAselCaps {buf:?}"))?,
