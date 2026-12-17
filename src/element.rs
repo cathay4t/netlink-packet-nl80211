@@ -4,7 +4,8 @@ use std::mem::size_of;
 
 use netlink_packet_core::{
     append_bytes, append_u8, parse_u8, DecodeError, EmitWriter, Emitable,
-    EncodeError, ErrorContext, Parseable, ParseableParametrized,
+    EncodeError, EncodeErrorKind, ErrorContext, Parseable,
+    ParseableParametrized,
 };
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
@@ -907,42 +908,50 @@ impl Ieee80211ElementRsn {
 }
 
 impl Emitable for Ieee80211ElementRsn {
+    /// Every field after the Version field is optional, but present only
+    /// when all the fields before it are (IEEE 802.11-2024 9.4.2.23.1). An
+    /// error is returned when a field is set after an absent one: a `None`
+    /// or an empty pairwise cipher suite or AKM suite list.
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
-        append_u16_le(out, self.version);
-        if let Some(g) = self.group_cipher {
-            append_u32_be(out, u32::from(g));
-            if self.pairwise_ciphers.is_empty() {
-                if !self.akm_suites.is_empty()
-                    || self.rsn_capabilities.is_some()
-                    || !self.pmkids.is_empty()
-                    || self.group_mgmt_cipher.is_some()
-                {
-                    log::warn!(
-                        "Ieee80211ElementRsn: fields after the pairwise \
-                         cipher suite list are dropped because the pairwise \
-                         list is empty"
-                    );
-                }
-                return Ok(());
-            }
-            append_u16_le(out, self.pairwise_ciphers.len() as u16);
+        // Whether the Group Data Cipher Suite, Pairwise Cipher Suite Count,
+        // AKM Suite Count, RSN Capabilities and PMKID Count fields are
+        // present. The PMKID Count field precedes a group management cipher
+        // suite even when there is no PMKID.
+        let present = [
+            self.group_cipher.is_some(),
+            !self.pairwise_ciphers.is_empty(),
+            !self.akm_suites.is_empty(),
+            self.rsn_capabilities.is_some(),
+            !self.pmkids.is_empty() || self.group_mgmt_cipher.is_some(),
+        ];
+        if present.windows(2).any(|pair| !pair[0] && pair[1]) {
+            return Err(EncodeError::new(
+                EncodeErrorKind::InvalidValue,
+                format!("RSNE field set after an absent field: {self:?}"),
+            ));
         }
-        for cipher in self.pairwise_ciphers.iter() {
-            append_u32_be(out, u32::from(*cipher));
+        append_u16_le(out, self.version);
+        if let Some(cipher) = self.group_cipher {
+            append_u32_be(out, u32::from(cipher));
+        }
+        if !self.pairwise_ciphers.is_empty() {
+            append_u16_le(out, self.pairwise_ciphers.len() as u16);
+            for cipher in &self.pairwise_ciphers {
+                append_u32_be(out, u32::from(*cipher));
+            }
         }
         if !self.akm_suites.is_empty() {
             append_u16_le(out, self.akm_suites.len() as u16);
-            for akm in self.akm_suites.as_slice() {
+            for akm in &self.akm_suites {
                 append_u32_be(out, u32::from(*akm));
             }
         }
         if let Some(rsn_cap) = self.rsn_capabilities {
             append_u16_le(out, rsn_cap.bits());
         }
-
         if !self.pmkids.is_empty() || self.group_mgmt_cipher.is_some() {
             append_u16_le(out, self.pmkids.len() as u16);
-            for pmkid in self.pmkids.as_slice() {
+            for pmkid in &self.pmkids {
                 append_bytes(out, &pmkid.0);
             }
             if let Some(c) = self.group_mgmt_cipher {

@@ -346,6 +346,33 @@ fn test_ocv_ext_key_id_association_ies() {
     expected.emit(&mut buffer).unwrap();
     assert_eq!(buffer, raw);
 
+    // Every field after the Version field needs all the fields before it.
+    // Without the group management cipher suite, nothing needs the PMKID
+    // Count field and the RSNE ends after the RSN Capabilities field.
+    let Ieee80211Element::Rsn(rsn) = &expected.0[0] else {
+        unreachable!()
+    };
+    let mut truncated = rsn.clone();
+    truncated.group_mgmt_cipher = None;
+    let mut buffer = Vec::new();
+    Ieee80211Element::Rsn(truncated).emit(&mut buffer).unwrap();
+    assert_eq!(buffer, [&[ELEMENT_ID_RSN, 20][..], &raw[2..22]].concat());
+    // A field set after an absent one cannot be emitted.
+    let absent: [fn(&mut Ieee80211ElementRsn); 4] = [
+        |rsn| rsn.group_cipher = None,
+        |rsn| rsn.pairwise_ciphers.clear(),
+        |rsn| rsn.akm_suites.clear(),
+        |rsn| rsn.rsn_capabilities = None,
+    ];
+    for clear in absent {
+        let mut rsn = rsn.clone();
+        clear(&mut rsn);
+        let mut buffer = Vec::new();
+        let err = Ieee80211Element::Rsn(rsn).emit(&mut buffer).unwrap_err();
+        assert_eq!(err.kind, EncodeErrorKind::InvalidValue);
+        assert!(buffer.is_empty());
+    }
+
     // The Length octet bounds the RSNE body: a Length that stops inside the
     // RSN Capabilities field leaves no capabilities and no group management
     // cipher suite to read.
