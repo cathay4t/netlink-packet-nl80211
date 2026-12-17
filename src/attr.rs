@@ -639,7 +639,7 @@ const NL80211_ATTR_EHT_CAPABILITY: u16 = 310;
 const NL80211_ATTR_MLO_LINKS: u16 = 312;
 // Covered in mlo.rs
 // const NL80211_ATTR_MLO_LINK_ID: u16 = 313;
-pub const NL80211_ATTR_MLD_ADDR: u16 = 314;
+const NL80211_ATTR_MLD_ADDR: u16 = 314;
 // const NL80211_ATTR_MLO_SUPPORT:u16 = 315;
 const NL80211_ATTR_MAX_NUM_AKM_SUITES: u16 = 316;
 const NL80211_ATTR_EML_CAPABILITY: u16 = 317;
@@ -843,6 +843,12 @@ pub enum Nl80211Attr {
     TransmitQueueMemoryLimit(u32),
     TransmitQueueQuantum(u32),
     MloLinks(Vec<Nl80211MloLink>),
+    /// MLD address, e.g. the AP MLD address of `NL80211_CMD_AUTHENTICATE`,
+    /// `NL80211_CMD_ASSOCIATE` and `NL80211_CMD_EXTERNAL_AUTH`, or the MLD
+    /// address of the peer in station commands and events. A
+    /// `NL80211_CMD_NEW_STATION` or `NL80211_CMD_SET_STATION` request with
+    /// this attribute carries the link address in [`Nl80211Attr::Mac`].
+    MldAddr([u8; ETH_ALEN]),
     WiphyRetryShort(u8),
     WiphyRetryLong(u8),
     WiphyFragThreshold(u32),
@@ -1146,6 +1152,7 @@ impl Nla for Nl80211Attr {
             Self::TransmitQueueMemoryLimit(_) => NL80211_ATTR_TXQ_MEMORY_LIMIT,
             Self::TransmitQueueQuantum(_) => NL80211_ATTR_TXQ_QUANTUM,
             Self::MloLinks(_) => NL80211_ATTR_MLO_LINKS,
+            Self::MldAddr(_) => NL80211_ATTR_MLD_ADDR,
             Self::WiphyRetryShort(_) => NL80211_ATTR_WIPHY_RETRY_SHORT,
             Self::WiphyRetryLong(_) => NL80211_ATTR_WIPHY_RETRY_LONG,
             Self::WiphyFragThreshold(_) => NL80211_ATTR_WIPHY_FRAG_THRESHOLD,
@@ -1466,7 +1473,9 @@ impl Nla for Nl80211Attr {
                     append_u32(out, u32::from(*a));
                 }
             }
-            Self::Bssid(d) | Self::PrevBssid(d) => out.extend_from_slice(d),
+            Self::Bssid(d) | Self::PrevBssid(d) | Self::MldAddr(d) => {
+                out.extend_from_slice(d)
+            }
             Self::Ie(v)
             | Self::ReqIe(v)
             | Self::RespIe(v)
@@ -1808,6 +1817,14 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                     );
                 }
                 Self::MloLinks(links)
+            }
+            NL80211_ATTR_MLD_ADDR => {
+                Self::MldAddr(payload.try_into().map_err(|_| {
+                    format!(
+                        "Invalid length of NL80211_ATTR_MLD_ADDR, expected \
+                         length {ETH_ALEN} got {payload:?}"
+                    )
+                })?)
             }
             NL80211_ATTR_WIPHY_RETRY_SHORT => {
                 let err_msg = format!(

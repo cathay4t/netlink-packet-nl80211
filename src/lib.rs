@@ -50,7 +50,7 @@ mod tests;
 pub use self::{
     attr::{
         Nl80211AclPolicy, Nl80211Attr, Nl80211RadarEvent, Nl80211RegRule,
-        Nl80211RegRuleAttr, NL80211_ATTR_MLD_ADDR,
+        Nl80211RegRuleAttr,
     },
     band::Ieee80211OperatingClass,
     channel::Nl80211ChannelWidth,
