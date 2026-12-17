@@ -7,7 +7,7 @@ use netlink_packet_core::{
 use super::buffer::{
     emit_action_frame, parse_action_frame, Ieee80211ActionFrameFixed,
 };
-use crate::mac::ETH_ALEN;
+use crate::{mac::ETH_ALEN, Ieee80211MgmtHeader};
 
 /// A BSS Transition Management Response Action field after the Category
 /// and WNM Action fields (IEEE 802.11-2024 `Figure 9-1279`): Dialog Token
@@ -86,18 +86,8 @@ impl Ieee80211BtmResponse {
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
 pub struct Ieee80211ActionFrameBtmResponse {
-    /// Frame Control.
-    pub frame_control: u16,
-    /// Duration.
-    pub duration: u16,
-    /// Address 1 (DA).
-    pub da: [u8; 6],
-    /// Address 2 (SA).
-    pub sa: [u8; 6],
-    /// Address 3 (BSSID).
-    pub bssid: [u8; 6],
-    /// Sequence Control.
-    pub seq_ctrl: u16,
+    /// MAC header.
+    pub header: Ieee80211MgmtHeader,
     /// Parsed/buildable BTM Response body.
     pub response: Ieee80211BtmResponse,
     /// Raw Action body after the category and action octets.
@@ -105,21 +95,15 @@ pub struct Ieee80211ActionFrameBtmResponse {
 }
 
 impl Ieee80211ActionFrameBtmResponse {
-    /// Create a STA-to-AP BTM Response Action frame.
+    /// Create a BTM Response Action frame.
     pub fn new(
-        sta_mac: [u8; 6],
-        bssid: [u8; 6],
+        header: Ieee80211MgmtHeader,
         response: Ieee80211BtmResponse,
     ) -> Self {
         let body = response.build().split_off(2);
         Self::from_fixed(
             Ieee80211ActionFrameFixed {
-                frame_control: 0x00D0,
-                duration: 0,
-                da: bssid,
-                sa: sta_mac,
-                bssid,
-                seq_ctrl: 0,
+                header,
                 category: Ieee80211BtmResponse::CATEGORY,
                 action: Ieee80211BtmResponse::ACTION,
             },
@@ -134,23 +118,9 @@ impl Ieee80211ActionFrameBtmResponse {
         response: Ieee80211BtmResponse,
     ) -> Self {
         Self {
-            frame_control: fixed.frame_control,
-            duration: fixed.duration,
-            da: fixed.da,
-            sa: fixed.sa,
-            bssid: fixed.bssid,
-            seq_ctrl: fixed.seq_ctrl,
+            header: fixed.header,
             response,
             body,
-        }
-    }
-
-    /// The STA MAC address in an infrastructure BSS.
-    pub fn sta_mac(&self) -> [u8; 6] {
-        if self.da == self.bssid {
-            self.sa
-        } else {
-            self.da
         }
     }
 
@@ -161,12 +131,7 @@ impl Ieee80211ActionFrameBtmResponse {
 
     fn fixed(&self) -> Ieee80211ActionFrameFixed {
         Ieee80211ActionFrameFixed {
-            frame_control: self.frame_control,
-            duration: self.duration,
-            da: self.da,
-            sa: self.sa,
-            bssid: self.bssid,
-            seq_ctrl: self.seq_ctrl,
+            header: self.header,
             category: Ieee80211BtmResponse::CATEGORY,
             action: Ieee80211BtmResponse::ACTION,
         }

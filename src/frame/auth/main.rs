@@ -26,7 +26,7 @@ use super::{
         Ieee80211AuthFrameVendorSpecific, WLAN_AUTH_VENDOR_SPECIFIC,
     },
 };
-use crate::Ieee80211StatusCode;
+use crate::{Ieee80211MgmtHeader, Ieee80211StatusCode};
 
 /// IEEE 802.11 authentication algorithm, from the Authentication Algorithm
 /// field of an Authentication frame. Values follow the Linux kernel
@@ -150,18 +150,8 @@ pub enum Ieee80211AuthFrame {
 pub struct Ieee80211AuthFrameOther {
     /// Authentication algorithm.
     pub algorithm: Ieee80211AuthAlgorithm,
-    /// Frame Control.
-    pub frame_control: u16,
-    /// Duration.
-    pub duration: u16,
-    /// Address 1 (DA).
-    pub da: [u8; 6],
-    /// Address 2 (SA).
-    pub sa: [u8; 6],
-    /// Address 3 (BSSID).
-    pub bssid: [u8; 6],
-    /// Sequence Control.
-    pub seq_ctrl: u16,
+    /// MAC header.
+    pub header: Ieee80211MgmtHeader,
     /// Authentication transaction sequence number.
     pub transaction: u16,
     /// IEEE 802.11 status code.
@@ -171,15 +161,6 @@ pub struct Ieee80211AuthFrameOther {
 }
 
 impl Ieee80211AuthFrameOther {
-    /// The STA MAC address in an infrastructure BSS.
-    pub fn sta_mac(&self) -> [u8; 6] {
-        if self.da == self.bssid {
-            self.sa
-        } else {
-            self.da
-        }
-    }
-
     /// Remaining frame body after the fixed fields.
     pub fn body(&self) -> &[u8] {
         &self.payload
@@ -187,12 +168,7 @@ impl Ieee80211AuthFrameOther {
 
     fn fixed(&self) -> Ieee80211AuthFrameFixed {
         Ieee80211AuthFrameFixed {
-            frame_control: self.frame_control,
-            duration: self.duration,
-            da: self.da,
-            sa: self.sa,
-            bssid: self.bssid,
-            seq_ctrl: self.seq_ctrl,
+            header: self.header,
             auth_alg: u16::from(self.algorithm),
             transaction: self.transaction,
             status_code: self.status_code,
@@ -214,12 +190,7 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211AuthFrameOther {
         let (fixed, payload) = parse_auth_frame(buf.as_ref(), None)?;
         Ok(Self {
             algorithm: Ieee80211AuthAlgorithm::from(fixed.auth_alg),
-            frame_control: fixed.frame_control,
-            duration: fixed.duration,
-            da: fixed.da,
-            sa: fixed.sa,
-            bssid: fixed.bssid,
-            seq_ctrl: fixed.seq_ctrl,
+            header: fixed.header,
             transaction: fixed.transaction,
             status_code: fixed.status_code,
             payload: payload.to_vec(),
@@ -328,6 +299,25 @@ impl Ieee80211AuthFrame {
             Self::Leap(_) => Ieee80211AuthAlgorithm::Leap,
             Self::VendorSpecific(_) => Ieee80211AuthAlgorithm::VendorSpecific,
             Self::Other(frame) => frame.algorithm,
+        }
+    }
+
+    /// The MAC header.
+    pub fn header(&self) -> &Ieee80211MgmtHeader {
+        match self {
+            Self::OpenSystem(frame) => &frame.header,
+            Self::SharedKey(frame) => &frame.header,
+            Self::FastBssTransition(frame) => &frame.header,
+            Self::Sae(frame) => &frame.header,
+            Self::FilsSharedKey(frame) => &frame.header,
+            Self::FilsSharedKeyPfs(frame) => &frame.header,
+            Self::FilsPublicKey(frame) => &frame.header,
+            Self::Pasn(frame) => &frame.header,
+            Self::Ieee8021x(frame) => &frame.header,
+            Self::Eppke(frame) => &frame.header,
+            Self::Leap(frame) => &frame.header,
+            Self::VendorSpecific(frame) => &frame.header,
+            Self::Other(frame) => &frame.header,
         }
     }
 

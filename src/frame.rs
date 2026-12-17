@@ -4,6 +4,7 @@ mod action;
 mod assoc;
 mod auth;
 mod capability;
+mod header;
 
 use netlink_packet_core::{
     append_u16, parse_u16, DecodeError, EmitWriter, Emitable, EncodeError,
@@ -31,6 +32,7 @@ pub use self::{
         Ieee80211AuthFrameSharedKey, Ieee80211AuthFrameVendorSpecific,
     },
     capability::Ieee80211CapabilityInfo,
+    header::Ieee80211MgmtHeader,
 };
 use crate::{attr::NL80211_ATTR_FRAME_TYPE, Nl80211InterfaceType};
 

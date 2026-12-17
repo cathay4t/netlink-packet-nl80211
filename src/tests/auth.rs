@@ -9,7 +9,7 @@ use netlink_packet_core::{Emitable, Parseable};
 
 use crate::{
     Ieee80211AuthAlgorithm, Ieee80211AuthFrame, Ieee80211AuthFrameSae,
-    Ieee80211StatusCode,
+    Ieee80211MgmtHeader, Ieee80211StatusCode,
 };
 
 const AP: [u8; 6] = [0x02, 0x00, 0x00, 0x00, 0x00, 0x00];
@@ -32,10 +32,14 @@ fn test_parse_open_system_auth() {
     let Ieee80211AuthFrame::OpenSystem(open) = &frame else {
         panic!("unexpected variant: {frame:?}");
     };
-    assert_eq!(open.da, STA);
-    assert_eq!(open.sa, AP);
-    assert_eq!(open.bssid, AP);
-    assert_eq!(open.sta_mac(), STA);
+    assert_eq!(frame.header(), &open.header);
+    assert_eq!(open.header.frame_control, 0x00b0);
+    assert_eq!(open.header.duration, 0x013a);
+    assert_eq!(open.header.da, STA);
+    assert_eq!(open.header.sa, AP);
+    assert_eq!(open.header.bssid, AP);
+    assert_eq!(open.header.seq_ctrl, 0x0020);
+    assert_eq!(open.header.sta_mac(), STA);
     assert_eq!(open.transaction, 2);
     assert_eq!(open.status_code, Ieee80211StatusCode::Success);
     assert!(open.body().is_empty());
@@ -43,6 +47,10 @@ fn test_parse_open_system_auth() {
 
     assert!(Ieee80211AuthFrameSae::parse(&raw).is_err());
     assert!(Ieee80211AuthFrame::parse(&raw[..raw.len() - 1]).is_err());
+
+    assert_eq!(Ieee80211MgmtHeader::parse(&raw).unwrap(), open.header);
+    assert_eq!(emit(&open.header), raw[..24]);
+    assert!(Ieee80211MgmtHeader::parse(&raw[..23]).is_err());
 }
 
 // SAE commit using hash-to-element: finite cyclic group 19, then the
@@ -65,10 +73,10 @@ fn test_parse_sae_commit() {
     let frame = Ieee80211AuthFrame::parse(&raw).unwrap();
     assert_eq!(frame.algorithm(), Ieee80211AuthAlgorithm::Sae);
     let sae = frame.sae().unwrap();
-    assert_eq!(sae.sta_mac(), STA);
-    assert_eq!(sae.bssid, AP);
-    assert_eq!(sae.duration, 0x013a);
-    assert_eq!(sae.seq_ctrl, 0x0020);
+    assert_eq!(sae.header.sta_mac(), STA);
+    assert_eq!(sae.header.bssid, AP);
+    assert_eq!(sae.header.duration, 0x013a);
+    assert_eq!(sae.header.seq_ctrl, 0x0020);
     assert_eq!(sae.transaction, 1);
     assert_eq!(sae.status_code, Ieee80211StatusCode::SaeHashToElement);
     assert_eq!(sae.body().len(), 2 + 32 + 64);

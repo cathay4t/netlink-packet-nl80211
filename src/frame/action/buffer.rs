@@ -3,10 +3,9 @@
 use std::mem::size_of;
 
 use netlink_packet_core::{DecodeError, EmitWriter};
-use zerocopy::{
-    byteorder::little_endian::U16, FromBytes, Immutable, IntoBytes,
-    KnownLayout, Unaligned,
-};
+use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
+
+use crate::{frame::header::Ieee80211MgmtHeaderBuffer, Ieee80211MgmtHeader};
 
 /// Frame Control type/subtype mask (802.11-2020 §9.2.4.1.3, bits 2-7).
 pub(crate) const FRAME_CTRL_TYPE_SUBTYPE_MASK: u16 = 0x00FC;
@@ -32,12 +31,7 @@ pub(crate) const ACTION_FRAME_FIXED_LEN: usize =
 )]
 #[repr(C, packed)]
 struct Ieee80211ActionFrameBuffer {
-    frame_control: U16,
-    duration: U16,
-    da: [u8; 6],
-    sa: [u8; 6],
-    bssid: [u8; 6],
-    seq_ctrl: U16,
+    header: Ieee80211MgmtHeaderBuffer,
     category: u8,
     action: u8,
 }
@@ -45,12 +39,7 @@ struct Ieee80211ActionFrameBuffer {
 /// Decoded fixed fields shared by every IEEE 802.11 Action frame.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub(crate) struct Ieee80211ActionFrameFixed {
-    pub(crate) frame_control: u16,
-    pub(crate) duration: u16,
-    pub(crate) da: [u8; 6],
-    pub(crate) sa: [u8; 6],
-    pub(crate) bssid: [u8; 6],
-    pub(crate) seq_ctrl: u16,
+    pub(crate) header: Ieee80211MgmtHeader,
     pub(crate) category: u8,
     pub(crate) action: u8,
 }
@@ -64,7 +53,8 @@ pub(crate) fn parse_action_frame(
             DecodeError::buffer_too_small(data.len(), ACTION_FRAME_FIXED_LEN)
         })?;
 
-    let frame_control = raw.frame_control.get();
+    let header = Ieee80211MgmtHeader::from(&raw.header);
+    let frame_control = header.frame_control;
     if frame_control & FRAME_CTRL_TYPE_SUBTYPE_MASK != FRAME_CTRL_MGMT_ACTION {
         return Err(DecodeError::from(format!(
             "not a management Action frame: frame control {frame_control:#06x}"
@@ -73,12 +63,7 @@ pub(crate) fn parse_action_frame(
 
     Ok((
         Ieee80211ActionFrameFixed {
-            frame_control,
-            duration: raw.duration.get(),
-            da: raw.da,
-            sa: raw.sa,
-            bssid: raw.bssid,
-            seq_ctrl: raw.seq_ctrl.get(),
+            header,
             category: raw.category,
             action: raw.action,
         },
@@ -100,12 +85,7 @@ pub(crate) fn emit_action_frame(
 impl From<&Ieee80211ActionFrameFixed> for Ieee80211ActionFrameBuffer {
     fn from(fixed: &Ieee80211ActionFrameFixed) -> Self {
         Self {
-            frame_control: U16::new(fixed.frame_control),
-            duration: U16::new(fixed.duration),
-            da: fixed.da,
-            sa: fixed.sa,
-            bssid: fixed.bssid,
-            seq_ctrl: U16::new(fixed.seq_ctrl),
+            header: Ieee80211MgmtHeaderBuffer::from(&fixed.header),
             category: fixed.category,
             action: fixed.action,
         }

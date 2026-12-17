@@ -7,6 +7,7 @@ use netlink_packet_core::{
 use super::buffer::{
     emit_action_frame, parse_action_frame, Ieee80211ActionFrameFixed,
 };
+use crate::Ieee80211MgmtHeader;
 
 /// A Neighbor Report Request action frame body (category, action, and
 /// dialog token). iwd sends just the dialog token; a non-zero token is
@@ -46,18 +47,8 @@ impl Ieee80211NeighborReportRequest {
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
 pub struct Ieee80211ActionFrameNeighborReportRequest {
-    /// Frame Control.
-    pub frame_control: u16,
-    /// Duration.
-    pub duration: u16,
-    /// Address 1 (DA).
-    pub da: [u8; 6],
-    /// Address 2 (SA).
-    pub sa: [u8; 6],
-    /// Address 3 (BSSID).
-    pub bssid: [u8; 6],
-    /// Sequence Control.
-    pub seq_ctrl: u16,
+    /// MAC header.
+    pub header: Ieee80211MgmtHeader,
     /// Parsed Neighbor Report Request body.
     pub request: Ieee80211NeighborReportRequest,
     /// Raw Action body after the category and action octets.
@@ -65,20 +56,14 @@ pub struct Ieee80211ActionFrameNeighborReportRequest {
 }
 
 impl Ieee80211ActionFrameNeighborReportRequest {
-    /// Create a STA-to-AP Neighbor Report Request Action frame.
+    /// Create a Neighbor Report Request Action frame.
     pub fn new(
-        sta_mac: [u8; 6],
-        bssid: [u8; 6],
+        header: Ieee80211MgmtHeader,
         request: Ieee80211NeighborReportRequest,
     ) -> Self {
         Self::from_fixed(
             Ieee80211ActionFrameFixed {
-                frame_control: 0x00D0,
-                duration: 0,
-                da: bssid,
-                sa: sta_mac,
-                bssid,
-                seq_ctrl: 0,
+                header,
                 category: Ieee80211NeighborReportRequest::CATEGORY,
                 action: Ieee80211NeighborReportRequest::ACTION,
             },
@@ -93,23 +78,9 @@ impl Ieee80211ActionFrameNeighborReportRequest {
         request: Ieee80211NeighborReportRequest,
     ) -> Self {
         Self {
-            frame_control: fixed.frame_control,
-            duration: fixed.duration,
-            da: fixed.da,
-            sa: fixed.sa,
-            bssid: fixed.bssid,
-            seq_ctrl: fixed.seq_ctrl,
+            header: fixed.header,
             request,
             body,
-        }
-    }
-
-    /// The STA MAC address in an infrastructure BSS.
-    pub fn sta_mac(&self) -> [u8; 6] {
-        if self.da == self.bssid {
-            self.sa
-        } else {
-            self.da
         }
     }
 
@@ -120,12 +91,7 @@ impl Ieee80211ActionFrameNeighborReportRequest {
 
     fn fixed(&self) -> Ieee80211ActionFrameFixed {
         Ieee80211ActionFrameFixed {
-            frame_control: self.frame_control,
-            duration: self.duration,
-            da: self.da,
-            sa: self.sa,
-            bssid: self.bssid,
-            seq_ctrl: self.seq_ctrl,
+            header: self.header,
             category: Ieee80211NeighborReportRequest::CATEGORY,
             action: Ieee80211NeighborReportRequest::ACTION,
         }

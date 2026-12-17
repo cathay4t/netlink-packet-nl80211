@@ -20,6 +20,7 @@ use super::{
     },
     other::Ieee80211ActionFrameOther,
 };
+use crate::Ieee80211MgmtHeader;
 
 /// A parsed IEEE 802.11 Action management frame (IEEE Std 802.11-2024
 /// §9.3.3.2).
@@ -81,14 +82,14 @@ impl Ieee80211ActionFrame {
         }
     }
 
-    /// The STA MAC address in an infrastructure BSS.
-    pub fn sta_mac(&self) -> [u8; 6] {
+    /// The MAC header.
+    pub fn header(&self) -> &Ieee80211MgmtHeader {
         match self {
-            Self::NeighborReportRequest(frame) => frame.sta_mac(),
-            Self::NeighborReportResponse(frame) => frame.sta_mac(),
-            Self::BtmRequest(frame) => frame.sta_mac(),
-            Self::BtmResponse(frame) => frame.sta_mac(),
-            Self::Other(frame) => frame.sta_mac(),
+            Self::NeighborReportRequest(frame) => &frame.header,
+            Self::NeighborReportResponse(frame) => &frame.header,
+            Self::BtmRequest(frame) => &frame.header,
+            Self::BtmResponse(frame) => &frame.header,
+            Self::Other(frame) => &frame.header,
         }
     }
 

@@ -92,7 +92,7 @@ pub use self::{
         Ieee80211BtmCandidate, Ieee80211BtmRequest, Ieee80211BtmResponse,
         Ieee80211CapabilityInfo, Ieee80211Frame, Ieee80211FrameOther,
         Ieee80211FrameType, Ieee80211FrameTypeCtl, Ieee80211FrameTypeData,
-        Ieee80211FrameTypeExt, Ieee80211FrameTypeMgmt,
+        Ieee80211FrameTypeExt, Ieee80211FrameTypeMgmt, Ieee80211MgmtHeader,
         Ieee80211NeighborReportEntry, Ieee80211NeighborReportRequest,
         Ieee80211NeighborReportResponse, Nl80211IfaceFrameType,
     },

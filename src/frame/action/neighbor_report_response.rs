@@ -7,7 +7,9 @@ use netlink_packet_core::{
 use super::buffer::{
     emit_action_frame, parse_action_frame, Ieee80211ActionFrameFixed,
 };
-use crate::{element::Ieee80211ElementBuffer, mac::ETH_ALEN};
+use crate::{
+    element::Ieee80211ElementBuffer, mac::ETH_ALEN, Ieee80211MgmtHeader,
+};
 
 /// Neighbor Report element ID.
 const IE_ID_NEIGHBOR_REPORT: u8 = 52;
@@ -79,18 +81,8 @@ impl Ieee80211NeighborReportResponse {
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
 pub struct Ieee80211ActionFrameNeighborReportResponse {
-    /// Frame Control.
-    pub frame_control: u16,
-    /// Duration.
-    pub duration: u16,
-    /// Address 1 (DA).
-    pub da: [u8; 6],
-    /// Address 2 (SA).
-    pub sa: [u8; 6],
-    /// Address 3 (BSSID).
-    pub bssid: [u8; 6],
-    /// Sequence Control.
-    pub seq_ctrl: u16,
+    /// MAC header.
+    pub header: Ieee80211MgmtHeader,
     /// Parsed Neighbor Report Response body.
     pub response: Ieee80211NeighborReportResponse,
     /// Raw Action body after the category and action octets.
@@ -104,23 +96,9 @@ impl Ieee80211ActionFrameNeighborReportResponse {
         response: Ieee80211NeighborReportResponse,
     ) -> Self {
         Self {
-            frame_control: fixed.frame_control,
-            duration: fixed.duration,
-            da: fixed.da,
-            sa: fixed.sa,
-            bssid: fixed.bssid,
-            seq_ctrl: fixed.seq_ctrl,
+            header: fixed.header,
             response,
             body,
-        }
-    }
-
-    /// The STA MAC address in an infrastructure BSS.
-    pub fn sta_mac(&self) -> [u8; 6] {
-        if self.da == self.bssid {
-            self.sa
-        } else {
-            self.da
         }
     }
 
@@ -131,12 +109,7 @@ impl Ieee80211ActionFrameNeighborReportResponse {
 
     fn fixed(&self) -> Ieee80211ActionFrameFixed {
         Ieee80211ActionFrameFixed {
-            frame_control: self.frame_control,
-            duration: self.duration,
-            da: self.da,
-            sa: self.sa,
-            bssid: self.bssid,
-            seq_ctrl: self.seq_ctrl,
+            header: self.header,
             category: Ieee80211NeighborReportResponse::CATEGORY,
             action: Ieee80211NeighborReportResponse::ACTION,
         }

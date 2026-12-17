@@ -6,8 +6,9 @@ use crate::{
     Ieee80211ActionFrame, Ieee80211ActionFrameBtmResponse,
     Ieee80211ActionFrameNeighborReportRequest, Ieee80211ActionFrameOther,
     Ieee80211AuthFrameSae, Ieee80211BtmRequest, Ieee80211BtmResponse,
-    Ieee80211Frame, Ieee80211NeighborReportRequest,
-    Ieee80211NeighborReportResponse, Ieee80211StatusCode,
+    Ieee80211Frame, Ieee80211FrameTypeMgmt, Ieee80211MgmtHeader,
+    Ieee80211NeighborReportRequest, Ieee80211NeighborReportResponse,
+    Ieee80211StatusCode,
 };
 
 const AP: [u8; 6] = [0x02, 0x00, 0x00, 0x00, 0x00, 0x00];
@@ -17,6 +18,14 @@ fn emit(frame: &impl Emitable) -> Vec<u8> {
     let mut buf = Vec::new();
     frame.emit(&mut buf).unwrap();
     buf
+}
+
+fn action_header(
+    da: [u8; 6],
+    sa: [u8; 6],
+    bssid: [u8; 6],
+) -> Ieee80211MgmtHeader {
+    Ieee80211MgmtHeader::new(Ieee80211FrameTypeMgmt::Action, da, sa, bssid)
 }
 
 // Action frames of wpa_supplicant, captured on an `nlmon` interface while
@@ -38,14 +47,14 @@ fn test_parse_unmodelled_action() {
     let Ieee80211ActionFrame::Other(other) = &frame else {
         panic!("unexpected variant: {frame:?}");
     };
-    assert_eq!(other.frame_control, Ieee80211ActionFrame::FRAME_TYPE);
-    assert_eq!(other.da, AP);
-    assert_eq!(other.sa, STA);
-    assert_eq!(other.bssid, AP);
-    assert_eq!(other.seq_ctrl, 0x01a0);
+    let mut header = action_header(AP, STA, AP);
+    header.duration = 0x013a;
+    header.seq_ctrl = 0x01a0;
+    assert_eq!(other.header, header);
+    assert_eq!(frame.header(), &header);
+    assert_eq!(header.sta_mac(), STA);
     assert_eq!((other.category, other.action), (10, 6));
     assert_eq!(other.body(), [0x01, 0x0a]);
-    assert_eq!(frame.sta_mac(), STA);
     assert_eq!(&Ieee80211ActionFrameOther::parse(&raw).unwrap(), other);
     assert_eq!(emit(&frame), raw);
 
@@ -130,17 +139,18 @@ fn build_wnm_btm_response() {
         Some(target),
     );
     let expected_body = response.build();
-    let frame: Ieee80211ActionFrame =
-        Ieee80211ActionFrameBtmResponse::new(sta, ap, response.clone()).into();
+    let frame: Ieee80211ActionFrame = Ieee80211ActionFrameBtmResponse::new(
+        action_header(ap, sta, ap),
+        response.clone(),
+    )
+    .into();
     let raw = emit(&frame);
 
     let parsed = Ieee80211ActionFrame::parse(&raw).expect("parse BTM response");
     let Ieee80211ActionFrame::BtmResponse(btm) = &parsed else {
         panic!("unexpected variant: {parsed:?}");
     };
-    assert_eq!(btm.sta_mac(), sta);
-    assert_eq!(btm.da, ap);
-    assert_eq!(btm.sa, sta);
+    assert_eq!(btm.header, action_header(ap, sta, ap));
     assert_eq!(btm.body(), &expected_body[2..]);
     assert_eq!(btm.response, response);
 }
@@ -156,24 +166,18 @@ fn parse_rrm_neighbor_report_response() {
     body.extend_from_slice(&[81, 6, 7]); // op class, channel, PHY
     body.extend_from_slice(&[6, 3, 1, 2, 3]); // optional subelement
 
-    let mut frame: Ieee80211ActionFrame = Ieee80211ActionFrameOther::new(
-        ap,
-        ap,
+    let frame: Ieee80211ActionFrame = Ieee80211ActionFrameOther::new(
+        action_header(sta, ap, ap),
         Ieee80211NeighborReportResponse::CATEGORY,
         Ieee80211NeighborReportResponse::ACTION,
         body,
     )
     .into();
-    // A Neighbor Report Response travels AP -> STA.
-    if let Ieee80211ActionFrame::Other(other) = &mut frame {
-        other.da = sta;
-        other.sa = ap;
-    }
     let raw = emit(&frame);
 
     let parsed = Ieee80211ActionFrame::parse(&raw)
         .expect("parse neighbor report response");
-    assert_eq!(parsed.sta_mac(), sta);
+    assert_eq!(parsed.header().sta_mac(), sta);
     let Ieee80211ActionFrame::NeighborReportResponse(response) = &parsed else {
         panic!("unexpected variant: {parsed:?}");
     };
@@ -193,8 +197,7 @@ fn build_rrm_neighbor_report_request() {
     let request = Ieee80211NeighborReportRequest::new(0x2a);
     let frame: Ieee80211ActionFrame =
         Ieee80211ActionFrameNeighborReportRequest::new(
-            sta,
-            ap,
+            action_header(ap, sta, ap),
             request.clone(),
         )
         .into();
@@ -205,8 +208,7 @@ fn build_rrm_neighbor_report_request() {
     let Ieee80211ActionFrame::NeighborReportRequest(frame) = &parsed else {
         panic!("unexpected variant: {parsed:?}");
     };
-    assert_eq!(frame.sta_mac(), sta);
-    assert_eq!(frame.da, ap);
+    assert_eq!(frame.header, action_header(ap, sta, ap));
     assert_eq!(frame.body(), &[0x2a]);
     assert_eq!(frame.request, request);
 }
@@ -218,8 +220,7 @@ fn ieee80211_frame_dispatch() {
 
     let mut auth = Vec::new();
     Ieee80211AuthFrameSae::new(
-        sta,
-        ap,
+        Ieee80211MgmtHeader::new(Ieee80211FrameTypeMgmt::Auth, ap, sta, ap),
         1,
         Ieee80211StatusCode::Success,
         vec![0; 16],
@@ -233,8 +234,7 @@ fn ieee80211_frame_dispatch() {
 
     let action_frame: Ieee80211ActionFrame =
         Ieee80211ActionFrameNeighborReportRequest::new(
-            sta,
-            ap,
+            action_header(ap, sta, ap),
             Ieee80211NeighborReportRequest::new(1),
         )
         .into();

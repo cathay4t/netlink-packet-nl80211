@@ -7,7 +7,7 @@ use netlink_packet_core::{
 use super::buffer::{
     emit_auth_frame, parse_auth_frame, Ieee80211AuthFrameFixed,
 };
-use crate::Ieee80211StatusCode;
+use crate::{Ieee80211MgmtHeader, Ieee80211StatusCode};
 
 /// `WLAN_AUTH_PASN` (7): PASN authentication.
 pub(crate) const WLAN_AUTH_PASN: u16 = 7;
@@ -17,18 +17,8 @@ pub(crate) const WLAN_AUTH_PASN: u16 = 7;
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
 pub struct Ieee80211AuthFramePasn {
-    /// Frame Control.
-    pub frame_control: u16,
-    /// Duration.
-    pub duration: u16,
-    /// Address 1 (DA).
-    pub da: [u8; 6],
-    /// Address 2 (SA).
-    pub sa: [u8; 6],
-    /// Address 3 (BSSID).
-    pub bssid: [u8; 6],
-    /// Sequence Control.
-    pub seq_ctrl: u16,
+    /// MAC header.
+    pub header: Ieee80211MgmtHeader,
     /// Authentication transaction sequence number.
     pub transaction: u16,
     /// IEEE 802.11 status code.
@@ -38,33 +28,18 @@ pub struct Ieee80211AuthFramePasn {
 }
 
 impl Ieee80211AuthFramePasn {
-    /// Create a PASN Authentication frame in the STA-to-AP direction.
+    /// Create a PASN Authentication frame.
     pub fn new(
-        sta_mac: [u8; 6],
-        bssid: [u8; 6],
+        header: Ieee80211MgmtHeader,
         transaction: u16,
         status_code: Ieee80211StatusCode,
         payload: Vec<u8>,
     ) -> Self {
         Self {
-            frame_control: 0x00B0,
-            duration: 0,
-            da: bssid,
-            sa: sta_mac,
-            bssid,
-            seq_ctrl: 0,
+            header,
             transaction,
             status_code,
             payload,
-        }
-    }
-
-    /// The STA MAC address in an infrastructure BSS.
-    pub fn sta_mac(&self) -> [u8; 6] {
-        if self.da == self.bssid {
-            self.sa
-        } else {
-            self.da
         }
     }
 
@@ -75,12 +50,7 @@ impl Ieee80211AuthFramePasn {
 
     fn from_fixed(fixed: Ieee80211AuthFrameFixed, payload: Vec<u8>) -> Self {
         Self {
-            frame_control: fixed.frame_control,
-            duration: fixed.duration,
-            da: fixed.da,
-            sa: fixed.sa,
-            bssid: fixed.bssid,
-            seq_ctrl: fixed.seq_ctrl,
+            header: fixed.header,
             transaction: fixed.transaction,
             status_code: fixed.status_code,
             payload,
@@ -89,12 +59,7 @@ impl Ieee80211AuthFramePasn {
 
     fn fixed(&self) -> Ieee80211AuthFrameFixed {
         Ieee80211AuthFrameFixed {
-            frame_control: self.frame_control,
-            duration: self.duration,
-            da: self.da,
-            sa: self.sa,
-            bssid: self.bssid,
-            seq_ctrl: self.seq_ctrl,
+            header: self.header,
             auth_alg: WLAN_AUTH_PASN,
             transaction: self.transaction,
             status_code: self.status_code,
