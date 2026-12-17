@@ -35,7 +35,7 @@ impl std::ops::Deref for Ieee80211ExtendedCapability {
 }
 
 #[derive(Debug, PartialEq, Eq, Clone)]
-pub struct Nl80211IfTypeExtCapas(pub Vec<Nl80211IfTypeExtCapa>);
+pub(crate) struct Nl80211IfTypeExtCapas(pub(crate) Vec<Nl80211IfTypeExtCapa>);
 
 impl std::ops::Deref for Nl80211IfTypeExtCapas {
     type Target = Vec<Nl80211IfTypeExtCapa>;

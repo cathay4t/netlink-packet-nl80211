@@ -74,10 +74,7 @@ pub use self::{
         Ieee80211RsnCapabilities, Ieee80211RsnExtCapabilities,
     },
     event_status::{Ieee80211ReasonCode, Ieee80211StatusCode},
-    ext_cap::{
-        Ieee80211ExtendedCapability, Nl80211IfTypeExtCapa,
-        Nl80211IfTypeExtCapas,
-    },
+    ext_cap::{Ieee80211ExtendedCapability, Nl80211IfTypeExtCapa},
     feature::{Nl80211ExtFeature, Nl80211Features},
     frame::{
         Ieee80211ActionFrame, Ieee80211ActionFrameBtmRequest,
@@ -152,5 +149,6 @@ pub use self::{
     },
 };
 pub(crate) use self::{
-    feature::Nl80211ExtFeatures, iface::Nl80211InterfaceTypes,
+    ext_cap::Nl80211IfTypeExtCapas, feature::Nl80211ExtFeatures,
+    iface::Nl80211InterfaceTypes,
 };

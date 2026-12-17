@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: MIT
 
 // Attributes of the NL80211_CMD_NEW_WIPHY dump replies sent by Linux 7.3
-// for a mac80211_hwsim radio while `iw phy` ran, captured on an `nlmon`
-// interface.
+// for mac80211_hwsim radios, captured on an `nlmon` interface.
 
 use netlink_packet_core::{Emitable, Nla, NlaBuffer, NlasIterator, Parseable};
 
 use crate::{
     Ieee80211ElementVhtCap, Ieee80211ExtendedCapability,
     Ieee80211HtCapabilityMask, Ieee80211VhtCapInfo, Ieee80211VhtMcsInfo,
-    Nl80211Attr, Nl80211BandTypes,
+    Nl80211Attr, Nl80211BandTypes, Nl80211IfTypeExtCapa, Nl80211InterfaceType,
 };
 
 // NL80211_ATTR_MAC_ADDRS of hwsim radio 0: the kernel nests the three
@@ -154,5 +153,41 @@ fn test_captured_wiphy_ext_capa() {
     assert_eq!(attrs, expected);
     let mut buf = Vec::new();
     expected.as_slice().emit(&mut buf).unwrap();
+    assert_eq!(buf, raw);
+}
+
+// NL80211_ATTR_IFTYPE_EXT_CAPA of a mac80211_hwsim radio with MLO support:
+// the Extended Capabilities, EML Capabilities and MLD Capabilities and
+// Operations of its AP interfaces, nested at index 0.
+#[cfg(not(target_endian = "big"))]
+#[test]
+fn test_captured_wiphy_iftype_ext_capa() {
+    let raw = vec![
+        0x40, 0x00, 0xe6, 0x00, 0x3c, 0x00, 0x00, 0x00, 0x08, 0x00, 0x05, 0x00,
+        0x03, 0x00, 0x00, 0x00, 0x0e, 0x00, 0xa9, 0x00, 0x04, 0x00, 0x40, 0x00,
+        0x00, 0x00, 0x00, 0xc0, 0x01, 0x40, 0x00, 0x00, 0x0e, 0x00, 0xaa, 0x00,
+        0x04, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0xc0, 0x01, 0x40, 0x00, 0x00,
+        0x06, 0x00, 0x3d, 0x01, 0x81, 0x00, 0x00, 0x00, 0x06, 0x00, 0x3e, 0x01,
+        0x2e, 0x00, 0x00, 0x00,
+    ];
+    let ext_capa = Ieee80211ExtendedCapability(vec![
+        0x04, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0xc0, 0x01, 0x40,
+    ]);
+    let expected = Nl80211Attr::IfTypeExtCap(vec![Nl80211IfTypeExtCapa {
+        index: 0,
+        attributes: vec![
+            Nl80211Attr::IfType(Nl80211InterfaceType::Ap),
+            Nl80211Attr::ExtCap(ext_capa.clone()),
+            Nl80211Attr::ExtCapMask(ext_capa),
+            Nl80211Attr::EmlCapability(0x81),
+            Nl80211Attr::MldCapaAndOps(0x2e),
+        ],
+    }]);
+    assert_eq!(
+        Nl80211Attr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap(),
+        expected
+    );
+    let mut buf = Vec::new();
+    expected.emit(&mut buf).unwrap();
     assert_eq!(buf, raw);
 }
