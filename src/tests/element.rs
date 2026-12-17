@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use netlink_packet_core::{Emitable, EncodeErrorKind};
+use netlink_packet_core::{Emitable, EncodeErrorKind, Parseable};
 
 use crate::{
     element::{

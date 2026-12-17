@@ -206,7 +206,7 @@ impl Emitable for Ieee80211KeyDataElement {
                 (KDE_OUI, KDE_TYPE_MAC_ADDRESS)
             }
             Self::Pmkid(v) => {
-                data.extend_from_slice(&v.0);
+                v.emit(&mut data)?;
                 (KDE_OUI, KDE_TYPE_PMKID)
             }
             Self::Igtk(v) => {

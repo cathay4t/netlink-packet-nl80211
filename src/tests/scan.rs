@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-use netlink_packet_core::{Emitable, NetlinkDeserializable, NetlinkHeader};
+use netlink_packet_core::{
+    Emitable, NetlinkDeserializable, NetlinkHeader, Parseable,
+};
 use netlink_packet_generic::{GenlHeader, GenlMessage};
 
 use crate::*;

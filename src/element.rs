@@ -21,16 +21,8 @@ use crate::{
 pub struct Ieee80211Elements(pub Vec<Ieee80211Element>);
 
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211Elements {
-    fn parse(buf: &T) -> Result<Self, DecodeError> {
-        Self::parse(buf)
-    }
-}
-
-impl Ieee80211Elements {
     /// Parse a sequence of information elements.
-    pub fn parse<T: AsRef<[u8]> + ?Sized>(
-        buf: &T,
-    ) -> Result<Self, DecodeError> {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
         let buf = buf.as_ref();
         let mut offset = 0;
         let mut ret = Vec::new();
@@ -306,20 +298,11 @@ impl Ieee80211Element {
     }
 }
 
-impl Ieee80211Element {
-    /// Parse one complete information element.
-    pub fn parse<T: AsRef<[u8]> + ?Sized>(
-        buf: &T,
-    ) -> Result<Self, DecodeError> {
-        let buf = buf.as_ref();
-        let (header, body) = Ieee80211ElementBuffer::split(buf)?;
-        Self::parse_body(header, body)
-    }
-}
-
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211Element {
+    /// Parse one complete information element.
     fn parse(buf: &T) -> Result<Self, DecodeError> {
-        Self::parse(buf)
+        let (header, body) = Ieee80211ElementBuffer::split(buf.as_ref())?;
+        Self::parse_body(header, body)
     }
 }
 
@@ -580,8 +563,9 @@ impl Emitable for Ieee80211ElementCountryTriplet {
     }
 }
 
-impl Ieee80211ElementCountryTriplet {
-    pub fn parse(payload: &[u8]) -> Result<Self, DecodeError> {
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211ElementCountryTriplet {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let payload = buf.as_ref();
         if payload.len() != 3 {
             return Err(format!(
                 "Invalid buffer for Ieee80211ElementCountryTriplet, expecting \
@@ -695,8 +679,11 @@ impl Ieee80211ElementRsn {
             _ => None,
         }
     }
+}
 
-    pub fn parse(payload: &[u8]) -> Result<Self, DecodeError> {
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211ElementRsn {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let payload = buf.as_ref();
         // Per IEEE 802.11-2024 9.4.2.23.1 the RSNE contains up to and
         // including the mandatory 2-octet Version field; every field after it
         // is optional.
@@ -828,30 +815,30 @@ impl Emitable for Ieee80211ElementRsn {
         }
         append_u16_le(out, self.version);
         if let Some(cipher) = self.group_cipher {
-            append_u32_be(out, u32::from(cipher));
+            cipher.emit_nested(out)?;
         }
         if !self.pairwise_ciphers.is_empty() {
             append_u16_le(out, self.pairwise_ciphers.len() as u16);
             for cipher in &self.pairwise_ciphers {
-                append_u32_be(out, u32::from(*cipher));
+                cipher.emit_nested(out)?;
             }
         }
         if !self.akm_suites.is_empty() {
             append_u16_le(out, self.akm_suites.len() as u16);
             for akm in &self.akm_suites {
-                append_u32_be(out, u32::from(*akm));
+                akm.emit_nested(out)?;
             }
         }
         if let Some(rsn_cap) = self.rsn_capabilities {
-            append_u16_le(out, rsn_cap.bits());
+            rsn_cap.emit_nested(out)?;
         }
         if !self.pmkids.is_empty() || self.group_mgmt_cipher.is_some() {
             append_u16_le(out, self.pmkids.len() as u16);
             for pmkid in &self.pmkids {
-                append_bytes(out, &pmkid.0);
+                pmkid.emit_nested(out)?;
             }
-            if let Some(c) = self.group_mgmt_cipher {
-                append_u32_be(out, u32::from(c));
+            if let Some(cipher) = self.group_mgmt_cipher {
+                cipher.emit_nested(out)?;
             }
         }
         Ok(())
@@ -959,8 +946,13 @@ impl From<Ieee80211CipherSuite> for u32 {
 
 impl Ieee80211CipherSuite {
     pub const LENGTH: usize = 4;
+}
 
-    pub fn parse(payload: &[u8]) -> Result<Self, DecodeError> {
+/// A cipher suite selector of an element: the OUI or CID followed by the
+/// Suite Type (IEEE 802.11-2024 Figure 9-368).
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211CipherSuite {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let payload = buf.as_ref();
         if payload.len() < 4 {
             Err(format!(
                 "Invalid buffer length for Ieee80211CipherSuite, expecting 4, \
@@ -975,6 +967,14 @@ impl Ieee80211CipherSuite {
         }
     }
 }
+
+impl Emitable for Ieee80211CipherSuite {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        append_u32_be(out, u32::from(*self));
+        Ok(())
+    }
+}
+
 const AKM_1X: u32 = suite(0x000fac, 1);
 const AKM_PSK: u32 = suite(0x000fac, 2);
 const AKM_FT_1X: u32 = suite(0x000fac, 3);
@@ -1120,8 +1120,13 @@ impl From<Ieee80211AkmSuite> for u32 {
 }
 impl Ieee80211AkmSuite {
     pub const LENGTH: usize = 4;
+}
 
-    pub fn parse(payload: &[u8]) -> Result<Self, DecodeError> {
+/// An AKM suite selector of an element: the OUI or CID followed by the Suite
+/// Type (IEEE 802.11-2024 Figure 9-368).
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211AkmSuite {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let payload = buf.as_ref();
         if payload.len() < 4 {
             Err(format!(
                 "Invalid buffer length for Ieee80211AkmSuite, expecting 4, \
@@ -1134,6 +1139,13 @@ impl Ieee80211AkmSuite {
             ])
             .into())
         }
+    }
+}
+
+impl Emitable for Ieee80211AkmSuite {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        append_u32_be(out, u32::from(*self));
+        Ok(())
     }
 }
 
@@ -1199,8 +1211,11 @@ bitflags::bitflags! {
 
 impl Ieee80211RsnCapabilities {
     pub const LENGTH: usize = 2;
+}
 
-    pub fn parse(raw: &[u8]) -> Result<Self, DecodeError> {
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211RsnCapabilities {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let raw = buf.as_ref();
         Ok(Self::from_bits_retain(parse_u16_le(raw).context(
             format!("Invalid Ieee80211RsnCapabilities payload {raw:?}"),
         )?))
@@ -1314,8 +1329,11 @@ impl Ieee80211ElementRsnExt {
                 .min(RSNX_FIELD_MAX_OCTETS)
         }
     }
+}
 
-    pub fn parse(payload: &[u8]) -> Result<Self, DecodeError> {
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211ElementRsnExt {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let payload = buf.as_ref();
         if payload.is_empty() {
             return Err(format!(
                 "Invalid Ieee80211ElementRsnExt payload {payload:?}"
@@ -1349,14 +1367,19 @@ impl Emitable for Ieee80211ElementRsnExt {
     }
 }
 
-/// Authentication Key Management Suite
+/// Pairwise Master Key Identifier (PMKID)
+///
+/// IEEE 802.11-2024: 9.4.2.23.5 PMKID
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub struct Ieee80211Pmkid(pub [u8; 16]);
 
 impl Ieee80211Pmkid {
     pub const LENGTH: usize = 16;
+}
 
-    pub fn parse(payload: &[u8]) -> Result<Self, DecodeError> {
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211Pmkid {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let payload = buf.as_ref();
         if payload.len() < Self::LENGTH {
             Err(format!(
                 "Invalid buffer length for Ieee80211Pmkid, expecting {}, but \
@@ -1370,8 +1393,11 @@ impl Ieee80211Pmkid {
             Ok(Self(raw))
         }
     }
+}
 
-    pub fn emit(&self, buffer: &mut [u8]) {
-        buffer[..Self::LENGTH].copy_from_slice(&self.0);
+impl Emitable for Ieee80211Pmkid {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        append_bytes(out, &self.0);
+        Ok(())
     }
 }
