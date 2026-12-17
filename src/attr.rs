@@ -1009,6 +1009,10 @@ pub enum Nl80211Attr {
     RespIe(Vec<u8>),
     /// A full IEEE 802.11 management frame (e.g. an SAE Authentication frame)
     /// to transmit with `NL80211_CMD_FRAME`, or as received from the kernel.
+    /// Use [`crate::Ieee80211Frame::parse()`] to parse the raw octets.
+    /// `NL80211_CMD_CONTROL_PORT_FRAME` carries the raw EAPOL frame instead,
+    /// and `NL80211_CMD_CONTROL_PORT_FRAME_TX_STATUS` the transmitted
+    /// control port frame, which mac80211 reports with an Ethernet header.
     Frame(Vec<u8>),
     /// Prefix to match the start of received management frames against, used
     /// when registering for frames with `NL80211_CMD_REGISTER_FRAME`.

@@ -176,16 +176,24 @@ impl TryFrom<&Ieee80211MgmtHeader> for Ieee80211MgmtHeaderBuffer {
     }
 }
 
+/// Parse the MAC header of a management frame, returning it together with
+/// the frame body that follows.
+pub(crate) fn parse_mgmt_frame(
+    data: &[u8],
+) -> Result<(Ieee80211MgmtHeader, &[u8]), DecodeError> {
+    let (raw, body) = Ieee80211MgmtHeaderBuffer::ref_from_prefix(data)
+        .map_err(|_| {
+            DecodeError::buffer_too_small(data.len(), MGMT_HEADER_LEN)
+        })?;
+    Ok((Ieee80211MgmtHeader::try_from(raw)?, body))
+}
+
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211MgmtHeader {
     /// Parse the MAC header at the start of a management frame, whatever
     /// its subtype.
     fn parse(buf: &T) -> Result<Self, DecodeError> {
-        let data = buf.as_ref();
-        let (raw, _) = Ieee80211MgmtHeaderBuffer::ref_from_prefix(data)
-            .map_err(|_| {
-                DecodeError::buffer_too_small(data.len(), MGMT_HEADER_LEN)
-            })?;
-        Self::try_from(raw)
+        let (header, _) = parse_mgmt_frame(buf.as_ref())?;
+        Ok(header)
     }
 }
 

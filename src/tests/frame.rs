@@ -7,6 +7,7 @@
 use netlink_packet_core::{Emitable, EncodeErrorKind, Parseable};
 
 use crate::{
+    Ieee80211ActionFrame, Ieee80211AuthFrame, Ieee80211Frame,
     Ieee80211FrameControlFlags, Ieee80211FrameType, Ieee80211FrameTypeCtl,
     Ieee80211FrameTypeMgmt, Ieee80211MgmtHeader,
 };
@@ -40,6 +41,72 @@ fn test_parse_protected_mgmt_header() {
     assert_eq!(emit(&header), raw[..24]);
 }
 
+// The same Deauthentication frame, a subtype without a typed variant.
+#[test]
+fn test_parse_unmodelled_frame() {
+    let raw = vec![
+        0xc0, 0x40, 0x3a, 0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00,
+        0x00, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0xf0, 0x00,
+        0x03, 0x00,
+    ];
+    let frame = Ieee80211Frame::parse(&raw).unwrap();
+    let Ieee80211Frame::Other(other) = &frame else {
+        panic!("not kept as Other: {frame:?}");
+    };
+    assert_eq!(other.header, Ieee80211MgmtHeader::parse(&raw).unwrap());
+    // Reason Code 3: deauthenticated because the STA is leaving.
+    assert_eq!(other.body(), [0x03, 0x00]);
+    assert_eq!(frame.header(), &other.header);
+    assert_eq!(emit(&frame), raw);
+}
+
+// The Open System Authentication frame of hostapd tested in auth.rs. Cut
+// short of its Status Code field, it is kept as Other.
+#[test]
+fn test_parse_authentication_frame() {
+    let raw = vec![
+        0xb0, 0x00, 0x3a, 0x01, 0x02, 0x00, 0x00, 0x00, 0x01, 0x00, 0x02, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x00,
+        0x00, 0x00, 0x02, 0x00, 0x00, 0x00,
+    ];
+    let frame = Ieee80211Frame::parse(&raw).unwrap();
+    let auth = Ieee80211AuthFrame::parse(&raw).unwrap();
+    assert!(matches!(auth, Ieee80211AuthFrame::OpenSystem(_)));
+    assert_eq!(frame.header(), auth.header());
+    assert_eq!(frame, Ieee80211Frame::Auth(auth));
+    assert_eq!(emit(&frame), raw);
+
+    let truncated = &raw[..28];
+    let frame = Ieee80211Frame::parse(truncated).unwrap();
+    let Ieee80211Frame::Other(other) = &frame else {
+        panic!("not kept as Other: {frame:?}");
+    };
+    assert_eq!(other.header.subtype, Ieee80211FrameTypeMgmt::Auth);
+    assert_eq!(other.body(), &raw[24..28]);
+    assert_eq!(emit(&frame), truncated);
+
+    assert!(Ieee80211Frame::parse(&raw[..23]).is_err());
+}
+
+// The Neighbor Report Request of wpa_supplicant tested in action.rs.
+#[test]
+fn test_parse_action_frame() {
+    let raw = vec![
+        0xd0, 0x00, 0x3a, 0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00,
+        0x00, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0xc0, 0x01,
+        0x05, 0x04, 0x01,
+    ];
+    let frame = Ieee80211Frame::parse(&raw).unwrap();
+    let action = Ieee80211ActionFrame::parse(&raw).unwrap();
+    assert!(matches!(
+        action,
+        Ieee80211ActionFrame::NeighborReportRequest(_)
+    ));
+    assert_eq!(frame.header(), action.header());
+    assert_eq!(frame, Ieee80211Frame::Action(action));
+    assert_eq!(emit(&frame), raw);
+}
+
 // An NL80211_CMD_CONTROL_PORT_FRAME event carries no 802.11 frame in its
 // NL80211_ATTR_FRAME but an EAPOL frame: the first 24 octets of EAPOL-Key
 // message 1 of the 4-way handshake delivered to wpa_supplicant.
@@ -50,6 +117,7 @@ fn test_parse_mgmt_header_rejects_eapol() {
         0x00, 0x00, 0x00, 0x00, 0x01, 0x35, 0x88, 0x74, 0xfb, 0x79, 0x35, 0xe4,
     ];
     assert!(Ieee80211MgmtHeader::parse(&raw).is_err());
+    assert!(Ieee80211Frame::parse(&raw).is_err());
 }
 
 // The Type and Subtype of a Control frame have no place in the Frame

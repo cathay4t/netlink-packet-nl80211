@@ -5,10 +5,9 @@ use netlink_packet_core::{Emitable, Parseable};
 use crate::{
     Ieee80211ActionFrame, Ieee80211ActionFrameBtmResponse,
     Ieee80211ActionFrameNeighborReportRequest, Ieee80211ActionFrameOther,
-    Ieee80211AuthFrameSae, Ieee80211BtmRequest, Ieee80211BtmResponse,
-    Ieee80211Frame, Ieee80211FrameTypeMgmt, Ieee80211MgmtHeader,
-    Ieee80211NeighborReportRequest, Ieee80211NeighborReportResponse,
-    Ieee80211StatusCode,
+    Ieee80211BtmRequest, Ieee80211BtmResponse, Ieee80211FrameTypeMgmt,
+    Ieee80211MgmtHeader, Ieee80211NeighborReportRequest,
+    Ieee80211NeighborReportResponse,
 };
 
 const AP: [u8; 6] = [0x02, 0x00, 0x00, 0x00, 0x00, 0x00];
@@ -211,42 +210,4 @@ fn build_rrm_neighbor_report_request() {
     assert_eq!(frame.header, action_header(ap, sta, ap));
     assert_eq!(frame.body(), &[0x2a]);
     assert_eq!(frame.request, request);
-}
-
-#[test]
-fn ieee80211_frame_dispatch() {
-    let sta = [0x02u8; 6];
-    let ap = [0x01u8; 6];
-
-    let mut auth = Vec::new();
-    Ieee80211AuthFrameSae::new(
-        Ieee80211MgmtHeader::new(Ieee80211FrameTypeMgmt::Auth, ap, sta, ap),
-        1,
-        Ieee80211StatusCode::Success,
-        vec![0; 16],
-    )
-    .emit(&mut auth)
-    .unwrap();
-    assert!(matches!(
-        Ieee80211Frame::parse(&auth).expect("parse auth"),
-        Ieee80211Frame::Auth(_)
-    ));
-
-    let action_frame: Ieee80211ActionFrame =
-        Ieee80211ActionFrameNeighborReportRequest::new(
-            action_header(ap, sta, ap),
-            Ieee80211NeighborReportRequest::new(1),
-        )
-        .into();
-    let action = emit(&action_frame);
-    assert!(matches!(
-        Ieee80211Frame::parse(&action).expect("parse action"),
-        Ieee80211Frame::Action(_)
-    ));
-
-    // Probe Request subtype: no full-frame codec, kept as Other.
-    assert!(matches!(
-        Ieee80211Frame::parse(&[0x40, 0x00]).expect("parse other"),
-        Ieee80211Frame::Other(_)
-    ));
 }

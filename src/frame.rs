@@ -11,6 +11,7 @@ use netlink_packet_core::{
     ErrorContext, Nla, NlaBuffer, NlasIterator, Parseable,
 };
 
+use self::header::parse_mgmt_frame;
 pub use self::{
     action::{
         Ieee80211ActionFrame, Ieee80211ActionFrameBtmRequest,
@@ -36,23 +37,56 @@ pub use self::{
 };
 use crate::{attr::NL80211_ATTR_FRAME_TYPE, Nl80211InterfaceType};
 
-/// Frame Control type/subtype mask (802.11-2020 §9.2.4.1.3, bits 2-7).
-const FRAME_CTRL_TYPE_SUBTYPE_MASK: u16 = 0x00FC;
-
-/// A management frame that has no full-frame codec, kept losslessly.
+/// A management frame whose subtype has no typed variant in
+/// [`Ieee80211Frame`], or whose typed body is malformed.
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
 pub struct Ieee80211FrameOther {
-    /// Frame Control field.
-    pub frame_control: u16,
-    /// Full frame bytes as received.
-    pub raw: Vec<u8>,
+    /// MAC header.
+    pub header: Ieee80211MgmtHeader,
+    /// Frame body after the MAC header.
+    body: Vec<u8>,
 }
 
-/// A parsed IEEE 802.11 management frame delivered by an nl80211 event.
+impl Ieee80211FrameOther {
+    /// Create a management frame from its MAC header and frame body.
+    pub fn new(header: Ieee80211MgmtHeader, body: Vec<u8>) -> Self {
+        Self { header, body }
+    }
+
+    /// The frame body after the MAC header.
+    pub fn body(&self) -> &[u8] {
+        &self.body
+    }
+}
+
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211FrameOther {
+    /// Parse a full IEEE 802.11 management frame, whatever its subtype.
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let (header, body) = parse_mgmt_frame(buf.as_ref())?;
+        Ok(Self::new(header, body.to_vec()))
+    }
+}
+
+impl Emitable for Ieee80211FrameOther {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        self.header.emit_nested(out)?;
+        out.extend_from_slice(&self.body);
+        Ok(())
+    }
+}
+
+/// A parsed IEEE 802.11 management frame, as carried by
+/// `NL80211_ATTR_FRAME`.
 ///
-/// Only full-frame codecs are represented as typed variants; unmodelled or
-/// malformed management frames are kept losslessly in [`Other`](Self::Other).
+/// Subtypes with a full-frame codec are typed variants; other subtypes and
+/// malformed typed frames are kept losslessly in [`Other`](Self::Other).
+/// Parsing fails on data shorter than the MAC header, or that does not
+/// start with the Frame Control field of a protocol version 0 management
+/// frame. `NL80211_CMD_CONTROL_PORT_FRAME` and
+/// `NL80211_CMD_CONTROL_PORT_FRAME_TX_STATUS` carry control port frames,
+/// not management frames, in `NL80211_ATTR_FRAME`: check the command
+/// rather than rely on parsing to fail.
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
 pub enum Ieee80211Frame {
@@ -60,60 +94,50 @@ pub enum Ieee80211Frame {
     Auth(Ieee80211AuthFrame),
     /// Action management frame.
     Action(Ieee80211ActionFrame),
-    /// Any other management frame, kept as the raw wire bytes.
+    /// Any other management frame, with its raw body kept.
     Other(Ieee80211FrameOther),
 }
 
 impl Ieee80211Frame {
-    /// Parse a management frame delivered in `NL80211_ATTR_FRAME`.
+    /// The MAC header.
+    pub fn header(&self) -> &Ieee80211MgmtHeader {
+        match self {
+            Self::Auth(frame) => frame.header(),
+            Self::Action(frame) => frame.header(),
+            Self::Other(frame) => &frame.header,
+        }
+    }
+}
+
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211Frame {
+    /// Parse a full IEEE 802.11 management frame.
     ///
     /// Unmodelled subtypes and malformed typed frames are returned as
     /// [`Other`](Self::Other) instead of being dropped.
-    pub fn parse(data: &[u8]) -> Result<Self, DecodeError> {
-        if data.len() < 2 {
-            return Err(DecodeError::buffer_too_small(data.len(), 2));
-        }
-        let frame_control = u16::from_le_bytes([data[0], data[1]]);
-        Ok(match frame_control & FRAME_CTRL_TYPE_SUBTYPE_MASK {
-            IEEE80211_STYPE_AUTH => match Ieee80211AuthFrame::parse(data) {
-                Ok(frame) => Self::Auth(frame),
-                Err(_) => Self::Other(Ieee80211FrameOther {
-                    frame_control,
-                    raw: data.to_vec(),
-                }),
-            },
-            IEEE80211_STYPE_ACTION => match Ieee80211ActionFrame::parse(data) {
-                Ok(frame) => Self::Action(frame),
-                Err(_) => Self::Other(Ieee80211FrameOther {
-                    frame_control,
-                    raw: data.to_vec(),
-                }),
-            },
-            _ => Self::Other(Ieee80211FrameOther {
-                frame_control,
-                raw: data.to_vec(),
-            }),
-        })
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let data = buf.as_ref();
+        let (header, body) = parse_mgmt_frame(data)?;
+        let typed = match header.subtype {
+            Ieee80211FrameTypeMgmt::Auth => {
+                Ieee80211AuthFrame::parse(data).ok().map(Self::Auth)
+            }
+            Ieee80211FrameTypeMgmt::Action => {
+                Ieee80211ActionFrame::parse(data).ok().map(Self::Action)
+            }
+            _ => None,
+        };
+        Ok(typed.unwrap_or_else(|| {
+            Self::Other(Ieee80211FrameOther::new(header, body.to_vec()))
+        }))
     }
+}
 
-    /// Serialize this frame back into raw 802.11 management frame bytes.
-    pub fn to_bytes(&self) -> Vec<u8> {
+impl Emitable for Ieee80211Frame {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
-            Self::Auth(frame) => {
-                let mut out = Vec::new();
-                frame
-                    .emit(&mut out)
-                    .expect("emitting an authentication frame cannot fail");
-                out
-            }
-            Self::Action(frame) => {
-                let mut out = Vec::new();
-                frame
-                    .emit(&mut out)
-                    .expect("emitting an action frame cannot fail");
-                out
-            }
-            Self::Other(frame) => frame.raw.clone(),
+            Self::Auth(frame) => frame.emit_nested(out),
+            Self::Action(frame) => frame.emit_nested(out),
+            Self::Other(frame) => frame.emit_nested(out),
         }
     }
 }
