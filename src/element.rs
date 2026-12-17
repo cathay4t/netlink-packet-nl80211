@@ -130,20 +130,20 @@ const ELEMENT_ID_EXTENSION_HE_CAP: u8 = 35;
     Unaligned,
 )]
 #[repr(C, packed)]
-pub struct Ieee80211ElementBuffer {
+pub(crate) struct Ieee80211ElementBuffer {
     /// Element ID, 255 for an extensible element.
-    pub element_id: u8,
+    pub(crate) element_id: u8,
     /// Number of octets following this header: the Element ID Extension
     /// field when present, plus the Information field.
-    pub length: u8,
+    pub(crate) length: u8,
 }
 
 impl Ieee80211ElementBuffer {
     /// Number of octets of this header.
-    pub const LEN: usize = size_of::<Self>();
+    pub(crate) const LEN: usize = size_of::<Self>();
 
     /// The header of an element whose body is `length` octets long.
-    pub fn new(element_id: u8, length: u8) -> Self {
+    pub(crate) fn new(element_id: u8, length: u8) -> Self {
         Self { element_id, length }
     }
 
@@ -155,7 +155,7 @@ impl Ieee80211ElementBuffer {
     /// octets, so nothing that follows the element is mistaken for its
     /// Information field. An error is returned when `buf` does not hold the
     /// complete body the Length field promises.
-    pub fn split(buf: &[u8]) -> Result<(&Self, &[u8]), DecodeError> {
+    pub(crate) fn split(buf: &[u8]) -> Result<(&Self, &[u8]), DecodeError> {
         let (header, body) = Self::ref_from_prefix(buf)
             .map_err(|_| DecodeError::buffer_too_small(buf.len(), Self::LEN))?;
         let length = header.length as usize;
@@ -171,20 +171,20 @@ impl Ieee80211ElementBuffer {
     }
 
     /// Total number of octets of the element: this header plus its body.
-    pub fn buffer_len(&self) -> usize {
+    pub(crate) fn buffer_len(&self) -> usize {
         Self::LEN + self.length as usize
     }
 
     /// Whether the element carries an Element ID Extension field, i.e.
     /// whether [`Self::element_id`] is 255.
-    pub fn has_element_id_ext(&self) -> bool {
+    pub(crate) fn has_element_id_ext(&self) -> bool {
         self.element_id == ELEMENT_ID_EXTENSION
     }
 
     /// The Element ID Extension field of an extensible element: the first
     /// octet of its body. `None` when the element is not extensible or the
     /// body is empty.
-    pub fn element_id_ext(&self, body: &[u8]) -> Option<u8> {
+    pub(crate) fn element_id_ext(&self, body: &[u8]) -> Option<u8> {
         if self.has_element_id_ext() {
             body.first().copied()
         } else {
@@ -263,7 +263,7 @@ impl Ieee80211Element {
     ///
     /// `body` holds the `Length` octets that follow the header, including
     /// the Element ID Extension field for extensible elements.
-    pub fn parse_body(
+    pub(crate) fn parse_body(
         header: &Ieee80211ElementBuffer,
         body: &[u8],
     ) -> Result<Self, DecodeError> {

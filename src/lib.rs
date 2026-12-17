@@ -67,12 +67,11 @@ pub use self::{
     },
     element::{
         Ieee80211AkmSuite, Ieee80211CipherSuite, Ieee80211Element,
-        Ieee80211ElementBuffer, Ieee80211ElementCountry,
-        Ieee80211ElementCountryEnvironment, Ieee80211ElementCountryTriplet,
-        Ieee80211ElementOperating, Ieee80211ElementRsn, Ieee80211ElementRsnExt,
-        Ieee80211ElementSubBand, Ieee80211Elements, Ieee80211Pmkid,
-        Ieee80211RateAndSelector, Ieee80211RsnCapabilities,
-        Ieee80211RsnExtCapabilities,
+        Ieee80211ElementCountry, Ieee80211ElementCountryEnvironment,
+        Ieee80211ElementCountryTriplet, Ieee80211ElementOperating,
+        Ieee80211ElementRsn, Ieee80211ElementRsnExt, Ieee80211ElementSubBand,
+        Ieee80211Elements, Ieee80211Pmkid, Ieee80211RateAndSelector,
+        Ieee80211RsnCapabilities, Ieee80211RsnExtCapabilities,
     },
     event_status::{Ieee80211ReasonCode, Ieee80211StatusCode},
     ext_cap::{
