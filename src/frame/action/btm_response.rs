@@ -140,8 +140,7 @@ impl Ieee80211ActionFrameBtmResponse {
 
 impl Emitable for Ieee80211ActionFrameBtmResponse {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
-        emit_action_frame(&self.fixed(), &self.body, out);
-        Ok(())
+        emit_action_frame(&self.fixed(), &self.body, out)
     }
 }
 

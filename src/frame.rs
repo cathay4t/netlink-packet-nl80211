@@ -32,7 +32,7 @@ pub use self::{
         Ieee80211AuthFrameSharedKey, Ieee80211AuthFrameVendorSpecific,
     },
     capability::Ieee80211CapabilityInfo,
-    header::Ieee80211MgmtHeader,
+    header::{Ieee80211FrameControlFlags, Ieee80211MgmtHeader},
 };
 use crate::{attr::NL80211_ATTR_FRAME_TYPE, Nl80211InterfaceType};
 

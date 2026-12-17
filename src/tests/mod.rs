@@ -12,6 +12,7 @@ mod disconnect;
 mod eapol;
 mod element;
 mod feature;
+mod frame;
 mod ft;
 mod kde;
 mod key;

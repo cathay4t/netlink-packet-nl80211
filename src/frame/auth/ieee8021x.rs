@@ -69,8 +69,7 @@ impl Ieee80211AuthFrameIeee8021x {
 
 impl Emitable for Ieee80211AuthFrameIeee8021x {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
-        emit_auth_frame(&self.fixed(), &self.payload, out);
-        Ok(())
+        emit_auth_frame(&self.fixed(), &self.payload, out)
     }
 }
 

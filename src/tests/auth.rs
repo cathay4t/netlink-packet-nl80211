@@ -9,7 +9,7 @@ use netlink_packet_core::{Emitable, Parseable};
 
 use crate::{
     Ieee80211AuthAlgorithm, Ieee80211AuthFrame, Ieee80211AuthFrameSae,
-    Ieee80211MgmtHeader, Ieee80211StatusCode,
+    Ieee80211FrameTypeMgmt, Ieee80211MgmtHeader, Ieee80211StatusCode,
 };
 
 const AP: [u8; 6] = [0x02, 0x00, 0x00, 0x00, 0x00, 0x00];
@@ -33,7 +33,8 @@ fn test_parse_open_system_auth() {
         panic!("unexpected variant: {frame:?}");
     };
     assert_eq!(frame.header(), &open.header);
-    assert_eq!(open.header.frame_control, 0x00b0);
+    assert_eq!(open.header.subtype, Ieee80211FrameTypeMgmt::Auth);
+    assert!(open.header.flags.is_empty());
     assert_eq!(open.header.duration, 0x013a);
     assert_eq!(open.header.da, STA);
     assert_eq!(open.header.sa, AP);

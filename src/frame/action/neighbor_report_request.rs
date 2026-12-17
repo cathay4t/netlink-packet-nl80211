@@ -100,8 +100,7 @@ impl Ieee80211ActionFrameNeighborReportRequest {
 
 impl Emitable for Ieee80211ActionFrameNeighborReportRequest {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
-        emit_action_frame(&self.fixed(), &self.body, out);
-        Ok(())
+        emit_action_frame(&self.fixed(), &self.body, out)
     }
 }
 

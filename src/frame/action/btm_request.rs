@@ -174,8 +174,7 @@ impl Ieee80211ActionFrameBtmRequest {
 
 impl Emitable for Ieee80211ActionFrameBtmRequest {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
-        emit_action_frame(&self.fixed(), &self.body, out);
-        Ok(())
+        emit_action_frame(&self.fixed(), &self.body, out)
     }
 }
 
