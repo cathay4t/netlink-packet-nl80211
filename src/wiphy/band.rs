@@ -519,28 +519,10 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211BandIftypeAttr {
                 Self::VendorElems(payload.to_vec())
             }
             NL80211_BAND_IFTYPE_ATTR_EHT_CAP_MAC => {
-                if payload.len() < Ieee80211EhtMacCapInfo::LENGTH {
-                    return Err(format!(
-                        "NL80211_BAND_IFTYPE_ATTR_EHT_CAP_MAC value length is \
-                         less than expected {}: {:?}",
-                        Ieee80211EhtMacCapInfo::LENGTH,
-                        payload
-                    )
-                    .into());
-                }
-                Self::EhtCapMac(Ieee80211EhtMacCapInfo::new(payload))
+                Self::EhtCapMac(Ieee80211EhtMacCapInfo::parse(payload)?)
             }
             NL80211_BAND_IFTYPE_ATTR_EHT_CAP_PHY => {
-                if payload.len() < Ieee80211EhtPhyCapInfo::LENGTH {
-                    return Err(format!(
-                        "NL80211_BAND_IFTYPE_ATTR_EHT_CAP_PHY value length is \
-                         less than expected {}: {:?}",
-                        Ieee80211EhtPhyCapInfo::LENGTH,
-                        payload
-                    )
-                    .into());
-                }
-                Self::EhtCapPhy(Ieee80211EhtPhyCapInfo::new(payload))
+                Self::EhtCapPhy(Ieee80211EhtPhyCapInfo::parse(payload)?)
             }
             NL80211_BAND_IFTYPE_ATTR_EHT_CAP_MCS_SET => {
                 Self::EhtCapMcsSet(Ieee80211EhtMcsNssSupp::parse(payload)?)

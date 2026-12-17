@@ -7,23 +7,21 @@ use netlink_packet_core::{
     Parseable,
 };
 
+use crate::bytes::parse_array;
+
 const EHT_MAC_CAP_INFO_LEN: usize = 2;
 
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub struct Ieee80211EhtMacCapInfo(pub [u8; EHT_MAC_CAP_INFO_LEN]);
 
-// TODO: Failed to get WIFI7(802.11be) SPEC PDF, hence no parsing functions
 impl Ieee80211EhtMacCapInfo {
     pub const LENGTH: usize = EHT_MAC_CAP_INFO_LEN;
+}
 
-    pub fn new(value: &[u8]) -> Self {
-        let mut data = [0u8; Self::LENGTH];
-        if value.len() > Self::LENGTH {
-            data.copy_from_slice(&value[..Self::LENGTH]);
-        } else {
-            data[..value.len()].copy_from_slice(value)
-        }
-        Self(data)
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211EhtMacCapInfo {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        parse_array(buf.as_ref(), "EHT MAC Capabilities Information field")
+            .map(Self)
     }
 }
 
@@ -41,15 +39,12 @@ pub struct Ieee80211EhtPhyCapInfo(pub [u8; EHT_PHY_CAP_INFO_LEN]);
 
 impl Ieee80211EhtPhyCapInfo {
     pub const LENGTH: usize = EHT_PHY_CAP_INFO_LEN;
+}
 
-    pub fn new(value: &[u8]) -> Self {
-        let mut data = [0u8; Self::LENGTH];
-        if value.len() > Self::LENGTH {
-            data.copy_from_slice(&value[..Self::LENGTH]);
-        } else {
-            data[..value.len()].copy_from_slice(value)
-        }
-        Self(data)
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211EhtPhyCapInfo {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        parse_array(buf.as_ref(), "EHT PHY Capabilities Information field")
+            .map(Self)
     }
 }
 
@@ -76,14 +71,18 @@ pub struct Ieee80211EhtMcsNssSuppOnly20Mhz {
 
 impl Ieee80211EhtMcsNssSuppOnly20Mhz {
     pub const LENGTH: usize = 4;
+}
 
-    pub fn parse(buf: &[u8]) -> Self {
-        Self {
-            rx_tx_mcs7_max_nss: *buf.first().unwrap_or(&0),
-            rx_tx_mcs9_max_nss: *buf.get(1).unwrap_or(&0),
-            rx_tx_mcs11_max_nss: *buf.get(2).unwrap_or(&0),
-            rx_tx_mcs13_max_nss: *buf.get(3).unwrap_or(&0),
-        }
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211EhtMcsNssSuppOnly20Mhz {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let [mcs7, mcs9, mcs11, mcs13] =
+            parse_array(buf.as_ref(), "EHT-MCS Map (20 MHz-Only Non-AP STA)")?;
+        Ok(Self {
+            rx_tx_mcs7_max_nss: mcs7,
+            rx_tx_mcs9_max_nss: mcs9,
+            rx_tx_mcs11_max_nss: mcs11,
+            rx_tx_mcs13_max_nss: mcs13,
+        })
     }
 }
 
@@ -110,13 +109,16 @@ pub struct Ieee80211EhtMcsNssSuppBw {
 
 impl Ieee80211EhtMcsNssSuppBw {
     pub const LENGTH: usize = 3;
+}
 
-    pub fn parse(buf: &[u8]) -> Self {
-        Self {
-            rx_tx_mcs9_max_nss: *buf.first().unwrap_or(&0),
-            rx_tx_mcs11_max_nss: *buf.get(1).unwrap_or(&0),
-            rx_tx_mcs13_max_nss: *buf.get(2).unwrap_or(&0),
-        }
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211EhtMcsNssSuppBw {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let [mcs9, mcs11, mcs13] = parse_array(buf.as_ref(), "EHT-MCS Map")?;
+        Ok(Self {
+            rx_tx_mcs9_max_nss: mcs9,
+            rx_tx_mcs11_max_nss: mcs11,
+            rx_tx_mcs13_max_nss: mcs13,
+        })
     }
 }
 
@@ -138,17 +140,27 @@ pub struct Ieee80211EhtMcsNssSuppMoreThan20Mhz {
 
 impl Ieee80211EhtMcsNssSuppMoreThan20Mhz {
     pub const LENGTH: usize = Ieee80211EhtMcsNssSuppBw::LENGTH * 3;
+}
 
-    pub fn parse(buf: &[u8]) -> Self {
-        Self {
-            mhz_80: Ieee80211EhtMcsNssSuppBw::parse(buf),
-            mhz_160: Ieee80211EhtMcsNssSuppBw::parse(
-                &buf[Ieee80211EhtMcsNssSuppBw::LENGTH..],
-            ),
-            mhz_320: Ieee80211EhtMcsNssSuppBw::parse(
-                &buf[Ieee80211EhtMcsNssSuppBw::LENGTH * 2..],
-            ),
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T>
+    for Ieee80211EhtMcsNssSuppMoreThan20Mhz
+{
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let buf: &[u8] = buf.as_ref();
+        if buf.len() < Self::LENGTH {
+            return Err(format!(
+                "Invalid EHT-MCS Maps for BW <= 80, 160 and 320 MHz, \
+                 expecting {} octets, but got {buf:?}",
+                Self::LENGTH
+            )
+            .into());
         }
+        const BW: usize = Ieee80211EhtMcsNssSuppBw::LENGTH;
+        Ok(Self {
+            mhz_80: Ieee80211EhtMcsNssSuppBw::parse(buf)?,
+            mhz_160: Ieee80211EhtMcsNssSuppBw::parse(&buf[BW..])?,
+            mhz_320: Ieee80211EhtMcsNssSuppBw::parse(&buf[BW * 2..])?,
+        })
     }
 }
 
@@ -185,15 +197,16 @@ impl Emitable for Ieee80211EhtMcsNssSupp {
     }
 }
 
-impl Ieee80211EhtMcsNssSupp {
-    pub fn parse(buf: &[u8]) -> Result<Self, DecodeError> {
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211EhtMcsNssSupp {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let buf: &[u8] = buf.as_ref();
         match buf.len() {
-            Ieee80211EhtMcsNssSuppOnly20Mhz::LENGTH => {
-                Ok(Self::Only20Mhz(Ieee80211EhtMcsNssSuppOnly20Mhz::parse(buf)))
-            }
+            Ieee80211EhtMcsNssSuppOnly20Mhz::LENGTH => Ok(Self::Only20Mhz(
+                Ieee80211EhtMcsNssSuppOnly20Mhz::parse(buf)?,
+            )),
             Ieee80211EhtMcsNssSuppMoreThan20Mhz::LENGTH => {
                 Ok(Self::MoreThan20Mhz(
-                    Ieee80211EhtMcsNssSuppMoreThan20Mhz::parse(buf),
+                    Ieee80211EhtMcsNssSuppMoreThan20Mhz::parse(buf)?,
                 ))
             }
             // The kernel's ieee80211_eht_mcs_nss_size() also emits one,
@@ -233,6 +246,8 @@ impl Emitable for Ieee80211EhtPpeThres {
 
 #[cfg(test)]
 mod tests {
+    use netlink_packet_core::Parseable;
+
     use super::Ieee80211EhtMcsNssSupp;
 
     #[test]

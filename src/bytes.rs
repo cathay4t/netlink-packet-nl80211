@@ -56,3 +56,15 @@ pub(crate) fn parse_u16_le(payload: &[u8]) -> Result<u16, DecodeError> {
     }
     Ok(u16::from_le_bytes([payload[0], payload[1]]))
 }
+
+/// Returns the first `N` octets of `payload`, or an error naming `field`
+/// when `payload` is shorter.
+pub(crate) fn parse_array<const N: usize>(
+    payload: &[u8],
+    field: &str,
+) -> Result<[u8; N], DecodeError> {
+    payload.first_chunk().copied().ok_or_else(|| {
+        format!("Invalid {field}, expecting {N} octets, but got {payload:?}")
+            .into()
+    })
+}

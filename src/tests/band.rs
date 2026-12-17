@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 
-use netlink_packet_core::{Nla, NlaBuffer, Parseable};
+use netlink_packet_core::{Emitable, Nla, NlaBuffer, Parseable};
 
 use crate::{
+    Ieee80211EhtMacCapInfo, Ieee80211EhtMcsNssSupp, Ieee80211EhtMcsNssSuppBw,
+    Ieee80211EhtMcsNssSuppMoreThan20Mhz, Ieee80211EhtPhyCapInfo,
     Ieee80211EhtPpeThres, Ieee80211OperatingClass, Nl80211BandIftypeAttr,
     Nl80211BandIftypeData, Nl80211BandInfo, Nl80211InterfaceType,
 };
@@ -165,6 +167,45 @@ fn parse_iftype_data_6ghz_mesh_point() {
     let mut emitted = Vec::new();
     parsed.emit(&mut emitted).unwrap();
     assert_eq!(emitted, raw);
+
+    let Nl80211BandIftypeAttr::EhtCapMac(mac) = &parsed.attributes[5] else {
+        panic!("expected EHT MAC capabilities, got {parsed:?}");
+    };
+    assert_eq!(mac.0, [0x06, 0x00]);
+    let Nl80211BandIftypeAttr::EhtCapPhy(phy) = &parsed.attributes[6] else {
+        panic!("expected EHT PHY capabilities, got {parsed:?}");
+    };
+    assert_eq!(
+        phy.0,
+        [0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
+    );
+    let Nl80211BandIftypeAttr::EhtCapMcsSet(
+        Ieee80211EhtMcsNssSupp::MoreThan20Mhz(mcs),
+    ) = &parsed.attributes[7]
+    else {
+        panic!("expected EHT-MCS maps up to 320 MHz, got {parsed:?}");
+    };
+    let map = Ieee80211EhtMcsNssSuppBw {
+        rx_tx_mcs9_max_nss: 0x88,
+        rx_tx_mcs11_max_nss: 0x88,
+        rx_tx_mcs13_max_nss: 0x88,
+    };
+    assert_eq!(mcs.mhz_80, map);
+    assert_eq!(mcs.mhz_160, map);
+    assert_eq!(mcs.mhz_320, map);
+
+    // Fields cut short are rejected instead of zero padded or panicking.
+    assert!(Ieee80211EhtMacCapInfo::parse(&mac.0[..1]).is_err());
+    assert!(Ieee80211EhtPhyCapInfo::parse(&phy.0[..8]).is_err());
+    let mut mcs_raw = Vec::new();
+    mcs.emit(&mut mcs_raw).unwrap();
+    for len in 0..mcs_raw.len() {
+        assert!(
+            Ieee80211EhtMcsNssSuppMoreThan20Mhz::parse(&mcs_raw[..len])
+                .is_err(),
+            "{len} octets of EHT-MCS maps must be rejected"
+        );
+    }
 }
 
 // NL80211_BAND_ATTR_IFTYPE_DATA entry 1 (station and P2P client) of the
