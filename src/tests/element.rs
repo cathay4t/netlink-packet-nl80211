@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use netlink_packet_core::Emitable;
+use netlink_packet_core::{Emitable, EncodeErrorKind};
 
 use crate::{
     element::{
@@ -266,6 +266,28 @@ fn test_sae_pmksa_caching_association_ies() {
     let mut buffer = Vec::new();
     expected.emit(&mut buffer).unwrap();
     assert_eq!(buffer, raw);
+
+    // The Length field holds at most 255 octets: repeating the PMKID 14
+    // times makes a 250-octet RSNE body, 15 times a 266-octet one that is
+    // refused instead of emitted with a wrapped Length.
+    let Ieee80211Element::Rsn(mut rsn) = expected.0[0].clone() else {
+        unreachable!()
+    };
+    rsn.pmkids = vec![rsn.pmkids[0]; 14];
+    let mut buffer = Vec::new();
+    Ieee80211Element::Rsn(rsn.clone())
+        .emit(&mut buffer)
+        .unwrap();
+    assert_eq!(buffer[..2], [ELEMENT_ID_RSN, 250]);
+    assert_eq!(
+        Ieee80211Element::parse(&buffer).unwrap(),
+        Ieee80211Element::Rsn(rsn.clone())
+    );
+    rsn.pmkids.push(rsn.pmkids[0]);
+    let mut buffer = Vec::new();
+    let err = Ieee80211Element::Rsn(rsn).emit(&mut buffer).unwrap_err();
+    assert_eq!(err.kind, EncodeErrorKind::TooLarge);
+    assert!(buffer.is_empty());
 
     // A trailing element shorter than its Length field ends the list.
     assert_eq!(

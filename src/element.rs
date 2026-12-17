@@ -239,22 +239,23 @@ impl Ieee80211Element {
         }
     }
 
-    /// The Length field of IEEE 802.11-2024 `Figure 9-208`.
-    pub(crate) fn length(&self) -> u8 {
+    /// The octets of the body, which the Length field of IEEE 802.11-2024
+    /// `Figure 9-208` holds when they are at most 255.
+    pub(crate) fn length(&self) -> usize {
         match self {
-            Self::Ssid(v) => v.as_bytes().len() as u8,
-            Self::SupportedRatesAndSelectors(v) => v.len() as u8,
+            Self::Ssid(v) => v.as_bytes().len(),
+            Self::SupportedRatesAndSelectors(v) => v.len(),
             Self::Channel(_) => 1,
-            Self::Country(v) => v.buffer_len() as u8,
-            Self::Rsn(v) => v.buffer_len() as u8,
-            Self::MobilityDomain(v) => v.buffer_len() as u8,
-            Self::FastBssTransition(v) => v.buffer_len() as u8,
-            Self::RsnExt(v) => v.buffer_len() as u8,
-            Self::Vendor(v) => v.len() as u8,
-            Self::HtCapability(_) => Ieee80211ElementHtCap::LENGTH as u8,
-            Self::VhtCapability(_) => Ieee80211ElementVhtCap::LENGTH as u8,
-            Self::HeCapability(v) => he_cap_length(v) as u8,
-            Self::Other(_, data) => (data.len()) as u8,
+            Self::Country(v) => v.buffer_len(),
+            Self::Rsn(v) => v.buffer_len(),
+            Self::MobilityDomain(v) => v.buffer_len(),
+            Self::FastBssTransition(v) => v.buffer_len(),
+            Self::RsnExt(v) => v.buffer_len(),
+            Self::Vendor(v) => v.len(),
+            Self::HtCapability(_) => Ieee80211ElementHtCap::LENGTH,
+            Self::VhtCapability(_) => Ieee80211ElementVhtCap::LENGTH,
+            Self::HeCapability(v) => he_cap_length(v),
+            Self::Other(_, data) => data.len(),
         }
     }
 
@@ -339,7 +340,7 @@ impl Ieee80211Element {
     }
 
     pub fn buffer_len(&self) -> usize {
-        Ieee80211ElementBuffer::LEN + self.length() as usize
+        Ieee80211ElementBuffer::LEN + self.length()
     }
 }
 
@@ -363,8 +364,21 @@ fn he_cap_length(v: &Ieee80211ElementHeCap) -> usize {
 }
 
 impl Emitable for Ieee80211Element {
+    /// Fails when the body is longer than the 255 octets the Length field
+    /// holds. Such a body is not split into Fragment elements (IEEE
+    /// 802.11-2024 10.28.11): no typed element is fragmentable, and a
+    /// fragmented element is parsed as its leading element followed by
+    /// [`Self::Other`] Fragment elements, which emit back unchanged.
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
-        let header = Ieee80211ElementBuffer::new(self.id(), self.length());
+        let length = u8::try_from(self.length()).map_err(|_| {
+            EncodeError::too_large(format!(
+                "Element {} does not fit in its Length field: {} octets of \
+                 body",
+                self.id(),
+                self.length()
+            ))
+        })?;
+        let header = Ieee80211ElementBuffer::new(self.id(), length);
         append_bytes(out, header.as_bytes());
         match self {
             Self::Ssid(s) => {
