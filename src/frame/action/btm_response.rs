@@ -12,7 +12,8 @@ use super::buffer::{
     emit_action_frame, parse_action_frame, Ieee80211ActionFrameFixed,
 };
 use crate::{
-    element::parse_complete_elements, mac::ETH_ALEN, Ieee80211Element,
+    element::parse_complete_elements, mac::ETH_ALEN,
+    neighbor_report::neighbor_reports, Ieee80211Element,
     Ieee80211ElementNeighborReport, Ieee80211MgmtHeader,
 };
 
@@ -88,10 +89,7 @@ impl Ieee80211BtmResponse {
     pub fn candidates(
         &self,
     ) -> impl Iterator<Item = &Ieee80211ElementNeighborReport> {
-        self.elements.iter().filter_map(|element| match element {
-            Ieee80211Element::NeighborReport(report) => Some(report),
-            _ => None,
-        })
+        neighbor_reports(&self.elements)
     }
 }
 

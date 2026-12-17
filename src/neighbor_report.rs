@@ -16,7 +16,7 @@ use zerocopy::{
 
 use crate::{
     bytes::append_u16_le, element::Ieee80211ElementBuffer, mac::ETH_ALEN,
-    Ieee80211OperatingClass,
+    Ieee80211Element, Ieee80211OperatingClass,
 };
 
 /// AP Reachability subfield of the BSSID Information field.
@@ -114,6 +114,16 @@ impl Ieee80211ElementNeighborReport {
             .iter()
             .find_map(Ieee80211NeighborReportSubelement::candidate_preference)
     }
+}
+
+/// The Neighbor Report elements of `elements`.
+pub(crate) fn neighbor_reports(
+    elements: &[Ieee80211Element],
+) -> impl Iterator<Item = &Ieee80211ElementNeighborReport> {
+    elements.iter().filter_map(|element| match element {
+        Ieee80211Element::NeighborReport(report) => Some(report),
+        _ => None,
+    })
 }
 
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211ElementNeighborReport {

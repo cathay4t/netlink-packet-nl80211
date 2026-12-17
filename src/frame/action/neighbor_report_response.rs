@@ -1,110 +1,101 @@
 // SPDX-License-Identifier: MIT
 
 use netlink_packet_core::{
-    DecodeError, EmitWriter, Emitable, EncodeError, Parseable,
+    append_u8, DecodeError, EmitWriter, Emitable, EncodeError, ErrorContext,
+    Parseable,
 };
 
 use super::buffer::{
     emit_action_frame, parse_action_frame, Ieee80211ActionFrameFixed,
 };
 use crate::{
-    element::Ieee80211ElementBuffer, mac::ETH_ALEN, Ieee80211MgmtHeader,
+    element::parse_complete_elements, neighbor_report::neighbor_reports,
+    Ieee80211Element, Ieee80211ElementNeighborReport, Ieee80211MgmtHeader,
 };
 
-/// Neighbor Report element ID.
-const IE_ID_NEIGHBOR_REPORT: u8 = 52;
-
-/// One Neighbor Report element (802.11k): BSSID + BSSID Information +
-/// Operating Class + Channel Number + PHY type, followed by optional
-/// subelements. This is the format hostapd and iwd use (the minimum
-/// element payload is 13 octets).
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct Ieee80211NeighborReportEntry {
-    pub bssid: [u8; ETH_ALEN],
-    pub bssid_info: u32,
-    pub operating_class: u8,
-    pub channel: u8,
-    pub phy_type: u8,
-}
-
-/// A parsed Neighbor Report Response.
+/// The Action field of a Neighbor Report Response frame after its Category
+/// and Radio Measurement Action fields (IEEE 802.11-2024 9.6.6.7,
+/// `Figure 9-1190`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Ieee80211NeighborReportResponse {
+    /// Dialog Token field: the value of the Neighbor Report Request frame,
+    /// or 0 for an unsolicited response.
     pub dialog_token: u8,
-    pub entries: Vec<Ieee80211NeighborReportEntry>,
+    /// Neighbor Report Elements field: one Neighbor Report element per
+    /// neighboring AP, which [`Self::neighbor_reports`] lists, possibly
+    /// including the AP sending the frame. Empty when the AP knows no
+    /// neighbor.
+    pub elements: Vec<Ieee80211Element>,
 }
 
 impl Ieee80211NeighborReportResponse {
-    /// Radio Measurement action category (802.11-2016 Table 9-42).
+    /// Radio Measurement category (IEEE 802.11-2024 `Table 9-81`).
     pub const CATEGORY: u8 = 5;
-    /// Radio Measurement action: Neighbor Report Response.
+    /// Neighbor Report Response Radio Measurement Action (IEEE 802.11-2024
+    /// `Table 9-470`).
     pub const ACTION: u8 = 5;
 
-    /// Parse a Neighbor Report Response from the Action body (after the
-    /// category and action octets): dialog token followed by Neighbor
-    /// Report elements, each `Element ID (1) || Length (1) || body`
-    /// (IEEE 802.11-2024 Figure 9-208).
-    pub fn parse(body: &[u8]) -> Option<Self> {
-        let dialog_token = *body.first()?;
-        let mut entries = Vec::new();
-        let mut pos = 1;
-        // An element that is not complete - trailing bytes that are too
-        // short for their Length field - ends the parse.
-        while let Some(rest) = body.get(pos..) {
-            let Ok((header, elem)) = Ieee80211ElementBuffer::split(rest) else {
-                break;
-            };
-            pos += header.buffer_len();
-            if header.element_id == IE_ID_NEIGHBOR_REPORT && elem.len() >= 13 {
-                entries.push(Ieee80211NeighborReportEntry {
-                    bssid: elem[0..6].try_into().unwrap(),
-                    bssid_info: u32::from_le_bytes([
-                        elem[6], elem[7], elem[8], elem[9],
-                    ]),
-                    operating_class: elem[10],
-                    channel: elem[11],
-                    phy_type: elem[12],
-                });
-            }
-        }
-        Some(Self {
+    /// A Neighbor Report Response without Neighbor Report elements.
+    pub fn new(dialog_token: u8) -> Self {
+        Self {
             dialog_token,
-            entries,
-        })
+            elements: Vec::new(),
+        }
+    }
+
+    /// The Neighbor Report elements of [`Self::elements`].
+    pub fn neighbor_reports(
+        &self,
+    ) -> impl Iterator<Item = &Ieee80211ElementNeighborReport> {
+        neighbor_reports(&self.elements)
     }
 }
 
-/// A full IEEE 802.11 Radio Measurement Neighbor Report Response Action
-/// frame.
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211NeighborReportResponse {
+    /// Parse the Action field after the Category and Radio Measurement
+    /// Action fields.
+    ///
+    /// Fails when trailing octets do not hold a complete element.
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let buf = buf.as_ref();
+        let (&dialog_token, rest) = buf
+            .split_first()
+            .ok_or_else(|| DecodeError::buffer_too_small(buf.len(), 1))?;
+        let mut response = Self::new(dialog_token);
+        response.elements = parse_complete_elements(rest)
+            .context("Invalid Neighbor Report Elements field")?;
+        Ok(response)
+    }
+}
+
+impl Emitable for Ieee80211NeighborReportResponse {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        append_u8(out, self.dialog_token);
+        for element in &self.elements {
+            element.emit_nested(out)?;
+        }
+        Ok(())
+    }
+}
+
+/// A Neighbor Report Response frame (IEEE 802.11-2024 9.6.6.7).
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
 pub struct Ieee80211ActionFrameNeighborReportResponse {
     /// MAC header.
     pub header: Ieee80211MgmtHeader,
-    /// Parsed Neighbor Report Response body.
+    /// Action field after the Category and Radio Measurement Action fields.
     pub response: Ieee80211NeighborReportResponse,
-    /// Raw Action body after the category and action octets.
-    body: Vec<u8>,
 }
 
 impl Ieee80211ActionFrameNeighborReportResponse {
-    fn from_fixed(
-        fixed: Ieee80211ActionFrameFixed,
-        body: Vec<u8>,
+    /// Create a Neighbor Report Response frame.
+    pub fn new(
+        header: Ieee80211MgmtHeader,
         response: Ieee80211NeighborReportResponse,
     ) -> Self {
-        Self {
-            header: fixed.header,
-            response,
-            body,
-        }
-    }
-
-    /// The raw Action body after the category and action octets.
-    pub fn body(&self) -> &[u8] {
-        &self.body
+        Self { header, response }
     }
 
     fn fixed(&self) -> Ieee80211ActionFrameFixed {
@@ -118,14 +109,15 @@ impl Ieee80211ActionFrameNeighborReportResponse {
 
 impl Emitable for Ieee80211ActionFrameNeighborReportResponse {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
-        emit_action_frame(&self.fixed(), &self.body, out)
+        emit_action_frame(&self.fixed(), &[], out)?;
+        self.response.emit_nested(out)
     }
 }
 
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T>
     for Ieee80211ActionFrameNeighborReportResponse
 {
-    /// Parse a full Neighbor Report Response Action frame.
+    /// Parse a full Neighbor Report Response frame.
     fn parse(buf: &T) -> Result<Self, DecodeError> {
         let (fixed, body) = parse_action_frame(buf.as_ref())?;
         if fixed.category != Ieee80211NeighborReportResponse::CATEGORY
@@ -135,9 +127,8 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T>
                 "not a Neighbor Report Response Action frame",
             ));
         }
-        let response = Ieee80211NeighborReportResponse::parse(body).ok_or(
-            DecodeError::from("Neighbor Report Response body too short"),
-        )?;
-        Ok(Self::from_fixed(fixed, body.to_vec(), response))
+        let response = Ieee80211NeighborReportResponse::parse(body)
+            .context("Invalid Neighbor Report Response frame")?;
+        Ok(Self::new(fixed.header, response))
     }
 }

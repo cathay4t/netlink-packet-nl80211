@@ -23,7 +23,7 @@ pub use self::{
     },
     neighbor_report_response::{
         Ieee80211ActionFrameNeighborReportResponse,
-        Ieee80211NeighborReportEntry, Ieee80211NeighborReportResponse,
+        Ieee80211NeighborReportResponse,
     },
     other::Ieee80211ActionFrameOther,
 };

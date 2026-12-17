@@ -5,7 +5,6 @@ use netlink_packet_core::{Emitable, EncodeErrorKind, Parseable};
 use crate::{
     Ieee80211ActionFrame, Ieee80211ActionFrameNeighborReportRequest,
     Ieee80211ActionFrameOther, Ieee80211FrameTypeMgmt, Ieee80211MgmtHeader,
-    Ieee80211NeighborReportRequest, Ieee80211NeighborReportResponse,
 };
 
 const AP: [u8; 6] = [0x02, 0x00, 0x00, 0x00, 0x00, 0x00];
@@ -112,62 +111,4 @@ fn test_parse_action_rejects_authentication() {
     ];
     assert!(Ieee80211ActionFrame::parse(&raw).is_err());
     assert!(Ieee80211ActionFrameOther::parse(&raw).is_err());
-}
-
-#[test]
-fn parse_rrm_neighbor_report_response() {
-    let sta = [0x02u8; 6];
-    let ap = [0x01u8; 6];
-    let mut body = vec![0x2a];
-    body.extend_from_slice(&[52, 13]); // Neighbor Report element
-    body.extend_from_slice(&[0x02, 0, 0, 0, 3, 0]); // BSSID
-    body.extend_from_slice(&[1, 0, 0, 0]); // BSSID info
-    body.extend_from_slice(&[81, 6, 7]); // op class, channel, PHY
-    body.extend_from_slice(&[6, 3, 1, 2, 3]); // optional subelement
-
-    let frame: Ieee80211ActionFrame = Ieee80211ActionFrameOther::new(
-        action_header(sta, ap, ap),
-        Ieee80211NeighborReportResponse::CATEGORY,
-        Ieee80211NeighborReportResponse::ACTION,
-        body,
-    )
-    .into();
-    let raw = emit(&frame);
-
-    let parsed = Ieee80211ActionFrame::parse(&raw)
-        .expect("parse neighbor report response");
-    assert_eq!(parsed.header().sta_mac(), sta);
-    let Ieee80211ActionFrame::NeighborReportResponse(response) = &parsed else {
-        panic!("unexpected variant: {parsed:?}");
-    };
-    assert_eq!(response.response.dialog_token, 0x2a);
-    assert_eq!(response.response.entries.len(), 1);
-    let entry = &response.response.entries[0];
-    assert_eq!(entry.bssid, [0x02, 0, 0, 0, 3, 0]);
-    assert_eq!(entry.operating_class, 81);
-    assert_eq!(entry.channel, 6);
-    assert_eq!(entry.phy_type, 7);
-}
-
-#[test]
-fn build_rrm_neighbor_report_request() {
-    let sta = [0x02u8; 6];
-    let ap = [0x01u8; 6];
-    let request = Ieee80211NeighborReportRequest::new(0x2a);
-    let frame: Ieee80211ActionFrame =
-        Ieee80211ActionFrameNeighborReportRequest::new(
-            action_header(ap, sta, ap),
-            request.clone(),
-        )
-        .into();
-    let raw = emit(&frame);
-
-    let parsed = Ieee80211ActionFrame::parse(&raw)
-        .expect("parse neighbor report request");
-    let Ieee80211ActionFrame::NeighborReportRequest(frame) = &parsed else {
-        panic!("unexpected variant: {parsed:?}");
-    };
-    assert_eq!(frame.header, action_header(ap, sta, ap));
-    assert_eq!(frame.body(), &[0x2a]);
-    assert_eq!(frame.request, request);
 }

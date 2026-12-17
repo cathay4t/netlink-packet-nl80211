@@ -16,7 +16,7 @@ use super::buffer::{
 };
 use crate::{
     element::{parse_complete_elements, Ieee80211ElementBuffer},
-    neighbor_report::SUBELEMENT_BSS_TERMINATION_DURATION,
+    neighbor_report::{neighbor_reports, SUBELEMENT_BSS_TERMINATION_DURATION},
     Ieee80211BssTerminationDuration, Ieee80211Element,
     Ieee80211ElementNeighborReport, Ieee80211MgmtHeader,
     Ieee80211NeighborReportSubelement,
@@ -127,10 +127,7 @@ impl Ieee80211BtmRequest {
     pub fn candidates(
         &self,
     ) -> impl Iterator<Item = &Ieee80211ElementNeighborReport> {
-        self.elements.iter().filter_map(|element| match element {
-            Ieee80211Element::NeighborReport(report) => Some(report),
-            _ => None,
-        })
+        neighbor_reports(&self.elements)
     }
 
     /// Fail unless an optional field is `present` exactly when the
