@@ -63,3 +63,14 @@ impl From<u8> for Ieee80211OperatingClass {
         }
     }
 }
+
+impl From<Ieee80211OperatingClass> for u8 {
+    fn from(v: Ieee80211OperatingClass) -> u8 {
+        match v {
+            Ieee80211OperatingClass::Global2_4GHz(d)
+            | Ieee80211OperatingClass::Global5GHz(d)
+            | Ieee80211OperatingClass::Global6GHz(d)
+            | Ieee80211OperatingClass::Other(d) => d,
+        }
+    }
+}

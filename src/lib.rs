@@ -30,6 +30,7 @@ mod key;
 mod mac;
 mod message;
 mod mlo;
+mod neighbor_report;
 mod rekey;
 mod scan;
 mod ssid;
@@ -108,6 +109,12 @@ pub use self::{
     key::{Nl80211KeyAttr, Nl80211KeyDefaultType, Nl80211KeyType},
     message::Nl80211Message,
     mlo::Nl80211MloLink,
+    neighbor_report::{
+        Ieee80211ApReachability, Ieee80211BssidInfo,
+        Ieee80211ElementNeighborReport, Ieee80211NeighborReportSubelement,
+        Ieee80211NeighborReportTsf, Ieee80211PhyType,
+        Ieee80211WideBandwidthChannel, Ieee80211WideBandwidthChannelWidth,
+    },
     rekey::Nl80211RekeyData,
     scan::{
         Nl80211BssInfo, Nl80211BssUseFor, Nl80211ScanFlags,

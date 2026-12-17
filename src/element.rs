@@ -13,7 +13,7 @@ use crate::{
     bytes::{append_u16_le, append_u32_be, parse_u16_le},
     Ieee80211ElementFastBssTransition, Ieee80211ElementHeCap,
     Ieee80211ElementHtCap, Ieee80211ElementMobilityDomain,
-    Ieee80211ElementVhtCap, Nl80211Ssid,
+    Ieee80211ElementNeighborReport, Ieee80211ElementVhtCap, Nl80211Ssid,
 };
 
 /// [Ieee80211Elements] Vec
@@ -75,6 +75,8 @@ const ELEMENT_ID_COUNTRY: u8 = 7;
 const ELEMENT_ID_HT_CAP: u8 = 45;
 /// Element ID of the RSNE (IEEE 802.11-2020 9.4.2.25).
 pub(crate) const ELEMENT_ID_RSN: u8 = 48;
+/// Element ID of the Neighbor Report element (IEEE 802.11-2024 9.4.2.35).
+const ELEMENT_ID_NEIGHBOR_REPORT: u8 = 52;
 /// Element ID of the Mobility Domain element (IEEE 802.11-2024
 /// 9.4.2.45).
 pub(crate) const ELEMENT_ID_MDIE: u8 = 54;
@@ -196,6 +198,7 @@ pub enum Ieee80211Element {
     Country(Ieee80211ElementCountry),
     HtCapability(Ieee80211ElementHtCap),
     Rsn(Ieee80211ElementRsn),
+    NeighborReport(Ieee80211ElementNeighborReport),
     MobilityDomain(Ieee80211ElementMobilityDomain),
     FastBssTransition(Ieee80211ElementFastBssTransition),
     /// Extended RSN Capabilities (RSNXE), e.g. the SAE Hash-to-Element
@@ -217,6 +220,7 @@ impl Ieee80211Element {
             Self::Channel(_) => ELEMENT_ID_CHANNEL,
             Self::Country(_) => ELEMENT_ID_COUNTRY,
             Self::Rsn(_) => ELEMENT_ID_RSN,
+            Self::NeighborReport(_) => ELEMENT_ID_NEIGHBOR_REPORT,
             Self::MobilityDomain(_) => ELEMENT_ID_MDIE,
             Self::FastBssTransition(_) => ELEMENT_ID_FTIE,
             Self::RsnExt(_) => ELEMENT_ID_RSN_EXT,
@@ -266,6 +270,9 @@ impl Ieee80211Element {
                 Self::Country(Ieee80211ElementCountry::parse(body)?)
             }
             ELEMENT_ID_RSN => Self::Rsn(Ieee80211ElementRsn::parse(body)?),
+            ELEMENT_ID_NEIGHBOR_REPORT => Self::NeighborReport(
+                Ieee80211ElementNeighborReport::parse(body)?,
+            ),
             ELEMENT_ID_MDIE => Self::MobilityDomain(
                 Ieee80211ElementMobilityDomain::parse(body)?,
             ),
@@ -329,6 +336,7 @@ impl Emitable for Ieee80211Element {
             Self::Channel(v) => append_u8(out, *v),
             Self::Country(v) => v.emit_nested(out)?,
             Self::Rsn(v) => v.emit_nested(out)?,
+            Self::NeighborReport(v) => v.emit_nested(out)?,
             Self::MobilityDomain(v) => v.emit_nested(out)?,
             Self::FastBssTransition(v) => v.emit_nested(out)?,
             Self::RsnExt(v) => v.emit_nested(out)?,

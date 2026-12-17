@@ -15,6 +15,7 @@ mod feature;
 mod ft;
 mod kde;
 mod key;
+mod neighbor_report;
 mod radar;
 mod reg;
 mod register_frame;
