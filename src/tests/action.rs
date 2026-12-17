@@ -107,7 +107,7 @@ fn build_wnm_btm_response() {
     let response = Ieee80211BtmResponse::new(
         7,
         Ieee80211BtmResponse::STATUS_ACCEPT,
-        target,
+        Some(target),
     );
     let expected_body = response.build();
     let frame: Ieee80211ActionFrame =

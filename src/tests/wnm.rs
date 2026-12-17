@@ -70,21 +70,57 @@ fn test_parse_btm_request_too_short() {
     assert!(Ieee80211BtmRequest::parse(&[1, 0]).is_none());
 }
 
+// BSS Transition Management Responses of wpa_supplicant, captured on an
+// `nlmon` interface while hostapd 2.12 and wpa_supplicant 2.12 ran on
+// mac80211_hwsim radios of Linux 7.3: the NL80211_ATTR_FRAME of the
+// NL80211_CMD_FRAME events delivering them to the AP. The accepting
+// response names the target BSS, the rejecting one carries no Target BSSID
+// field.
 #[test]
-fn test_build_btm_response() {
-    let target = [0x02, 0x00, 0x00, 0x00, 0x02, 0x00];
-    let frame = Ieee80211BtmResponse::new(
-        7,
+fn test_parse_btm_response_accept() {
+    let raw = vec![
+        0xd0, 0x00, 0x3a, 0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00,
+        0x00, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x90, 0x01,
+        0x0a, 0x08, 0x01, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00,
+    ];
+    let expected = Ieee80211BtmResponse::new(
+        1,
         Ieee80211BtmResponse::STATUS_ACCEPT,
-        target,
-    )
-    .build();
-    assert_eq!(frame[0], Ieee80211BtmResponse::CATEGORY);
-    assert_eq!(frame[1], Ieee80211BtmResponse::ACTION);
-    assert_eq!(frame[2], 7); // dialog token echoed
-    assert_eq!(frame[3], Ieee80211BtmResponse::STATUS_ACCEPT);
-    assert_eq!(frame[4], 0); // termination delay
-    assert_eq!(&frame[5..11], target.as_slice());
+        Some([0x02, 0, 0, 0, 0, 0]),
+    );
+    let parsed = Ieee80211ActionFrame::parse(&raw).unwrap();
+    let Ieee80211ActionFrame::BtmResponse(frame) = &parsed else {
+        panic!("unexpected variant: {parsed:?}");
+    };
+    assert_eq!(frame.response, expected);
+    assert_eq!(expected.build(), raw[24..]);
+    assert_eq!(parsed.to_bytes(), raw);
+}
+
+#[test]
+fn test_parse_btm_response_reject() {
+    let raw = vec![
+        0xd0, 0x00, 0x3a, 0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00,
+        0x00, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0xb0, 0x01,
+        0x0a, 0x08, 0x01, 0x01, 0x00,
+    ];
+    let expected = Ieee80211BtmResponse::new(
+        1,
+        Ieee80211BtmResponse::STATUS_REJECT_UNSPECIFIED,
+        None,
+    );
+    let parsed = Ieee80211ActionFrame::parse(&raw).unwrap();
+    let Ieee80211ActionFrame::BtmResponse(frame) = &parsed else {
+        panic!("unexpected variant: {parsed:?}");
+    };
+    assert_eq!(frame.response, expected);
+    assert_eq!(expected.build(), raw[24..]);
+    assert_eq!(parsed.to_bytes(), raw);
+
+    // An accepting response must name the target BSS.
+    let mut accept = raw[24..].to_vec();
+    accept[3] = Ieee80211BtmResponse::STATUS_ACCEPT;
+    assert!(Ieee80211BtmResponse::parse(&accept[2..]).is_none());
 }
 
 #[test]

@@ -7,10 +7,11 @@ use super::buffer::{
 };
 use crate::mac::ETH_ALEN;
 
-/// A BSS Transition Management Response action frame body (category +
-/// action + body): Dialog Token (1) || Status Code (1) || BSS Termination
-/// Delay (1) || Target BSSID (6). The target BSSID is the accepted
-/// candidate; zero bytes reject without naming a BSS.
+/// A BSS Transition Management Response Action field after the Category
+/// and WNM Action fields (IEEE 802.11-2024 `Figure 9-1279`): Dialog Token
+/// (1) || BTM Status Code (1) || BSS Termination Delay (1) || Target BSSID
+/// (0 or 6). The Target BSSID field is present only when the status is
+/// [`Self::STATUS_ACCEPT`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Ieee80211BtmResponse {
@@ -18,8 +19,10 @@ pub struct Ieee80211BtmResponse {
     pub dialog_token: u8,
     /// Response status code, one of the `BTM_STATUS_*` constants.
     pub status: u8,
-    /// The accepted candidate BSSID, or zero bytes when rejecting.
-    pub target_bssid: [u8; ETH_ALEN],
+    /// The BSSID of the BSS the STA transitions to, present only when
+    /// [`Self::status`] is [`Self::STATUS_ACCEPT`]. wpa_supplicant sends
+    /// zero octets when it has not picked the BSS yet.
+    pub target_bssid: Option<[u8; ETH_ALEN]>,
 }
 
 impl Ieee80211BtmResponse {
@@ -36,7 +39,7 @@ impl Ieee80211BtmResponse {
     pub fn new(
         dialog_token: u8,
         status: u8,
-        target_bssid: [u8; ETH_ALEN],
+        target_bssid: Option<[u8; ETH_ALEN]>,
     ) -> Self {
         Self {
             dialog_token,
@@ -47,25 +50,32 @@ impl Ieee80211BtmResponse {
 
     /// Parse the Action body after the category and action octets.
     pub fn parse(body: &[u8]) -> Option<Self> {
-        if body.len() < 9 {
+        let [dialog_token, status, _termination_delay, rest @ ..] = body else {
             return None;
-        }
+        };
+        let target_bssid = if *status == Self::STATUS_ACCEPT {
+            Some(rest.get(..ETH_ALEN)?.try_into().ok()?)
+        } else {
+            None
+        };
         Some(Self {
-            dialog_token: body[0],
-            status: body[1],
-            target_bssid: body[3..9].try_into().unwrap(),
+            dialog_token: *dialog_token,
+            status: *status,
+            target_bssid,
         })
     }
 
     /// Build the action frame body (category + action + body).
     pub fn build(&self) -> Vec<u8> {
-        let mut frame = Vec::with_capacity(2 + 9);
+        let mut frame = Vec::with_capacity(5 + ETH_ALEN);
         frame.push(Self::CATEGORY);
         frame.push(Self::ACTION);
         frame.push(self.dialog_token);
         frame.push(self.status);
         frame.push(0); // BSS Termination Delay (unused)
-        frame.extend_from_slice(&self.target_bssid);
+        if let Some(target_bssid) = &self.target_bssid {
+            frame.extend_from_slice(target_bssid);
+        }
         frame
     }
 }
