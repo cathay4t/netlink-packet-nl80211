@@ -143,10 +143,13 @@ bitflags::bitflags! {
 
 impl Nl80211BandTypes {
     pub const LENGTH: usize = 4;
+}
 
-    pub fn parse(raw: &[u8]) -> Result<Self, DecodeError> {
-        Ok(Self::from_bits_retain(parse_u32(raw).context(format!(
-            "Invalid Nl80211BandTypes payload {raw:?}"
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Nl80211BandTypes {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let buf: &[u8] = buf.as_ref();
+        Ok(Self::from_bits_retain(parse_u32(buf).context(format!(
+            "Invalid Nl80211BandTypes payload {buf:?}"
         ))?))
     }
 }

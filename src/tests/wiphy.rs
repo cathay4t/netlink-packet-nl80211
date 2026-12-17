@@ -8,7 +8,7 @@ use netlink_packet_core::{Nla, NlaBuffer, Parseable};
 
 use crate::{
     Ieee80211ElementVhtCap, Ieee80211HtCapabilityMask, Ieee80211VhtCapInfo,
-    Ieee80211VhtMcsInfo, Nl80211Attr,
+    Ieee80211VhtMcsInfo, Nl80211Attr, Nl80211BandTypes,
 };
 
 // NL80211_ATTR_MAC_ADDRS of hwsim radio 0: the kernel nests the three
@@ -101,6 +101,24 @@ fn test_captured_wiphy_vht_capability_mask() {
             tx_highest: 0,
         },
     });
+    assert_eq!(
+        Nl80211Attr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap(),
+        expected
+    );
+    let mut buf = Vec::new();
+    expected.emit(&mut buf).unwrap();
+    assert_eq!(buf, raw);
+}
+
+// NL80211_ATTR_BANDS of a mac80211_hwsim radio created with NAN device
+// support: the bands NAN may operate on.
+#[cfg(not(target_endian = "big"))]
+#[test]
+fn test_captured_wiphy_nan_bands() {
+    let raw = vec![0x08, 0x00, 0xef, 0x00, 0x03, 0x00, 0x00, 0x00];
+    let expected = Nl80211Attr::Bands(
+        Nl80211BandTypes::Band2GHz | Nl80211BandTypes::Band5GHz,
+    );
     assert_eq!(
         Nl80211Attr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap(),
         expected
