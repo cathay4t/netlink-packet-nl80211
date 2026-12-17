@@ -97,7 +97,13 @@ impl Ieee80211Frame {
     /// Serialize this frame back into raw 802.11 management frame bytes.
     pub fn to_bytes(&self) -> Vec<u8> {
         match self {
-            Self::Auth(frame) => frame.to_bytes(),
+            Self::Auth(frame) => {
+                let mut out = Vec::new();
+                frame
+                    .emit(&mut out)
+                    .expect("emitting an authentication frame cannot fail");
+                out
+            }
             Self::Action(frame) => frame.to_bytes(),
             Self::Other(frame) => frame.raw.clone(),
         }

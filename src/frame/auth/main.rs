@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: MIT
 
-use netlink_packet_core::{DecodeError, EmitWriter, Emitable, EncodeError};
+use netlink_packet_core::{
+    DecodeError, EmitWriter, Emitable, EncodeError, Parseable,
+};
 
 use super::{
-    buffer::{emit_auth_frame, parse_auth_frame, Ieee80211AuthFrameFixed},
+    buffer::{
+        emit_auth_frame, parse_auth_frame, Ieee80211AuthFrameFixed,
+        AUTH_FRAME_FIXED_LEN,
+    },
     eppke::{Ieee80211AuthFrameEppke, WLAN_AUTH_EPPKE},
     fils_public_key::{Ieee80211AuthFrameFilsPublicKey, WLAN_AUTH_FILS_PK},
     fils_shared_key::{Ieee80211AuthFrameFilsSharedKey, WLAN_AUTH_FILS_SK},
@@ -166,24 +171,6 @@ pub struct Ieee80211AuthFrameOther {
 }
 
 impl Ieee80211AuthFrameOther {
-    /// Parse a full IEEE 802.11 Authentication management frame with an
-    /// unmodelled algorithm.
-    pub fn parse(data: &[u8]) -> Result<Self, DecodeError> {
-        let (fixed, payload) = parse_auth_frame(data, None)?;
-        Ok(Self {
-            algorithm: Ieee80211AuthAlgorithm::from(fixed.auth_alg),
-            frame_control: fixed.frame_control,
-            duration: fixed.duration,
-            da: fixed.da,
-            sa: fixed.sa,
-            bssid: fixed.bssid,
-            seq_ctrl: fixed.seq_ctrl,
-            transaction: fixed.transaction,
-            status_code: fixed.status_code,
-            payload: payload.to_vec(),
-        })
-    }
-
     /// The STA MAC address in an infrastructure BSS.
     pub fn sta_mac(&self) -> [u8; 6] {
         if self.da == self.bssid {
@@ -196,14 +183,6 @@ impl Ieee80211AuthFrameOther {
     /// Remaining frame body after the fixed fields.
     pub fn body(&self) -> &[u8] {
         &self.payload
-    }
-
-    /// Serialize this frame into raw 802.11 management frame bytes.
-    pub fn to_bytes(&self) -> Vec<u8> {
-        let mut out = Vec::new();
-        self.emit(&mut out)
-            .expect("emitting an authentication frame cannot fail");
-        out
     }
 
     fn fixed(&self) -> Ieee80211AuthFrameFixed {
@@ -228,24 +207,38 @@ impl Emitable for Ieee80211AuthFrameOther {
     }
 }
 
-impl Ieee80211AuthFrame {
-    /// Minimum length of an Authentication management frame: 24-byte MAC
-    /// header + algorithm(2) + transaction(2) + status(2).
-    const MIN_FRAME_LEN: usize = 30;
-    /// Parse an Authentication management frame from its raw bytes.
-    ///
-    /// Returns an error when the frame is shorter than `MIN_FRAME_LEN`
-    /// bytes.
-    pub fn parse(data: &[u8]) -> Result<Self, DecodeError> {
-        if data.len() < Self::MIN_FRAME_LEN {
-            return Err(DecodeError::from(format!(
-                "authentication frame too short: {} bytes",
-                data.len()
-            )));
-        }
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211AuthFrameOther {
+    /// Parse a full IEEE 802.11 Authentication management frame with an
+    /// unmodelled algorithm.
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let (fixed, payload) = parse_auth_frame(buf.as_ref(), None)?;
+        Ok(Self {
+            algorithm: Ieee80211AuthAlgorithm::from(fixed.auth_alg),
+            frame_control: fixed.frame_control,
+            duration: fixed.duration,
+            da: fixed.da,
+            sa: fixed.sa,
+            bssid: fixed.bssid,
+            seq_ctrl: fixed.seq_ctrl,
+            transaction: fixed.transaction,
+            status_code: fixed.status_code,
+            payload: payload.to_vec(),
+        })
+    }
+}
 
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211AuthFrame {
+    /// Parse an Authentication management frame from its raw bytes.
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let data: &[u8] = buf.as_ref();
+        let Some(&[alg_low, alg_high]) = data.get(24..26) else {
+            return Err(DecodeError::buffer_too_small(
+                data.len(),
+                AUTH_FRAME_FIXED_LEN,
+            ));
+        };
         let algorithm = Ieee80211AuthAlgorithm::from(u16::from_le_bytes([
-            data[24], data[25],
+            alg_low, alg_high,
         ]));
 
         Ok(match algorithm {
@@ -292,7 +285,29 @@ impl Ieee80211AuthFrame {
             }
         })
     }
+}
 
+impl Emitable for Ieee80211AuthFrame {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        match self {
+            Self::OpenSystem(frame) => frame.emit_nested(out),
+            Self::SharedKey(frame) => frame.emit_nested(out),
+            Self::FastBssTransition(frame) => frame.emit_nested(out),
+            Self::Sae(frame) => frame.emit_nested(out),
+            Self::FilsSharedKey(frame) => frame.emit_nested(out),
+            Self::FilsSharedKeyPfs(frame) => frame.emit_nested(out),
+            Self::FilsPublicKey(frame) => frame.emit_nested(out),
+            Self::Pasn(frame) => frame.emit_nested(out),
+            Self::Ieee8021x(frame) => frame.emit_nested(out),
+            Self::Eppke(frame) => frame.emit_nested(out),
+            Self::Leap(frame) => frame.emit_nested(out),
+            Self::VendorSpecific(frame) => frame.emit_nested(out),
+            Self::Other(frame) => frame.emit_nested(out),
+        }
+    }
+}
+
+impl Ieee80211AuthFrame {
     /// The authentication algorithm of this frame.
     pub fn algorithm(&self) -> Ieee80211AuthAlgorithm {
         match self {
@@ -374,25 +389,6 @@ impl Ieee80211AuthFrame {
         }
     }
 
-    /// Serialize this frame into raw 802.11 management frame bytes.
-    pub fn to_bytes(&self) -> Vec<u8> {
-        match self {
-            Self::OpenSystem(frame) => frame.to_bytes(),
-            Self::SharedKey(frame) => frame.to_bytes(),
-            Self::FastBssTransition(frame) => frame.to_bytes(),
-            Self::Sae(frame) => frame.to_bytes(),
-            Self::FilsSharedKey(frame) => frame.to_bytes(),
-            Self::FilsSharedKeyPfs(frame) => frame.to_bytes(),
-            Self::FilsPublicKey(frame) => frame.to_bytes(),
-            Self::Pasn(frame) => frame.to_bytes(),
-            Self::Ieee8021x(frame) => frame.to_bytes(),
-            Self::Eppke(frame) => frame.to_bytes(),
-            Self::Leap(frame) => frame.to_bytes(),
-            Self::VendorSpecific(frame) => frame.to_bytes(),
-            Self::Other(frame) => frame.to_bytes(),
-        }
-    }
-
     /// Whether this is a Simultaneous Authentication of Equals (SAE) frame.
     pub fn is_sae(&self) -> bool {
         matches!(self, Self::Sae(_))
@@ -404,14 +400,5 @@ impl Ieee80211AuthFrame {
             Self::Sae(frame) => Some(frame),
             _ => None,
         }
-    }
-
-    /// Parse an SAE Authentication frame from a full 802.11 mgmt frame.
-    ///
-    /// Returns `None` when the frame control does not describe a management
-    /// Authentication frame, when the authentication algorithm is not SAE,
-    /// or when the frame is too short.
-    pub fn parse_sae(full_frame: &[u8]) -> Option<Ieee80211AuthFrameSae> {
-        Ieee80211AuthFrameSae::parse(full_frame).ok()
     }
 }

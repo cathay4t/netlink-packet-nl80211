@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 
+use netlink_packet_core::Emitable;
+
 use crate::{
     Ieee80211ActionFrame, Ieee80211ActionFrameBtmResponse,
     Ieee80211ActionFrameNeighborReportRequest, Ieee80211ActionFrameOther,
@@ -69,14 +71,16 @@ fn action_frame_parse_rejects_short_frame() {
 
 #[test]
 fn action_frame_parse_rejects_other_subtypes() {
-    let auth = Ieee80211AuthFrameSae::new(
+    let mut auth = Vec::new();
+    Ieee80211AuthFrameSae::new(
         [0x02u8; 6],
         [0x01u8; 6],
         1,
         Ieee80211StatusCode::Success,
         vec![0; 16],
     )
-    .to_bytes();
+    .emit(&mut auth)
+    .unwrap();
     assert!(Ieee80211ActionFrame::parse(&auth).is_err());
 }
 
@@ -196,14 +200,16 @@ fn ieee80211_frame_dispatch() {
     let sta = [0x02u8; 6];
     let ap = [0x01u8; 6];
 
-    let auth = Ieee80211AuthFrameSae::new(
+    let mut auth = Vec::new();
+    Ieee80211AuthFrameSae::new(
         sta,
         ap,
         1,
         Ieee80211StatusCode::Success,
         vec![0; 16],
     )
-    .to_bytes();
+    .emit(&mut auth)
+    .unwrap();
     assert!(matches!(
         Ieee80211Frame::parse(&auth).expect("parse auth"),
         Ieee80211Frame::Auth(_)

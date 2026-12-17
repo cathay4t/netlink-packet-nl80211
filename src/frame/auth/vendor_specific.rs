@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-use netlink_packet_core::{DecodeError, EmitWriter, Emitable, EncodeError};
+use netlink_packet_core::{
+    DecodeError, EmitWriter, Emitable, EncodeError, Parseable,
+};
 
 use super::buffer::{
     emit_auth_frame, parse_auth_frame, Ieee80211AuthFrameFixed,
@@ -58,14 +60,6 @@ impl Ieee80211AuthFrameVendorSpecific {
         }
     }
 
-    /// Parse a full IEEE 802.11 vendor specific Authentication management
-    /// frame.
-    pub fn parse(data: &[u8]) -> Result<Self, DecodeError> {
-        let (fixed, payload) =
-            parse_auth_frame(data, Some(WLAN_AUTH_VENDOR_SPECIFIC))?;
-        Ok(Self::from_fixed(fixed, payload.to_vec()))
-    }
-
     /// The STA MAC address in an infrastructure BSS.
     pub fn sta_mac(&self) -> [u8; 6] {
         if self.da == self.bssid {
@@ -78,14 +72,6 @@ impl Ieee80211AuthFrameVendorSpecific {
     /// Remaining frame body after the fixed fields.
     pub fn body(&self) -> &[u8] {
         &self.payload
-    }
-
-    /// Serialize this frame into raw 802.11 management frame bytes.
-    pub fn to_bytes(&self) -> Vec<u8> {
-        let mut out = Vec::new();
-        self.emit(&mut out)
-            .expect("emitting an authentication frame cannot fail");
-        out
     }
 
     fn from_fixed(fixed: Ieee80211AuthFrameFixed, payload: Vec<u8>) -> Self {
@@ -121,5 +107,17 @@ impl Emitable for Ieee80211AuthFrameVendorSpecific {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         emit_auth_frame(&self.fixed(), &self.payload, out);
         Ok(())
+    }
+}
+
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T>
+    for Ieee80211AuthFrameVendorSpecific
+{
+    /// Parse a full IEEE 802.11 vendor specific Authentication management
+    /// frame.
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let (fixed, payload) =
+            parse_auth_frame(buf.as_ref(), Some(WLAN_AUTH_VENDOR_SPECIFIC))?;
+        Ok(Self::from_fixed(fixed, payload.to_vec()))
     }
 }

@@ -2,6 +2,7 @@
 
 mod action;
 mod ap;
+mod auth;
 mod auth_assoc;
 mod band;
 mod connect;
@@ -19,7 +20,6 @@ mod reg;
 mod register_frame;
 mod roaming;
 mod rrm;
-mod sae_auth;
 mod scan;
 mod ssid;
 mod wifi4;
