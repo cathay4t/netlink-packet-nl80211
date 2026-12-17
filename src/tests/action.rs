@@ -3,9 +3,8 @@
 use netlink_packet_core::{Emitable, EncodeErrorKind, Parseable};
 
 use crate::{
-    Ieee80211ActionFrame, Ieee80211ActionFrameBtmResponse,
-    Ieee80211ActionFrameNeighborReportRequest, Ieee80211ActionFrameOther,
-    Ieee80211BtmResponse, Ieee80211FrameTypeMgmt, Ieee80211MgmtHeader,
+    Ieee80211ActionFrame, Ieee80211ActionFrameNeighborReportRequest,
+    Ieee80211ActionFrameOther, Ieee80211FrameTypeMgmt, Ieee80211MgmtHeader,
     Ieee80211NeighborReportRequest, Ieee80211NeighborReportResponse,
 };
 
@@ -113,33 +112,6 @@ fn test_parse_action_rejects_authentication() {
     ];
     assert!(Ieee80211ActionFrame::parse(&raw).is_err());
     assert!(Ieee80211ActionFrameOther::parse(&raw).is_err());
-}
-
-#[test]
-fn build_wnm_btm_response() {
-    let sta = [0x02u8; 6];
-    let ap = [0x01u8; 6];
-    let target = [0x02, 0, 0, 0, 2, 0];
-    let response = Ieee80211BtmResponse::new(
-        7,
-        Ieee80211BtmResponse::STATUS_ACCEPT,
-        Some(target),
-    );
-    let expected_body = response.build();
-    let frame: Ieee80211ActionFrame = Ieee80211ActionFrameBtmResponse::new(
-        action_header(ap, sta, ap),
-        response.clone(),
-    )
-    .into();
-    let raw = emit(&frame);
-
-    let parsed = Ieee80211ActionFrame::parse(&raw).expect("parse BTM response");
-    let Ieee80211ActionFrame::BtmResponse(btm) = &parsed else {
-        panic!("unexpected variant: {parsed:?}");
-    };
-    assert_eq!(btm.header, action_header(ap, sta, ap));
-    assert_eq!(btm.body(), &expected_body[2..]);
-    assert_eq!(btm.response, response);
 }
 
 #[test]

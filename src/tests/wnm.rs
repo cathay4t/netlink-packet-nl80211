@@ -4,9 +4,12 @@ use netlink_packet_core::{Emitable, EncodeErrorKind, Parseable};
 
 use crate::{
     Ieee80211ActionFrame, Ieee80211ActionFrameBtmRequest,
-    Ieee80211BssTerminationDuration, Ieee80211BtmRequest,
-    Ieee80211BtmRequestMode, Ieee80211BtmResponse,
+    Ieee80211ActionFrameBtmResponse, Ieee80211BssTerminationDuration,
+    Ieee80211BtmRequest, Ieee80211BtmRequestMode, Ieee80211BtmResponse,
+    Ieee80211OperatingClass,
 };
+
+const AP: [u8; 6] = [0x02, 0x00, 0x00, 0x00, 0x00, 0x00];
 
 fn emit(frame: &impl Emitable) -> Vec<u8> {
     let mut buf = Vec::new();
@@ -180,15 +183,17 @@ fn test_parse_btm_response_accept() {
     let expected = Ieee80211BtmResponse::new(
         1,
         Ieee80211BtmResponse::STATUS_ACCEPT,
-        Some([0x02, 0, 0, 0, 0, 0]),
+        Some(AP),
     );
     let parsed = Ieee80211ActionFrame::parse(&raw).unwrap();
     let Ieee80211ActionFrame::BtmResponse(frame) = &parsed else {
         panic!("unexpected variant: {parsed:?}");
     };
     assert_eq!(frame.response, expected);
-    assert_eq!(expected.build(), raw[24..]);
+    assert_eq!(emit(&expected), raw[26..]);
     assert_eq!(emit(&parsed), raw);
+    let built = Ieee80211ActionFrameBtmResponse::new(frame.header, expected);
+    assert_eq!(emit(&built), raw);
 }
 
 #[test]
@@ -208,13 +213,79 @@ fn test_parse_btm_response_reject() {
         panic!("unexpected variant: {parsed:?}");
     };
     assert_eq!(frame.response, expected);
-    assert_eq!(expected.build(), raw[24..]);
+    assert_eq!(emit(&expected), raw[26..]);
     assert_eq!(emit(&parsed), raw);
 
     // An accepting response must name the target BSS.
-    let mut accept = raw[24..].to_vec();
-    accept[3] = Ieee80211BtmResponse::STATUS_ACCEPT;
-    assert!(Ieee80211BtmResponse::parse(&accept[2..]).is_none());
+    let mut accept = raw[26..].to_vec();
+    accept[1] = Ieee80211BtmResponse::STATUS_ACCEPT;
+    assert!(Ieee80211BtmResponse::parse(&accept).is_err());
+    let accept =
+        Ieee80211BtmResponse::new(1, Ieee80211BtmResponse::STATUS_ACCEPT, None);
+    assert_eq!(emit_err(&accept), EncodeErrorKind::InvalidValue);
+    // A rejecting one must not.
+    let reject = Ieee80211BtmResponse::new(
+        1,
+        Ieee80211BtmResponse::STATUS_REJECT_UNSPECIFIED,
+        Some(AP),
+    );
+    assert_eq!(emit_err(&reject), EncodeErrorKind::InvalidValue);
+}
+
+// The response wpa_supplicant sent to the request of
+// test_parse_btm_request_candidates, captured as above. Having scanned
+// within the last 10 seconds, wpa_supplicant lists the BSS it found as a
+// candidate, with a BSS Transition Candidate Preference subelement of 255.
+#[test]
+fn test_parse_btm_response_candidates() {
+    let raw = vec![
+        0xd0, 0x00, 0x3c, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00,
+        0x00, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0xe0, 0x02,
+        0x0a, 0x08, 0x05, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x34,
+        0x10, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x82, 0x08, 0x00, 0x00, 0x80,
+        0x24, 0x07, 0x03, 0x01, 0xff,
+    ];
+    let parsed = Ieee80211ActionFrame::parse(&raw).unwrap();
+    let Ieee80211ActionFrame::BtmResponse(frame) = &parsed else {
+        panic!("unexpected variant: {parsed:?}");
+    };
+    let resp = &frame.response;
+    assert_eq!(resp.dialog_token, 5);
+    assert_eq!(resp.status, Ieee80211BtmResponse::STATUS_ACCEPT);
+    assert_eq!(resp.bss_termination_delay, 0);
+    assert_eq!(resp.target_bssid, Some(AP));
+    assert_eq!(resp.elements.len(), 1);
+    let candidates: Vec<_> = resp
+        .candidates()
+        .map(|c| {
+            (
+                c.bssid,
+                c.bssid_info.bits(),
+                c.operating_class,
+                c.channel,
+                c.candidate_preference(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        candidates,
+        vec![(
+            AP,
+            0x0882,
+            Ieee80211OperatingClass::Global5GHz(128),
+            36,
+            Some(255)
+        )]
+    );
+    assert_eq!(emit(&parsed), raw);
+
+    // The Neighbor Report element is cut short: the frame is kept as an
+    // unmodelled Action frame.
+    let truncated = &raw[..52];
+    assert!(Ieee80211ActionFrameBtmResponse::parse(truncated).is_err());
+    let frame = Ieee80211ActionFrame::parse(truncated).unwrap();
+    assert!(matches!(frame, Ieee80211ActionFrame::Other(_)));
+    assert_eq!(emit(&frame), truncated);
 }
 
 #[test]
