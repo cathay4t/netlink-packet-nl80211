@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: MIT
 
-use netlink_packet_core::{Nla, NlaBuffer, Parseable};
+use netlink_packet_core::{
+    Emitable, Nla, NlaBuffer, Parseable, ParseableParametrized,
+};
+use netlink_packet_generic::GenlHeader;
 
-use crate::{Nl80211Attr, Nl80211CqmAttr, Nl80211CqmRssiThresholdEvent};
+use crate::{
+    Nl80211Attr, Nl80211Command, Nl80211CqmAttr, Nl80211CqmRssiThresholdEvent,
+    Nl80211Message,
+};
 
 fn assert_roundtrip(expected: Nl80211Attr, raw: Vec<u8>) {
     assert_eq!(
@@ -34,23 +40,42 @@ fn test_cqm_threshold_roundtrip() {
     );
 }
 
-// NL80211_ATTR_CQM (94) as carried by a `NL80211_CMD_NOTIFY_CQM` event:
-// NL80211_ATTR_CQM_RSSI_THRESHOLD_EVENT (3, u32) + NL80211_ATTR_CQM_RSSI_LEVEL
-// (9, s32).
+// `NL80211_CMD_NOTIFY_CQM` event sent by the kernel after
+// `iw dev <sta> cqm rssi -50 2` armed the monitor: the -30 dBm signal is
+// above the threshold. Captured on an `nlmon` interface while hostapd 2.12
+// and wpa_supplicant 2.12 ran on mac80211_hwsim radios of Linux 7.3.
 #[test]
-fn test_cqm_event_roundtrip() {
-    // Nested payload: THRESHOLD_EVENT=LOW (0), RSSI_LEVEL=-72 (0xffffffb8).
+fn test_captured_notify_cqm_event() {
     let raw = vec![
-        0x14, 0x00, 0x5e, 0x80, 0x08, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x08, 0x00, 0x09, 0x00, 0xb8, 0xff, 0xff, 0xff,
+        0x40, 0x01, 0x00, 0x00, 0x08, 0x00, 0x01, 0x00, 0x04, 0x00, 0x00, 0x00,
+        0x08, 0x00, 0x03, 0x00, 0x2b, 0x00, 0x00, 0x00, 0x14, 0x00, 0x5e, 0x00,
+        0x08, 0x00, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00, 0x08, 0x00, 0x09, 0x00,
+        0xe2, 0xff, 0xff, 0xff,
     ];
-    assert_roundtrip(
-        Nl80211Attr::Cqm(vec![
-            Nl80211CqmAttr::RssiThresholdEvent(
-                Nl80211CqmRssiThresholdEvent::Low,
-            ),
-            Nl80211CqmAttr::RssiLevel(-72),
-        ]),
-        raw,
+    let header = GenlHeader::parse(&raw[..4]).unwrap();
+    let message = Nl80211Message::parse_with_param(&raw[4..], header).unwrap();
+    assert_eq!(
+        Nl80211Message {
+            cmd: Nl80211Command::NotifyCqm,
+            attributes: vec![
+                Nl80211Attr::Wiphy(4),
+                Nl80211Attr::IfIndex(43),
+                Nl80211Attr::Cqm(vec![
+                    Nl80211CqmAttr::RssiThresholdEvent(
+                        Nl80211CqmRssiThresholdEvent::High,
+                    ),
+                    Nl80211CqmAttr::RssiLevel(-30),
+                ]),
+            ],
+        },
+        message
     );
+
+    // The kernel nests NL80211_ATTR_CQM without NLA_F_NESTED, while
+    // emission sets the flag, which NL80211_CMD_SET_CQM accepts as well.
+    let mut buf = Vec::new();
+    message.emit(&mut buf).unwrap();
+    let mut nested = raw[4..].to_vec();
+    nested[19] |= 0x80;
+    assert_eq!(buf, nested);
 }

@@ -35,8 +35,6 @@ use netlink_packet_core::{
     Parseable,
 };
 
-use crate::mac::ETH_ALEN;
-
 // NL80211_ATTR_CQM nested sub-attribute ids (enum nl80211_attr_cqm).
 const NL80211_ATTR_CQM_RSSI_THOLD: u16 = 1;
 const NL80211_ATTR_CQM_RSSI_HYST: u16 = 2;
@@ -79,23 +77,6 @@ impl From<Nl80211CqmRssiThresholdEvent> for u32 {
             Nl80211CqmRssiThresholdEvent::Other(v) => v,
         }
     }
-}
-
-/// A `NL80211_CMD_NOTIFY_CQM` event reported by the kernel: the
-/// `NL80211_ATTR_WIPHY` / `NL80211_ATTR_IFINDEX` of the reporting
-/// interface, the peer MAC (`NL80211_ATTR_MAC`, when the kernel included
-/// it) and the full list of `NL80211_ATTR_CQM` sub-attributes.
-#[derive(Debug, PartialEq, Eq, Clone)]
-pub struct Nl80211CqmRssiEvent {
-    /// `NL80211_ATTR_WIPHY`: the wiphy index of the reporting interface.
-    pub wiphy: u32,
-    /// `NL80211_ATTR_IFINDEX`: the interface index.
-    pub if_index: u32,
-    /// `NL80211_ATTR_MAC`: the peer MAC, when the kernel included it.
-    pub mac: Option<[u8; ETH_ALEN]>,
-    /// The nested `NL80211_ATTR_CQM` sub-attributes (`RssiThresholdEvent`,
-    /// `RssiLevel`, ...).
-    pub events: Vec<Nl80211CqmAttr>,
 }
 
 /// Sub-attribute of the nested `NL80211_ATTR_CQM` attribute

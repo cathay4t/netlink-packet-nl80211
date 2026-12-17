@@ -59,7 +59,7 @@ pub use self::{
         Nl80211AuthType, Nl80211ExternalAuthAction, Nl80211UseMfp,
         Nl80211WpaVersions,
     },
-    cqm::{Nl80211CqmAttr, Nl80211CqmRssiEvent, Nl80211CqmRssiThresholdEvent},
+    cqm::{Nl80211CqmAttr, Nl80211CqmRssiThresholdEvent},
     eapol::{
         Ieee80211EapolEapFrame, Ieee80211EapolFrame, Ieee80211EapolKeyFrame,
         Ieee80211GtkKde, Ieee80211KeyData, Ieee80211KeyDataElement,
