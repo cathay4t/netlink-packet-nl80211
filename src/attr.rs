@@ -49,11 +49,11 @@ use crate::{
     Nl80211HiddenSsid, Nl80211HtWiphyChannelType, Nl80211IfTypeExtCapa,
     Nl80211IfTypeExtCapas, Nl80211IfaceComb, Nl80211IfaceFrameType,
     Nl80211InterfaceType, Nl80211InterfaceTypes, Nl80211KeyAttr,
-    Nl80211MloLink, Nl80211RekeyData, Nl80211ScanFlags, Nl80211SchedScanMatch,
-    Nl80211SchedScanPlan, Nl80211Ssid, Nl80211StationFlagUpdate,
-    Nl80211StationFlags, Nl80211StationInfo, Nl80211SurveyInfo,
-    Nl80211TimeoutReason, Nl80211TransmitQueueStat, Nl80211UseMfp,
-    Nl80211WowlanTriggersSupport, Nl80211WpaVersions,
+    Nl80211MloLink, Nl80211ProbeRespOffloadSupport, Nl80211RekeyData,
+    Nl80211ScanFlags, Nl80211SchedScanMatch, Nl80211SchedScanPlan, Nl80211Ssid,
+    Nl80211StationFlagUpdate, Nl80211StationFlags, Nl80211StationInfo,
+    Nl80211SurveyInfo, Nl80211TimeoutReason, Nl80211TransmitQueueStat,
+    Nl80211UseMfp, Nl80211WowlanTriggersSupport, Nl80211WpaVersions,
 };
 
 fn parse_cipher_suites(
@@ -886,7 +886,9 @@ pub enum Nl80211Attr {
     ControlPortNoEncrypt,
     WiphyAntennaAvailTx(u32),
     WiphyAntennaAvailRx(u32),
-    ApProbeRespOffload(u32),
+    /// Protocols the device supports when it answers Probe Requests by
+    /// itself in AP mode (`NL80211_ATTR_PROBE_RESP_OFFLOAD`).
+    ApProbeRespOffload(Nl80211ProbeRespOffloadSupport),
     WiphyAntennaTx(u32),
     WiphyAntennaRx(u32),
     SupportedIftypes(Vec<Nl80211InterfaceType>),
@@ -1306,7 +1308,6 @@ impl Nla for Nl80211Attr {
             | Self::WiphyRtsThreshold(d)
             | Self::WiphyAntennaAvailTx(d)
             | Self::WiphyAntennaAvailRx(d)
-            | Self::ApProbeRespOffload(d)
             | Self::WiphyAntennaTx(d)
             | Self::WiphyAntennaRx(d)
             | Self::MaxNumSchedScanPlans(d)
@@ -1373,6 +1374,7 @@ impl Nla for Nl80211Attr {
             }
             Self::HiddenSsid(d) => append_u32(out, u32::from(*d)),
             Self::ApSettingsFlags(d) => append_u32(out, d.bits()),
+            Self::ApProbeRespOffload(d) => append_u32(out, d.bits()),
             Self::Use4Addr(d) => out.push(*d as u8),
             Self::ControlPortEthertype(d) => append_u16(out, d.value()),
             Self::SupportIbssRsn
@@ -1961,7 +1963,11 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 let err_msg = format!(
                     "Invalid NL80211_ATTR_PROBE_RESP_OFFLOAD value {payload:?}"
                 );
-                Self::ApProbeRespOffload(parse_u32(payload).context(err_msg)?)
+                Self::ApProbeRespOffload(
+                    Nl80211ProbeRespOffloadSupport::from_bits_retain(
+                        parse_u32(payload).context(err_msg)?,
+                    ),
+                )
             }
             NL80211_ATTR_WIPHY_ANTENNA_TX => {
                 let err_msg = format!(
