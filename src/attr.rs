@@ -41,7 +41,7 @@ use crate::{
     scan::{NestedIndexedNlaList, Nla80211ScanFreqNlas, Nla80211ScanSsidNlas},
     wiphy::Nl80211Commands,
     Ieee80211AkmSuite, Ieee80211CapabilityInfo, Ieee80211CipherSuite,
-    Ieee80211ElementVhtCap, Ieee80211ExtendedCapability,
+    Ieee80211ElementVhtCap, Ieee80211ExtendedCapability, Ieee80211FrameType,
     Ieee80211HtCapabilityMask, Ieee80211ReasonCode, Ieee80211StatusCode,
     Nl80211ApSettingsFlags, Nl80211AuthType, Nl80211Band, Nl80211BandTypes,
     Nl80211BssInfo, Nl80211ChannelWidth, Nl80211Command, Nl80211CqmAttr,
@@ -1140,9 +1140,9 @@ pub enum Nl80211Attr {
     /// carried as the nested `NL80211_ATTR_REKEY_DATA` attribute (a list of
     /// [`Nl80211RekeyData`] sub-attributes: KEK, KCK, replay counter, AKM).
     RekeyData(Vec<Nl80211RekeyData>),
-    /// IEEE 802.11 frame type/subtype to register for / that a frame belongs
-    /// to (the 16-bit frame control type+subtype field).
-    FrameType(u16),
+    /// Type and subtype of the IEEE 802.11 frames to register for with
+    /// `NL80211_CMD_REGISTER_FRAME` (`NL80211_ATTR_FRAME_TYPE`).
+    FrameType(Ieee80211FrameType),
     /// Cookie identifying a transmitted management frame, used to correlate a
     /// `NL80211_CMD_FRAME` request with its `NL80211_CMD_FRAME_TX_STATUS`.
     Cookie(u64),
@@ -1563,7 +1563,7 @@ impl Nla for Nl80211Attr {
             Self::WpaVersions(d) => append_u32(out, d.bits()),
             Self::ReasonCode(d) => append_u16(out, u16::from(*d)),
             Self::StatusCode(d) => append_u16(out, u16::from(*d)),
-            Self::FrameType(d) => append_u16(out, *d),
+            Self::FrameType(d) => append_u16(out, u16::from(*d)),
             Self::Cookie(d) => append_u64(out, *d),
             Self::ExternalAuthAction(d) => append_u32(out, u32::from(*d)),
             Self::Privacy
@@ -2420,7 +2420,9 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 let err_msg = format!(
                     "Invalid NL80211_ATTR_FRAME_TYPE value {payload:?}"
                 );
-                Self::FrameType(parse_u16(payload).context(err_msg)?)
+                Self::FrameType(Ieee80211FrameType::from(
+                    parse_u16(payload).context(err_msg)?,
+                ))
             }
             NL80211_ATTR_COOKIE => {
                 let err_msg =
