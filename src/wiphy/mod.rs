@@ -12,7 +12,8 @@ pub use self::{
         Nl80211Frequency, Nl80211FrequencyInfo, Nl80211Rate, Nl80211WmmRule,
     },
     wowlan::{
-        Nl80211WowlanTcpTriggerSupport, Nl80211WowlanTriggerPatternSupport,
-        Nl80211WowlanTriggersSupport, Nl80211WowlanWakeup,
+        Nl80211PacketPattern, Nl80211PacketPatternAttr,
+        Nl80211WowlanTcpTriggerSupport, Nl80211WowlanTrigger,
+        Nl80211WowlanTriggerPatternSupport, Nl80211WowlanTriggersSupport,
     },
 };

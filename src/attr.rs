@@ -55,7 +55,7 @@ use crate::{
     Nl80211SchedScanPlan, Nl80211Ssid, Nl80211StationFlagUpdate,
     Nl80211StationFlags, Nl80211StationInfo, Nl80211SurveyInfo,
     Nl80211TimeoutReason, Nl80211TransmitQueueStat, Nl80211UseMfp,
-    Nl80211WowlanTriggersSupport, Nl80211WpaVersions,
+    Nl80211WowlanTrigger, Nl80211WowlanTriggersSupport, Nl80211WpaVersions,
 };
 
 fn parse_cipher_suites(
@@ -1011,11 +1011,10 @@ pub enum Nl80211Attr {
     OffchannelTxOk,
     SurveyRadioStats,
     WowlanTriggersSupport(Vec<Nl80211WowlanTriggersSupport>),
-    /// Triggers to arm with `NL80211_CMD_SET_WOWLAN`
-    /// (`NL80211_ATTR_WOWLAN_TRIGGERS`); the kernel also carries the
-    /// triggers that fired after a WoWLAN wakeup in this attribute of
-    /// the `NL80211_CMD_SET_WOWLAN` wake notification.
-    WowlanTriggers(Vec<Nl80211WowlanTriggersSupport>),
+    /// Triggers to arm with `NL80211_CMD_SET_WOWLAN`, the armed triggers in
+    /// a `NL80211_CMD_GET_WOWLAN` reply, or the triggers which caused a
+    /// wakeup in the `NL80211_CMD_SET_WOWLAN` notification of the kernel.
+    WowlanTriggers(Vec<Nl80211WowlanTrigger>),
     SoftwareIftypes(Vec<Nl80211InterfaceType>),
     Features(Nl80211Features),
     ExtFeatures(Vec<Nl80211ExtFeature>),
@@ -2134,31 +2133,10 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 }
                 Self::WowlanTriggersSupport(nlas)
             }
-            NL80211_ATTR_WOWLAN_TRIGGERS => {
-                let mut nlas = Vec::new();
-                for nla in NlasIterator::new(payload)? {
-                    // `NL80211_ATTR_WOWLAN_TRIGGERS` carries different
-                    // payload shapes for the same kinds depending on the
-                    // context: the 16-byte pattern support struct (wiphy
-                    // capability dump), nested pattern attrs (set
-                    // request) or a u32 pattern index (wake
-                    // notification). A kind we cannot model as
-                    // `Nl80211WowlanTriggersSupport` must not fail the
-                    // whole message decode, so fall back to `Other`.
-                    nlas.push(
-                        Nl80211WowlanTriggersSupport::parse(&nla)
-                            .unwrap_or_else(|_| {
-                                Nl80211WowlanTriggersSupport::Other(
-                                    DefaultNla::new(
-                                        nla.kind(),
-                                        nla.value().to_vec(),
-                                    ),
-                                )
-                            }),
-                    );
-                }
-                Self::WowlanTriggers(nlas)
-            }
+            NL80211_ATTR_WOWLAN_TRIGGERS => Self::WowlanTriggers(
+                Vec::parse(buf)
+                    .context("invalid NL80211_ATTR_WOWLAN_TRIGGERS")?,
+            ),
             NL80211_ATTR_OFFCHANNEL_TX_OK => Self::OffchannelTxOk,
             NL80211_ATTR_SOFTWARE_IFTYPES => Self::SoftwareIftypes(
                 Nl80211InterfaceTypes::parse(

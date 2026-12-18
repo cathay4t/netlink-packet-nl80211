@@ -31,7 +31,7 @@
 
 use netlink_packet_core::{
     parse_u32, DecodeError, DefaultNla, EmitWriter, Emitable, EncodeError,
-    ErrorContext, Nla, NlaBuffer, NlasIterator, Parseable,
+    ErrorContext, Nla, NlaBuffer, NlasIterator, Parseable, NLA_TYPE_MASK,
 };
 
 use crate::bytes::append_u32;
@@ -57,44 +57,56 @@ const NL80211_WOWLAN_TRIG_NET_DETECT: u16 = 18;
 // const NL80211_WOWLAN_TRIG_NET_DETECT_RESULTS: u16 = 19;
 // const NL80211_WOWLAN_TRIG_UNPROTECTED_DEAUTH_DISASSOC: u16 = 20;
 
-/// Wake reason reported by the driver after a WoWLAN wakeup. The kernel
-/// sends a `NL80211_CMD_SET_WOWLAN` multicast event whose
-/// `NL80211_ATTR_WOWLAN_TRIGGERS` attribute carries the triggers that
-/// fired as flag sub-attributes (`cfg80211_report_wowlan_wakeup()`).
+/// WoWLAN trigger of `NL80211_ATTR_WOWLAN_TRIGGERS`.
 ///
-/// The kinds therefore use the *trigger* numbering
-/// (`enum nl80211_wowlan_trigger_type`), not a separate wakeup numbering.
+/// `NL80211_CMD_SET_WOWLAN` requests carry the triggers to arm and
+/// `NL80211_CMD_GET_WOWLAN` replies the armed ones. After a wakeup, the
+/// `NL80211_CMD_SET_WOWLAN` notification of the kernel carries the triggers
+/// which caused it.
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
-pub enum Nl80211WowlanWakeup {
-    /// Wake for an unknown / combined reason.
+pub enum Nl80211WowlanTrigger {
+    /// Wake up on any activity, do not really put the chip into a special
+    /// state -- works best with chips that have support for low-power
+    /// operation already.
+    /// Note that this mode is incompatible with all of the others, if
+    /// any others are even supported by the device.
     Any,
-    /// Disconnect.
+    /// Wake up on disconnect, the way disconnect is detected is
+    /// implementation-specific.
     Disconnect,
-    /// Magic packet received.
+    /// Wake up on magic packet (6x 0xff, followed by 16 repetitions of MAC
+    /// addr, anywhere in payload).
     MagicPkt,
-    /// A registered packet pattern matched; carries the pattern index.
-    PktPattern(u32),
-    /// GTK rekey failed while the host was suspended - the connection
-    /// is no longer trusted and must be rebuilt.
+    /// Wake up on any of the packet patterns. The matching is done on the
+    /// MSDU, i.e. as though the packet was an 802.3 packet, so the pattern
+    /// matching is done after the packet is converted to the MSDU.
+    PktPattern(Vec<Nl80211PacketPattern>),
+    /// For wakeup reporting only, the 0-based index of the packet pattern
+    /// which caused the wakeup, in the patterns passed to the kernel when
+    /// configuring.
+    PktPatternIndex(u32),
+    /// Wake up on GTK rekey failure (if done by the device).
     GtkRekeyFailure,
-    /// EAP Identity Request received.
+    /// Wake up on EAP Identity Request packet.
     EapIdentRequest,
-    /// 4-way handshake attempted.
+    /// Wake up on 4-way handshake.
     FourWayHandshake,
-    /// rfkill was released.
+    /// Wake up when rfkill is released (on devices that have rfkill in the
+    /// device).
     RfkillRelease,
-    /// Unknown / kernel-version-specific wake reason.
     Other(DefaultNla),
 }
 
-impl Nla for Nl80211WowlanWakeup {
+impl Nla for Nl80211WowlanTrigger {
     fn kind(&self) -> u16 {
         match self {
             Self::Any => NL80211_WOWLAN_TRIG_ANY,
             Self::Disconnect => NL80211_WOWLAN_TRIG_DISCONNECT,
             Self::MagicPkt => NL80211_WOWLAN_TRIG_MAGIC_PKT,
-            Self::PktPattern(_) => NL80211_WOWLAN_TRIG_PKT_PATTERN,
+            Self::PktPattern(_) | Self::PktPatternIndex(_) => {
+                NL80211_WOWLAN_TRIG_PKT_PATTERN
+            }
             Self::GtkRekeyFailure => NL80211_WOWLAN_TRIG_GTK_REKEY_FAILURE,
             Self::EapIdentRequest => NL80211_WOWLAN_TRIG_EAP_IDENT_REQUEST,
             Self::FourWayHandshake => NL80211_WOWLAN_TRIG_4WAY_HANDSHAKE,
@@ -112,8 +124,12 @@ impl Nla for Nl80211WowlanWakeup {
             | Self::EapIdentRequest
             | Self::FourWayHandshake
             | Self::RfkillRelease => Ok(()),
-            Self::PktPattern(idx) => {
-                append_u32(out, *idx);
+            // Like the kernel, number the patterns from 1.
+            Self::PktPattern(v) => {
+                emit_indexed(out, v.iter().map(|p| p.0.as_slice()), 1)
+            }
+            Self::PktPatternIndex(d) => {
+                append_u32(out, *d);
                 Ok(())
             }
             Self::Other(attr) => attr.emit_value(out),
@@ -121,24 +137,140 @@ impl Nla for Nl80211WowlanWakeup {
     }
 }
 
-impl<'a> Parseable<NlaBuffer<'a>> for Nl80211WowlanWakeup {
+impl<'a> Parseable<NlaBuffer<'a>> for Nl80211WowlanTrigger {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
         Ok(match buf.kind_bare() {
             NL80211_WOWLAN_TRIG_ANY => Self::Any,
             NL80211_WOWLAN_TRIG_DISCONNECT => Self::Disconnect,
             NL80211_WOWLAN_TRIG_MAGIC_PKT => Self::MagicPkt,
-            NL80211_WOWLAN_TRIG_PKT_PATTERN => {
-                Self::PktPattern(parse_u32(payload).context(
-                    "invalid NL80211_WOWLAN_TRIG_PKT_PATTERN (wakeup)",
-                )?)
+            // A wakeup report carries the u32 index of the pattern. Every
+            // configured pattern holds a mask and a pattern attribute, so an
+            // array of patterns never fits in four octets.
+            NL80211_WOWLAN_TRIG_PKT_PATTERN if payload.len() == 4 => {
+                Self::PktPatternIndex(
+                    parse_u32(payload).context(
+                        "invalid NL80211_WOWLAN_TRIG_PKT_PATTERN index",
+                    )?,
+                )
             }
+            NL80211_WOWLAN_TRIG_PKT_PATTERN => Self::PktPattern(
+                Vec::parse(buf)
+                    .context("invalid NL80211_WOWLAN_TRIG_PKT_PATTERN")?,
+            ),
             NL80211_WOWLAN_TRIG_GTK_REKEY_FAILURE => Self::GtkRekeyFailure,
             NL80211_WOWLAN_TRIG_EAP_IDENT_REQUEST => Self::EapIdentRequest,
             NL80211_WOWLAN_TRIG_4WAY_HANDSHAKE => Self::FourWayHandshake,
             NL80211_WOWLAN_TRIG_RFKILL_RELEASE => Self::RfkillRelease,
             _ => Self::Other(
-                DefaultNla::parse(buf).context("invalid NLA (unknown kind)")?,
+                DefaultNla::parse(buf)
+                    .context("invalid NL80211_ATTR_WOWLAN_TRIGGERS NLA")?,
+            ),
+        })
+    }
+}
+
+// An element of a nested array: a nested attribute numbered by its position
+// in the array. Like the kernel, emit it without NLA_F_NESTED.
+struct IndexedNla<'a, T> {
+    index: u16,
+    attrs: &'a [T],
+}
+
+impl<T: Nla> Nla for IndexedNla<'_, T> {
+    fn kind(&self) -> u16 {
+        self.index
+    }
+
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        self.attrs.emit_nested(out)
+    }
+}
+
+// Emits a nested array, numbering its elements from `first`. The kernel
+// ignores these numbers when parsing.
+fn emit_indexed<'a, T: Nla + 'a>(
+    out: &mut EmitWriter<'_>,
+    elements: impl Iterator<Item = &'a [T]>,
+    first: u16,
+) -> Result<(), EncodeError> {
+    for (i, attrs) in elements.enumerate() {
+        let index = u16::try_from(i)
+            .ok()
+            .and_then(|i| i.checked_add(first))
+            .filter(|i| *i <= NLA_TYPE_MASK)
+            .ok_or_else(|| {
+                EncodeError::too_large("too many elements in a nested array")
+            })?;
+        IndexedNla { index, attrs }.emit_nested(out)?;
+    }
+    Ok(())
+}
+
+const NL80211_PKTPAT_MASK: u16 = 1;
+const NL80211_PKTPAT_PATTERN: u16 = 2;
+const NL80211_PKTPAT_OFFSET: u16 = 3;
+
+/// Packet pattern of [Nl80211WowlanTrigger::PktPattern].
+#[derive(Debug, PartialEq, Eq, Clone, Default)]
+pub struct Nl80211PacketPattern(pub Vec<Nl80211PacketPatternAttr>);
+
+impl<'a> Parseable<NlaBuffer<'a>> for Nl80211PacketPattern {
+    fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
+        Ok(Self(Vec::parse(buf).context("invalid packet pattern")?))
+    }
+}
+
+/// Attribute of a [Nl80211PacketPattern].
+#[derive(Debug, PartialEq, Eq, Clone)]
+#[non_exhaustive]
+pub enum Nl80211PacketPatternAttr {
+    /// Pattern mask, must be long enough to have a bit for each byte in the
+    /// pattern. The lowest-order bit corresponds to the first byte of the
+    /// pattern, but the bytes of the pattern are in a little-endian-like
+    /// format, i.e. the 9th byte of the pattern corresponds to the
+    /// lowest-order bit in the second byte of the mask.
+    Mask(Vec<u8>),
+    /// The pattern, values where the mask has a zero bit are ignored.
+    Pattern(Vec<u8>),
+    /// Packet offset, pattern is matched after these fixed number of bytes
+    /// of received packet.
+    Offset(u32),
+    Other(DefaultNla),
+}
+
+impl Nla for Nl80211PacketPatternAttr {
+    fn kind(&self) -> u16 {
+        match self {
+            Self::Mask(_) => NL80211_PKTPAT_MASK,
+            Self::Pattern(_) => NL80211_PKTPAT_PATTERN,
+            Self::Offset(_) => NL80211_PKTPAT_OFFSET,
+            Self::Other(attr) => attr.kind(),
+        }
+    }
+
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        match self {
+            Self::Mask(v) | Self::Pattern(v) => out.extend_from_slice(v),
+            Self::Offset(d) => append_u32(out, *d),
+            Self::Other(attr) => return attr.emit_value(out),
+        }
+        Ok(())
+    }
+}
+
+impl<'a> Parseable<NlaBuffer<'a>> for Nl80211PacketPatternAttr {
+    fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
+        let payload = buf.value();
+        Ok(match buf.kind_bare() {
+            NL80211_PKTPAT_MASK => Self::Mask(payload.to_vec()),
+            NL80211_PKTPAT_PATTERN => Self::Pattern(payload.to_vec()),
+            NL80211_PKTPAT_OFFSET => Self::Offset(
+                parse_u32(payload).context("invalid NL80211_PKTPAT_OFFSET")?,
+            ),
+            _ => Self::Other(
+                DefaultNla::parse(buf)
+                    .context("invalid NL80211_PKTPAT NLA (unknown kind)")?,
             ),
         })
     }

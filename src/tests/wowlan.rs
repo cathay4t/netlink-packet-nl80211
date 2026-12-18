@@ -1,79 +1,131 @@
 // SPDX-License-Identifier: MIT
 
-// Round-trip tests for the WoWLAN attributes of `NL80211_CMD_SET_WOWLAN`:
-// `NL80211_ATTR_WOWLAN_TRIGGERS` (the triggers a STA arms before suspend
-// and, after resume, the triggers that fired in the kernel's wake
-// notification). The `raw` blobs are wire-format examples (len u16 LE,
-// kind u16 LE, value, padded to 4 bytes); the trigger payload below was
-// validated against a real `iw phy ... wowlan enable disconnect
-// gtk-rekey-failure` capture on `nl0` (mac80211_hwsim). There is no
-// nlmon capture for the wake *event* itself (mac80211_hwsim has no
-// WoWLAN support).
-
-use netlink_packet_core::{DefaultNla, Nla, NlaBuffer, Parseable};
+use netlink_packet_core::{Nla, NlaBuffer, Parseable};
 
 use crate::{
-    Nl80211Attr, Nl80211WowlanTriggerPatternSupport,
-    Nl80211WowlanTriggersSupport, Nl80211WowlanWakeup,
+    Nl80211Attr, Nl80211PacketPattern, Nl80211PacketPatternAttr,
+    Nl80211WowlanTrigger, Nl80211WowlanTriggerPatternSupport,
+    Nl80211WowlanTriggersSupport,
 };
 
-// NL80211_ATTR_WOWLAN_TRIGGERS = 117, nested value with two empty trigger
-// NLAs: Disconnect (kind 2) then GtkRekeyFailure (kind 6). Each empty NLA
-// is exactly 4 bytes (`04 00 <kind-le16>`), already aligned. The payload
-// matches the captured `iw ... wowlan enable` request; the same shape
-// appears in the SET_WOWLAN wake notification.
+fn assert_roundtrip(expected: &Nl80211Attr, raw: &[u8]) {
+    assert_eq!(
+        expected,
+        &Nl80211Attr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap()
+    );
+    let mut buf = Vec::new();
+    expected.emit(&mut buf).unwrap();
+    assert_eq!(buf, raw);
+}
+
+// NL80211_ATTR_WOWLAN_TRIGGERS of the `NL80211_CMD_SET_WOWLAN` request sent
+// by `iw phy <phy> wowlan enable any disconnect magic-packet
+// gtk-rekey-failure eap-identity-request 4way-handshake rfkill-release
+// patterns 11:22:33:44 +2:aa:bb:cc` (iw 6.17), captured on an `nlmon`
+// interface on Linux 7.3.
 #[test]
-fn test_wowlan_triggers_round_trip() {
+fn test_captured_set_wowlan_triggers() {
     let raw = vec![
-        0x0c, 0x00, 0x75, 0x00, 0x04, 0x00, 0x02, 0x00, 0x04, 0x00, 0x06, 0x00,
+        0x5c, 0x00, 0x75, 0x80, 0x04, 0x00, 0x01, 0x00, 0x04, 0x00, 0x02, 0x00,
+        0x04, 0x00, 0x03, 0x00, 0x04, 0x00, 0x06, 0x00, 0x04, 0x00, 0x07, 0x00,
+        0x04, 0x00, 0x08, 0x00, 0x04, 0x00, 0x09, 0x00, 0x3c, 0x00, 0x04, 0x00,
+        0x1c, 0x00, 0x01, 0x80, 0x05, 0x00, 0x01, 0x00, 0x0f, 0x00, 0x00, 0x00,
+        0x08, 0x00, 0x02, 0x00, 0x11, 0x22, 0x33, 0x44, 0x08, 0x00, 0x03, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x1c, 0x00, 0x02, 0x80, 0x05, 0x00, 0x01, 0x00,
+        0x0f, 0x00, 0x00, 0x00, 0x08, 0x00, 0x02, 0x00, 0x02, 0xaa, 0xbb, 0xcc,
+        0x08, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00,
     ];
+    let pattern = |pattern: &[u8]| {
+        Nl80211PacketPattern(vec![
+            Nl80211PacketPatternAttr::Mask(vec![0x0f]),
+            Nl80211PacketPatternAttr::Pattern(pattern.to_vec()),
+            Nl80211PacketPatternAttr::Offset(0),
+        ])
+    };
     let expected = Nl80211Attr::WowlanTriggers(vec![
-        Nl80211WowlanTriggersSupport::Disconnect,
-        Nl80211WowlanTriggersSupport::GtkRekeyFailure,
+        Nl80211WowlanTrigger::Any,
+        Nl80211WowlanTrigger::Disconnect,
+        Nl80211WowlanTrigger::MagicPkt,
+        Nl80211WowlanTrigger::GtkRekeyFailure,
+        Nl80211WowlanTrigger::EapIdentRequest,
+        Nl80211WowlanTrigger::FourWayHandshake,
+        Nl80211WowlanTrigger::RfkillRelease,
+        Nl80211WowlanTrigger::PktPattern(vec![
+            pattern(&[0x11, 0x22, 0x33, 0x44]),
+            pattern(&[0x02, 0xaa, 0xbb, 0xcc]),
+        ]),
     ]);
     assert_eq!(
         expected,
         Nl80211Attr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap()
     );
+
+    // iw sets NLA_F_NESTED on the triggers and on each pattern. The kernel
+    // does not require it and leaves it out, like the emission.
     let mut buf = Vec::new();
     expected.emit(&mut buf).unwrap();
-    assert_eq!(buf, raw);
+    let mut kernel_style = raw.clone();
+    for i in [3, 39, 67] {
+        kernel_style[i] &= !0x80;
+    }
+    assert_eq!(buf, kernel_style);
 }
 
-// A single wake reason NLA: GtkRekeyFailure uses the trigger kind 6 in
-// the wake notification too (there is no separate wakeup numbering).
+// NL80211_WOWLAN_TRIG_PKT_PATTERN of the `NL80211_CMD_GET_WOWLAN` reply
+// after `iw phy <phy> wowlan enable ... patterns 12+08:06 ff:ff:-:-:ff:ff`
+// (iw 6.17). The wiphy was registered by a test module advertising every
+// WoWLAN trigger, as mac80211_hwsim supports none; captured on an `nlmon`
+// interface on Linux 7.3.
 #[test]
-fn test_wowlan_wakeup_reason_round_trip() {
-    let raw = vec![0x04, 0x00, 0x06, 0x00];
-    let expected = Nl80211WowlanWakeup::GtkRekeyFailure;
+fn test_captured_get_wowlan_pkt_pattern() {
+    let raw = vec![
+        0x40, 0x00, 0x04, 0x00, 0x1c, 0x00, 0x01, 0x00, 0x05, 0x00, 0x01, 0x00,
+        0x03, 0x00, 0x00, 0x00, 0x06, 0x00, 0x02, 0x00, 0x08, 0x06, 0x00, 0x00,
+        0x08, 0x00, 0x03, 0x00, 0x0c, 0x00, 0x00, 0x00, 0x20, 0x00, 0x02, 0x00,
+        0x05, 0x00, 0x01, 0x00, 0x33, 0x00, 0x00, 0x00, 0x0a, 0x00, 0x02, 0x00,
+        0xff, 0xff, 0x00, 0x00, 0xff, 0xff, 0x00, 0x00, 0x08, 0x00, 0x03, 0x00,
+        0x00, 0x00, 0x00, 0x00,
+    ];
+    let expected = Nl80211WowlanTrigger::PktPattern(vec![
+        // The EtherType 0x0806 (ARP), at offset 12.
+        Nl80211PacketPattern(vec![
+            Nl80211PacketPatternAttr::Mask(vec![0x03]),
+            Nl80211PacketPatternAttr::Pattern(vec![0x08, 0x06]),
+            Nl80211PacketPatternAttr::Offset(12),
+        ]),
+        // ff:ff:-:-:ff:ff, the mask skips the third and fourth octet.
+        Nl80211PacketPattern(vec![
+            Nl80211PacketPatternAttr::Mask(vec![0x33]),
+            Nl80211PacketPatternAttr::Pattern(vec![
+                0xff, 0xff, 0x00, 0x00, 0xff, 0xff,
+            ]),
+            Nl80211PacketPatternAttr::Offset(0),
+        ]),
+    ]);
     assert_eq!(
         expected,
-        Nl80211WowlanWakeup::parse(&NlaBuffer::new(&raw).unwrap()).unwrap()
+        Nl80211WowlanTrigger::parse(&NlaBuffer::new(&raw).unwrap()).unwrap()
     );
     let mut buf = Vec::new();
     expected.emit(&mut buf).unwrap();
     assert_eq!(buf, raw);
 }
 
-// A wake notification carries a pattern-index NLA (kind 4, u32 payload)
-// where the support enum expects the 16-byte pattern struct; the
-// attribute must not fail the decode, it falls back to `Other`.
+// NL80211_ATTR_WOWLAN_TRIGGERS of the `NL80211_CMD_SET_WOWLAN` notification
+// of the kernel after a wakeup by the second configured packet pattern,
+// reported through cfg80211_report_wowlan_wakeup() by a test module on a
+// mac80211_hwsim interface; captured on an `nlmon` interface on Linux 7.3.
 #[test]
-fn test_wowlan_triggers_unmodeled_payload_is_lenient() {
+fn test_captured_wowlan_wakeup_pkt_pattern() {
     let raw = vec![
         0x0c, 0x00, 0x75, 0x00, 0x08, 0x00, 0x04, 0x00, 0x01, 0x00, 0x00, 0x00,
     ];
-    let expected =
-        Nl80211Attr::WowlanTriggers(vec![Nl80211WowlanTriggersSupport::Other(
-            DefaultNla::new(4, vec![0x01, 0x00, 0x00, 0x00]),
-        )]);
-    assert_eq!(
-        expected,
-        Nl80211Attr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap()
+    assert_roundtrip(
+        &Nl80211Attr::WowlanTriggers(vec![
+            Nl80211WowlanTrigger::PktPatternIndex(1),
+        ]),
+        &raw,
     );
-    let mut buf = Vec::new();
-    expected.emit(&mut buf).unwrap();
-    assert_eq!(buf, raw);
 }
 
 // NL80211_ATTR_WOWLAN_TRIGGERS_SUPPORTED of an MT7921U USB adapter, captured

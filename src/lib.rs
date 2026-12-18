@@ -155,9 +155,10 @@ pub use self::{
     wiphy::{
         Nl80211Band, Nl80211BandIftypeAttr, Nl80211BandIftypeData,
         Nl80211BandInfo, Nl80211BandType, Nl80211BandTypes, Nl80211DfsState,
-        Nl80211Frequency, Nl80211FrequencyInfo, Nl80211Rate, Nl80211WmmRule,
-        Nl80211WowlanTcpTriggerSupport, Nl80211WowlanTriggerPatternSupport,
-        Nl80211WowlanTriggersSupport, Nl80211WowlanWakeup,
+        Nl80211Frequency, Nl80211FrequencyInfo, Nl80211PacketPattern,
+        Nl80211PacketPatternAttr, Nl80211Rate, Nl80211WmmRule,
+        Nl80211WowlanTcpTriggerSupport, Nl80211WowlanTrigger,
+        Nl80211WowlanTriggerPatternSupport, Nl80211WowlanTriggersSupport,
     },
 };
 pub(crate) use self::{
