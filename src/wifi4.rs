@@ -3,11 +3,13 @@
 // Hold WIFI 4(802.11n) specific data types
 
 use netlink_packet_core::{
-    append_bytes, append_u8, parse_u8, DecodeError, Emitable, EncodeError,
-    ErrorContext, Parseable,
+    append_bytes, append_u8, parse_u8, DecodeError, EmitWriter, Emitable,
+    EncodeError, ErrorContext, Parseable,
 };
 
-use crate::bytes::{append_u16_le, append_u32_le, get_bit, get_bits_as_u8};
+use crate::bytes::{
+    append_u16_le, append_u32_le, get_bit, get_bits_as_u8, parse_array,
+};
 
 const NL80211_CHAN_NO_HT: u32 = 0;
 const NL80211_CHAN_HT20: u32 = 1;
@@ -109,8 +111,11 @@ bitflags::bitflags! {
 
 impl Ieee80211HtCaps {
     pub const LENGTH: usize = 2;
+}
 
-    pub fn parse(buf: &[u8]) -> Result<Self, DecodeError> {
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211HtCaps {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let buf: &[u8] = buf.as_ref();
         if buf.len() < Self::LENGTH {
             return Err(
                 format!("Invalid Ieee80211HtCaps payload {buf:?}").into()
@@ -121,7 +126,7 @@ impl Ieee80211HtCaps {
 }
 
 impl Emitable for Ieee80211HtCaps {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u16_le(out, self.bits());
         Ok(())
     }
@@ -141,7 +146,7 @@ pub struct Ieee80211HtMcsInfo {
 }
 
 impl Emitable for Ieee80211HtMcsInfo {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_bytes(out, &self.rx_mask);
         append_u16_le(out, self.rx_highest);
         append_u8(out, self.tx_params.into());
@@ -188,26 +193,31 @@ pub struct Ieee80211HtCapabilityMask(pub [u8; NL80211_HT_CAPABILITY_LEN]);
 
 impl Ieee80211HtCapabilityMask {
     pub const LENGTH: usize = NL80211_HT_CAPABILITY_LEN;
+}
 
-    pub fn new(value: &[u8]) -> Self {
-        let mut data = [0u8; Self::LENGTH];
-        if value.len() > Self::LENGTH {
-            data.copy_from_slice(&value[..Self::LENGTH]);
-        } else {
-            data[..value.len()].copy_from_slice(value)
-        }
-        Self(data)
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211HtCapabilityMask {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        Ok(Self(parse_array(
+            buf.as_ref(),
+            "Ieee80211HtCapabilityMask",
+        )?))
     }
 }
 
 impl Emitable for Ieee80211HtCapabilityMask {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_bytes(out, &self.0);
         Ok(())
     }
 }
 
+/// HT Capabilities element, IEEE 802.11-2024 9.4.2.54, without its Element
+/// ID and Length fields.
+///
+/// The reserved bits of the A-MPDU Parameters, Supported MCS Set and HT
+/// Extended Capabilities fields are not kept.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
+#[non_exhaustive]
 pub struct Ieee80211ElementHtCap {
     /// HT Capabilities Info
     pub caps: Ieee80211HtCaps,
@@ -227,7 +237,28 @@ impl Ieee80211ElementHtCap {
     // Hard coded to 26 by IEEE 802.11n-2009
     pub const LENGTH: usize = 26;
 
-    pub fn parse(buf: &[u8]) -> Result<Self, DecodeError> {
+    pub fn new(
+        caps: Ieee80211HtCaps,
+        a_mpdu_para: Ieee80211HtAMpduPara,
+        mcs_set: Ieee80211HtMcsInfo,
+        ht_ext_cap: Ieee80211HtExtendedCap,
+        transmit_beamforming_cap: Ieee80211HtTransmitBeamformingCaps,
+        asel_cap: Ieee80211HtAselCaps,
+    ) -> Self {
+        Self {
+            caps,
+            a_mpdu_para,
+            mcs_set,
+            ht_ext_cap,
+            transmit_beamforming_cap,
+            asel_cap,
+        }
+    }
+}
+
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211ElementHtCap {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let buf: &[u8] = buf.as_ref();
         if buf.len() < Self::LENGTH {
             return Err(format!(
                 "Ieee80211ElementHtCap buffer size is smaller than required \
@@ -277,13 +308,13 @@ impl Ieee80211ElementHtCap {
 }
 
 impl Emitable for Ieee80211ElementHtCap {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
-        self.caps.emit(out)?;
-        self.a_mpdu_para.emit(out)?;
-        self.mcs_set.emit(out)?;
-        self.ht_ext_cap.emit(out)?;
-        self.transmit_beamforming_cap.emit(out)?;
-        self.asel_cap.emit(out)?;
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        self.caps.emit_nested(out)?;
+        self.a_mpdu_para.emit_nested(out)?;
+        self.mcs_set.emit_nested(out)?;
+        self.ht_ext_cap.emit_nested(out)?;
+        self.transmit_beamforming_cap.emit_nested(out)?;
+        self.asel_cap.emit_nested(out)?;
         Ok(())
     }
 }
@@ -322,7 +353,7 @@ impl From<Ieee80211HtAMpduPara> for u8 {
 }
 
 impl Emitable for Ieee80211HtAMpduPara {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u8(out, (*self).into());
         Ok(())
     }
@@ -330,8 +361,11 @@ impl Emitable for Ieee80211HtAMpduPara {
 
 impl Ieee80211HtAMpduPara {
     pub const LENGTH: usize = 1;
+}
 
-    pub fn parse(buf: &[u8]) -> Result<Self, DecodeError> {
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211HtAMpduPara {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let buf: &[u8] = buf.as_ref();
         if buf.len() != Self::LENGTH {
             return Err(format!(
                 "Invalid Ieee80211HtAMpduPara , expected length {}, but got \
@@ -384,8 +418,11 @@ pub struct Ieee80211HtExtendedCap {
 
 impl Ieee80211HtExtendedCap {
     pub const LENGTH: usize = 2;
+}
 
-    pub fn parse(buf: &[u8]) -> Result<Self, DecodeError> {
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211HtExtendedCap {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let buf: &[u8] = buf.as_ref();
         if buf.len() != Self::LENGTH {
             return Err(format!(
                 "Invalid Ieee80211HtExtendedCap, expected length {}, but got \
@@ -399,7 +436,7 @@ impl Ieee80211HtExtendedCap {
 }
 
 impl Emitable for Ieee80211HtExtendedCap {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         let data: [u8; 2] = (*self).into();
         append_bytes(out, &data);
         Ok(())
@@ -565,8 +602,13 @@ bitflags::bitflags! {
 
 impl Ieee80211HtTransmitBeamformingCaps {
     pub const LENGTH: usize = 4;
+}
 
-    pub fn parse(buf: &[u8]) -> Result<Self, DecodeError> {
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T>
+    for Ieee80211HtTransmitBeamformingCaps
+{
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let buf: &[u8] = buf.as_ref();
         if buf.len() < Self::LENGTH {
             return Err(format!(
                 "Invalid Ieee80211HtTransmitBeamformingCaps payload {buf:?}"
@@ -580,7 +622,7 @@ impl Ieee80211HtTransmitBeamformingCaps {
 }
 
 impl Emitable for Ieee80211HtTransmitBeamformingCaps {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u32_le(out, self.bits());
         Ok(())
     }
@@ -615,17 +657,19 @@ bitflags::bitflags! {
 
 impl Ieee80211HtAselCaps {
     pub const LENGTH: usize = 1;
+}
 
-    pub fn parse(buf: &[u8]) -> Result<Self, DecodeError> {
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211HtAselCaps {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let buf: &[u8] = buf.as_ref();
         Ok(Self::from_bits_retain(
-            parse_u8(buf)
-                .context(format!("Invalid Ieee80211HtAselCaps {buf:?}"))?,
+            parse_u8(buf).context("Invalid Ieee80211HtAselCaps payload")?,
         ))
     }
 }
 
 impl Emitable for Ieee80211HtAselCaps {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u8(out, self.bits());
         Ok(())
     }

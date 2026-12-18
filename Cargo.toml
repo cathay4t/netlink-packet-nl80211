@@ -16,8 +16,8 @@ exclude = ["AGENTS.md", "Cargo.lock"]
 [dependencies]
 bitflags = "2"
 log = "0.4.20"
-netlink-packet-core = { version = "1.0.0-rc2" }
-netlink-packet-generic = { version = "1.0.0-rc2" }
+netlink-packet-core = { version = "1.0.0" }
+netlink-packet-generic = { version = "1.0.0-rc3" }
 zerocopy = { version = "0.8", features = ["derive"] }
 
 [dev-dependencies]

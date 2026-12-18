@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 
 use netlink_packet_core::{
-    append_bytes, append_u32, parse_u32, DecodeError, DefaultNla, EncodeError,
-    ErrorContext, Nla, NlaBuffer, Parseable,
+    append_bytes, append_u32, parse_u32, DecodeError, DefaultNla, EmitWriter,
+    EncodeError, ErrorContext, Nla, NlaBuffer, Parseable,
 };
 
 const NL80211_REKEY_DATA_KEK: u16 = 1;
@@ -42,7 +42,7 @@ impl Nla for Nl80211RekeyData {
         }
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
             Self::Kek(v) | Self::Kck(v) | Self::ReplayCtr(v) => {
                 append_bytes(out, v)
@@ -57,15 +57,14 @@ impl Nla for Nl80211RekeyData {
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211RekeyData {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
-        Ok(match buf.kind() {
+        Ok(match buf.kind_bare() {
             NL80211_REKEY_DATA_KEK => Self::Kek(payload.to_vec()),
             NL80211_REKEY_DATA_KCK => Self::Kck(payload.to_vec()),
             NL80211_REKEY_DATA_REPLAY_CTR => Self::ReplayCtr(payload.to_vec()),
-            NL80211_REKEY_DATA_AKM => {
-                let err_msg =
-                    format!("Invalid NL80211_REKEY_DATA_AKM {payload:?}");
-                Self::Akm(parse_u32(payload).context(err_msg)?)
-            }
+            NL80211_REKEY_DATA_AKM => Self::Akm(
+                parse_u32(payload)
+                    .context("Invalid NL80211_REKEY_DATA_AKM value")?,
+            ),
             _ => Self::Other(DefaultNla::parse(buf)?),
         })
     }

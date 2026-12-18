@@ -2,19 +2,18 @@
 
 use std::mem::size_of;
 
-use netlink_packet_core::DecodeError;
+use netlink_packet_core::{
+    DecodeError, EmitWriter, EncodeError, EncodeErrorKind,
+};
 use zerocopy::{
     byteorder::little_endian::U16, FromBytes, Immutable, IntoBytes,
     KnownLayout, Unaligned,
 };
 
-use crate::Ieee80211StatusCode;
-
-/// Frame Control type/subtype mask (802.11-2020 §9.2.4.1.3, bits 2-7).
-pub(crate) const FRAME_CTRL_TYPE_SUBTYPE_MASK: u16 = 0x00FC;
-/// Frame Control type/subtype of a management Authentication frame
-/// (type 0, subtype 11).
-pub(crate) const FRAME_CTRL_MGMT_AUTH: u16 = 0x00B0;
+use crate::{
+    frame::header::Ieee80211MgmtHeaderBuffer, Ieee80211FrameTypeMgmt,
+    Ieee80211MgmtHeader, Ieee80211StatusCode,
+};
 
 /// Fixed 30 bytes of a management Authentication frame: 24-byte MAC header
 /// plus the Authentication algorithm, transaction sequence number and status
@@ -37,12 +36,7 @@ pub(crate) const AUTH_FRAME_FIXED_LEN: usize =
 )]
 #[repr(C, packed)]
 pub(crate) struct Ieee80211AuthFrameBuffer {
-    frame_control: U16,
-    duration: U16,
-    da: [u8; 6],
-    sa: [u8; 6],
-    bssid: [u8; 6],
-    seq_ctrl: U16,
+    header: Ieee80211MgmtHeaderBuffer,
     auth_alg: U16,
     transaction: U16,
     status_code: U16,
@@ -51,12 +45,7 @@ pub(crate) struct Ieee80211AuthFrameBuffer {
 /// Decoded fixed fields shared by every 802.11 Authentication frame.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub(crate) struct Ieee80211AuthFrameFixed {
-    pub(crate) frame_control: u16,
-    pub(crate) duration: u16,
-    pub(crate) da: [u8; 6],
-    pub(crate) sa: [u8; 6],
-    pub(crate) bssid: [u8; 6],
-    pub(crate) seq_ctrl: u16,
+    pub(crate) header: Ieee80211MgmtHeader,
     pub(crate) auth_alg: u16,
     pub(crate) transaction: u16,
     pub(crate) status_code: Ieee80211StatusCode,
@@ -75,11 +64,11 @@ pub(crate) fn parse_auth_frame(
             DecodeError::buffer_too_small(data.len(), AUTH_FRAME_FIXED_LEN)
         })?;
 
-    let frame_control = raw.frame_control.get();
-    if frame_control & FRAME_CTRL_TYPE_SUBTYPE_MASK != FRAME_CTRL_MGMT_AUTH {
+    let header = Ieee80211MgmtHeader::try_from(&raw.header)?;
+    if header.subtype != Ieee80211FrameTypeMgmt::Auth {
         return Err(DecodeError::from(format!(
-            "not a management Authentication frame: frame control \
-             {frame_control:#06x}"
+            "not a management Authentication frame: subtype {:?}",
+            header.subtype
         )));
     }
 
@@ -95,12 +84,7 @@ pub(crate) fn parse_auth_frame(
 
     Ok((
         Ieee80211AuthFrameFixed {
-            frame_control,
-            duration: raw.duration.get(),
-            da: raw.da,
-            sa: raw.sa,
-            bssid: raw.bssid,
-            seq_ctrl: raw.seq_ctrl.get(),
+            header,
             auth_alg,
             transaction: raw.transaction.get(),
             status_code: Ieee80211StatusCode::from(raw.status_code.get()),
@@ -113,25 +97,32 @@ pub(crate) fn parse_auth_frame(
 pub(crate) fn emit_auth_frame(
     fixed: &Ieee80211AuthFrameFixed,
     payload: &[u8],
-    out: &mut Vec<u8>,
-) {
-    let raw = Ieee80211AuthFrameBuffer::from(fixed);
+    out: &mut EmitWriter<'_>,
+) -> Result<(), EncodeError> {
+    let raw = Ieee80211AuthFrameBuffer::try_from(fixed)?;
     out.extend_from_slice(raw.as_bytes());
     out.extend_from_slice(payload);
+    Ok(())
 }
 
-impl From<&Ieee80211AuthFrameFixed> for Ieee80211AuthFrameBuffer {
-    fn from(fixed: &Ieee80211AuthFrameFixed) -> Self {
-        Self {
-            frame_control: U16::new(fixed.frame_control),
-            duration: U16::new(fixed.duration),
-            da: fixed.da,
-            sa: fixed.sa,
-            bssid: fixed.bssid,
-            seq_ctrl: U16::new(fixed.seq_ctrl),
+impl TryFrom<&Ieee80211AuthFrameFixed> for Ieee80211AuthFrameBuffer {
+    type Error = EncodeError;
+
+    fn try_from(fixed: &Ieee80211AuthFrameFixed) -> Result<Self, Self::Error> {
+        if fixed.header.subtype != Ieee80211FrameTypeMgmt::Auth {
+            return Err(EncodeError::new(
+                EncodeErrorKind::InvalidValue,
+                format!(
+                    "not a management Authentication frame: subtype {:?}",
+                    fixed.header.subtype
+                ),
+            ));
+        }
+        Ok(Self {
+            header: Ieee80211MgmtHeaderBuffer::try_from(&fixed.header)?,
             auth_alg: U16::new(fixed.auth_alg),
             transaction: U16::new(fixed.transaction),
             status_code: U16::new(u16::from(fixed.status_code)),
-        }
+        })
     }
 }

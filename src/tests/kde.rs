@@ -1,205 +1,240 @@
 // SPDX-License-Identifier: MIT
 
+// EAPOL-Key Key Data fields captured on an `nlmon` interface while hostapd
+// 2.12 and wpa_supplicant 2.12 ran on mac80211_hwsim radios of Linux 7.3.
+// The Key Data of Message 3 and of the group key handshake is encrypted:
+// those vectors are the Key Data decrypted with the PTK of the captured
+// 4-way handshake.
+
+use netlink_packet_core::{Emitable, Parseable};
+
 use crate::{
-    build_oci_kde, parse_gtk_kde, parse_key_data_kdes, parse_oci_kde,
-    Ieee80211Oci, Ieee80211OciBuffer, Ieee80211OciKeyDataElemBuffer,
-    ELEMENT_ID_RSN,
+    Ieee80211Element, Ieee80211GtkKde, Ieee80211KeyData,
+    Ieee80211KeyDataElement, Ieee80211MgmtKeyKde, Ieee80211Oci, Ieee80211Pmkid,
+    Ieee80211TransitionDisable,
 };
 
-/// Build an IGTK / BIGTK KDE: OUI(3) type(1) KeyID(2 LE) IPN(6) Key(16).
-fn build_mgmt_key_kde(
-    kde_type: u8,
-    key_id: u16,
-    ipn: &[u8; 6],
-    key: &[u8; 16],
-) -> Vec<u8> {
-    let mut kde = vec![0xDD, 4 + 2 + 6 + 16, 0x00, 0x0F, 0xAC, kde_type];
-    kde.extend_from_slice(&key_id.to_le_bytes());
-    kde.extend_from_slice(ipn);
-    kde.extend_from_slice(key);
-    kde
+fn emit(key_data: &Ieee80211KeyData) -> Vec<u8> {
+    let mut buf = Vec::new();
+    key_data.emit(&mut buf).unwrap();
+    buf
 }
 
-/// Build a GTK KDE: OUI(3) type(1) keyinfo(1) reserved(1) GTK(16).
-fn build_gtk_kde(gtk: &[u8; 16], key_info: u8) -> Vec<u8> {
-    let mut kde = vec![
-        0xDD,
-        (6 + gtk.len()) as u8,
-        0x00,
-        0x0F,
-        0xAC,
-        0x01,
-        key_info,
+// Message 3 of a PTK rekey by an AP with Extended Key ID, PMF, beacon
+// protection, OCV and Transition Disable: the AP selected pairwise Key ID 1
+// and the BIPN of the BIGTK is not zero.
+#[test]
+fn test_key_data_message_3() {
+    let raw = vec![
+        0x30, 0x18, 0x01, 0x00, 0x00, 0x0f, 0xac, 0x04, 0x01, 0x00, 0x00, 0x0f,
+        0xac, 0x04, 0x02, 0x00, 0x00, 0x0f, 0xac, 0x02, 0x00, 0x0f, 0xac, 0x08,
+        0x80, 0x60, 0xdd, 0x06, 0x00, 0x0f, 0xac, 0x0a, 0x01, 0x00, 0xdd, 0x16,
+        0x00, 0x0f, 0xac, 0x01, 0x01, 0x00, 0x7d, 0x7f, 0xff, 0xdc, 0x9f, 0xab,
+        0xa3, 0xc2, 0x9a, 0xed, 0x97, 0x3b, 0x9d, 0x5a, 0xad, 0x2a, 0xdd, 0x1c,
+        0x00, 0x0f, 0xac, 0x09, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x44, 0x6e, 0x9d, 0x92, 0x9f, 0x1f, 0x33, 0xea, 0xe2, 0xd8, 0x0b, 0x49,
+        0xc2, 0x1b, 0xeb, 0x8a, 0xdd, 0x1c, 0x00, 0x0f, 0xac, 0x0e, 0x06, 0x00,
+        0x1b, 0x00, 0x00, 0x00, 0x00, 0x00, 0xf4, 0x09, 0x1b, 0xd9, 0xf8, 0xaa,
+        0xea, 0x28, 0x12, 0xc3, 0xd8, 0x37, 0x66, 0xb2, 0x1d, 0xca, 0xdd, 0x07,
+        0x00, 0x0f, 0xac, 0x0d, 0x51, 0x06, 0x00, 0xdd, 0x05, 0x50, 0x6f, 0x9a,
+        0x20, 0x01, 0xdd, 0x00,
+    ];
+    let expected = Ieee80211KeyData(vec![
+        Ieee80211KeyDataElement::Element(
+            Ieee80211Element::parse(&raw[..26]).unwrap(),
+        ),
+        Ieee80211KeyDataElement::KeyId(1),
+        Ieee80211KeyDataElement::Gtk(Ieee80211GtkKde::new(
+            1,
+            raw[42..58].to_vec(),
+        )),
+        Ieee80211KeyDataElement::Igtk(Ieee80211MgmtKeyKde::new(
+            4,
+            [0; 6],
+            raw[72..88].to_vec(),
+        )),
+        Ieee80211KeyDataElement::Bigtk(Ieee80211MgmtKeyKde::new(
+            6,
+            [0x1b, 0, 0, 0, 0, 0],
+            raw[102..118].to_vec(),
+        )),
+        Ieee80211KeyDataElement::Oci(Ieee80211Oci::new(81, 6, 0)),
+        Ieee80211KeyDataElement::TransitionDisable(
+            Ieee80211TransitionDisable::Wpa3Personal,
+        ),
+    ]);
+    assert!(matches!(
+        expected.0[0],
+        Ieee80211KeyDataElement::Element(Ieee80211Element::Rsn(_))
+    ));
+    assert_eq!(Ieee80211KeyData::parse(&raw).unwrap(), expected);
+    // The trailing 0xdd 0x00 is the padding added before the AES key wrap.
+    assert_eq!(emit(&expected), raw[..raw.len() - 2]);
+}
+
+// Message 1 of the group key handshake, padded with 0xdd 0x00 0x00.
+#[test]
+fn test_key_data_group_message_1() {
+    let raw = vec![
+        0xdd, 0x16, 0x00, 0x0f, 0xac, 0x01, 0x01, 0x00, 0x7d, 0x7f, 0xff, 0xdc,
+        0x9f, 0xab, 0xa3, 0xc2, 0x9a, 0xed, 0x97, 0x3b, 0x9d, 0x5a, 0xad, 0x2a,
+        0xdd, 0x1c, 0x00, 0x0f, 0xac, 0x09, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x44, 0x6e, 0x9d, 0x92, 0x9f, 0x1f, 0x33, 0xea, 0xe2, 0xd8,
+        0x0b, 0x49, 0xc2, 0x1b, 0xeb, 0x8a, 0xdd, 0x1c, 0x00, 0x0f, 0xac, 0x0e,
+        0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xf4, 0x09, 0x1b, 0xd9,
+        0xf8, 0xaa, 0xea, 0x28, 0x12, 0xc3, 0xd8, 0x37, 0x66, 0xb2, 0x1d, 0xca,
+        0xdd, 0x07, 0x00, 0x0f, 0xac, 0x0d, 0x51, 0x06, 0x00, 0xdd, 0x00, 0x00,
+    ];
+    let expected = Ieee80211KeyData(vec![
+        Ieee80211KeyDataElement::Gtk(Ieee80211GtkKde::new(
+            1,
+            raw[8..24].to_vec(),
+        )),
+        Ieee80211KeyDataElement::Igtk(Ieee80211MgmtKeyKde::new(
+            4,
+            [0; 6],
+            raw[38..54].to_vec(),
+        )),
+        Ieee80211KeyDataElement::Bigtk(Ieee80211MgmtKeyKde::new(
+            6,
+            [0; 6],
+            raw[68..84].to_vec(),
+        )),
+        Ieee80211KeyDataElement::Oci(Ieee80211Oci::new(81, 6, 0)),
+    ]);
+    assert_eq!(Ieee80211KeyData::parse(&raw).unwrap(), expected);
+    assert_eq!(emit(&expected), raw[..raw.len() - 3]);
+}
+
+// Message 2 of the 4-way handshake: the RSNE and the OCI KDE of the STA.
+#[test]
+fn test_key_data_message_2_oci() {
+    let raw = vec![
+        0x30, 0x1a, 0x01, 0x00, 0x00, 0x0f, 0xac, 0x04, 0x01, 0x00, 0x00, 0x0f,
+        0xac, 0x04, 0x01, 0x00, 0x00, 0x0f, 0xac, 0x02, 0x80, 0x60, 0x00, 0x00,
+        0x00, 0x0f, 0xac, 0x06, 0xdd, 0x07, 0x00, 0x0f, 0xac, 0x0d, 0x51, 0x06,
         0x00,
     ];
-    kde.extend_from_slice(gtk);
-    kde
+    let expected = Ieee80211KeyData(vec![
+        Ieee80211KeyDataElement::Element(
+            Ieee80211Element::parse(&raw[..28]).unwrap(),
+        ),
+        Ieee80211KeyDataElement::Oci(Ieee80211Oci::new(81, 6, 0)),
+    ]);
+    assert_eq!(Ieee80211KeyData::parse(&raw).unwrap(), expected);
+    assert_eq!(emit(&expected), raw);
+
+    // A truncated element is an error.
+    assert!(Ieee80211KeyData::parse(&raw[..raw.len() - 1]).is_err());
+
+    // An OCI KDE one octet longer than its format, and a KDE of an unknown
+    // type, are kept as vendor specific elements.
+    let mut long_oci = raw.clone();
+    long_oci[29] += 1;
+    long_oci.push(0);
+    let mut unknown = raw.clone();
+    unknown[33] = 0x7f;
+    for raw in [long_oci, unknown] {
+        let key_data = Ieee80211KeyData::parse(&raw).unwrap();
+        assert_eq!(
+            key_data.0[1],
+            Ieee80211KeyDataElement::Element(Ieee80211Element::Vendor(
+                raw[30..].to_vec()
+            ))
+        );
+        assert_eq!(emit(&key_data), raw);
+    }
 }
 
-fn oci(operating_class: u8, channel: u8) -> Ieee80211Oci {
-    Ieee80211Oci {
-        operating_class,
-        channel,
-        segment: 0,
+// Message 1 of the 4-way handshake after SAE: the PMKID holds the octets
+// 0xdd 0x00, which are not padding.
+#[test]
+fn test_key_data_message_1_pmkid() {
+    let raw = vec![
+        0xdd, 0x14, 0x00, 0x0f, 0xac, 0x04, 0xc6, 0x1d, 0xa0, 0xc5, 0x64, 0xfb,
+        0xe5, 0x32, 0x05, 0xda, 0x01, 0xdd, 0x00, 0xb1, 0x5d, 0x45,
+    ];
+    let mut pmkid = [0u8; 16];
+    pmkid.copy_from_slice(&raw[6..]);
+    let expected = Ieee80211KeyData(vec![Ieee80211KeyDataElement::Pmkid(
+        Ieee80211Pmkid(pmkid),
+    )]);
+    assert_eq!(Ieee80211KeyData::parse(&raw).unwrap(), expected);
+    assert_eq!(emit(&expected), raw);
+}
+
+// Message 1 of the 4-way handshake of a multi-link association: the PMKID
+// and the MLD MAC address of the AP.
+#[test]
+fn test_key_data_message_1_mld_mac_address() {
+    let raw = vec![
+        0xdd, 0x14, 0x00, 0x0f, 0xac, 0x04, 0x51, 0xb9, 0x75, 0xda, 0x7d, 0xf4,
+        0xe9, 0x38, 0xc0, 0xab, 0xf2, 0xb6, 0xcc, 0x58, 0x95, 0x5d, 0xdd, 0x0a,
+        0x00, 0x0f, 0xac, 0x03, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00,
+    ];
+    let mut pmkid = [0u8; 16];
+    pmkid.copy_from_slice(&raw[6..22]);
+    let expected = Ieee80211KeyData(vec![
+        Ieee80211KeyDataElement::Pmkid(Ieee80211Pmkid(pmkid)),
+        Ieee80211KeyDataElement::MacAddress([0x02, 0, 0, 0, 0, 0]),
+    ]);
+    assert_eq!(Ieee80211KeyData::parse(&raw).unwrap(), expected);
+    assert_eq!(emit(&expected), raw);
+}
+
+#[test]
+fn test_key_data_emit_invalid() {
+    for key_data in [
+        Ieee80211KeyDataElement::KeyId(4),
+        Ieee80211KeyDataElement::Gtk(Ieee80211GtkKde::new(4, vec![0; 16])),
+        Ieee80211KeyDataElement::Gtk(Ieee80211GtkKde::new(1, vec![0; 250])),
+    ] {
+        let mut buf = Vec::new();
+        assert!(key_data.emit(&mut buf).is_err());
+        assert!(buf.is_empty());
     }
 }
 
 #[test]
-fn oci_from_freq_maps_channels_and_op_classes() {
-    assert_eq!(Ieee80211Oci::from_freq(2412), Some(oci(81, 1)));
-    assert_eq!(Ieee80211Oci::from_freq(2462), Some(oci(81, 11)));
-    assert_eq!(Ieee80211Oci::from_freq(5180), Some(oci(115, 36)));
-    assert_eq!(Ieee80211Oci::from_freq(5220), Some(oci(115, 44)));
-    assert_eq!(Ieee80211Oci::from_freq(5745), Some(oci(118, 149)));
+fn test_oci_from_freq() {
+    assert_eq!(
+        Ieee80211Oci::from_freq(2412),
+        Some(Ieee80211Oci::new(81, 1, 0))
+    );
+    assert_eq!(
+        Ieee80211Oci::from_freq(2462),
+        Some(Ieee80211Oci::new(81, 11, 0))
+    );
+    assert_eq!(
+        Ieee80211Oci::from_freq(5180),
+        Some(Ieee80211Oci::new(115, 36, 0))
+    );
+    assert_eq!(
+        Ieee80211Oci::from_freq(5220),
+        Some(Ieee80211Oci::new(115, 44, 0))
+    );
+    assert_eq!(
+        Ieee80211Oci::from_freq(5745),
+        Some(Ieee80211Oci::new(118, 149, 0))
+    );
     assert_eq!(Ieee80211Oci::from_freq(2410), None);
     assert_eq!(Ieee80211Oci::from_freq(5000), None);
 }
 
 #[test]
-fn oci_matches_primary_frequency() {
-    assert!(oci(81, 1).matches_freq(2412));
-    assert!(!oci(81, 6).matches_freq(2412));
-    assert!(oci(115, 36).matches_freq(5180));
-    assert!(!oci(81, 1).matches_freq(5180));
+fn test_oci_matches_freq() {
+    assert!(Ieee80211Oci::new(81, 1, 0).matches_freq(2412));
+    assert!(!Ieee80211Oci::new(81, 6, 0).matches_freq(2412));
+    assert!(Ieee80211Oci::new(115, 36, 0).matches_freq(5180));
+    assert!(!Ieee80211Oci::new(81, 1, 0).matches_freq(5180));
 }
 
 #[test]
-fn oci_kde_roundtrip() {
-    let oci = oci(81, 1);
-    let kde = build_oci_kde(oci);
-    assert_eq!(&kde[..6], &[0xDD, 7, 0x00, 0x0F, 0xAC, 13]);
-    assert_eq!(kde[6..], oci.to_bytes());
-    assert_eq!(parse_oci_kde(&kde), Some(oci));
-}
-
-/// The OCI payload is parsed as a three-octet zerocopy struct: the
-/// octets that follow it are not part of the OCI, and a payload too
-/// short for the struct is refused instead of read out of bounds.
-#[test]
-fn oci_buffer_split() {
-    let buffer = Ieee80211OciBuffer::new(115, 44, 0);
-    assert_eq!(Ieee80211OciBuffer::LEN, 3);
-
-    let (parsed, rest) =
-        Ieee80211OciBuffer::split(&[115, 44, 0, 0xAA]).unwrap();
-    assert_eq!(*parsed, buffer);
-    assert_eq!(rest, &[0xAA]);
-
-    assert_eq!(Ieee80211Oci::from(buffer), oci(115, 44));
-    // `to_bytes()` and the buffer describe the same three octets.
-    let octets = oci(115, 44).to_bytes();
-    let (roundtrip, _) = Ieee80211OciBuffer::split(&octets).unwrap();
-    assert_eq!(*roundtrip, buffer);
-
-    assert!(Ieee80211OciBuffer::split(&[]).is_err());
-    assert!(Ieee80211OciBuffer::split(&[115, 44]).is_err());
-}
-
-/// The OCI KDE is a nine-octet zerocopy struct: `build_oci_kde()` emits
-/// it, and parsing one checks the Element ID, Length, OUI and KDE type
-/// before handing out the OCI.
-#[test]
-fn oci_key_data_elem_buffer_split() {
-    let oci = oci(115, 44);
-    let kde = build_oci_kde(oci);
-    assert_eq!(Ieee80211OciKeyDataElemBuffer::LEN, 9);
-    assert_eq!(Ieee80211OciKeyDataElemBuffer::LEN, kde.len());
-
-    let (parsed, rest) = Ieee80211OciKeyDataElemBuffer::split(&kde).unwrap();
-    assert_eq!(parsed, &Ieee80211OciKeyDataElemBuffer::new(oci));
-    assert_eq!(parsed.oci(), oci);
-    assert!(rest.is_empty());
-
-    // A key data element of another type, a truncated OCI key data
-    // element and an element of another Element ID are all refused.
-    let gtk = build_gtk_kde(&[0x77u8; 16], 0x01);
-    assert!(Ieee80211OciKeyDataElemBuffer::split(&gtk).is_err());
-    assert!(Ieee80211OciKeyDataElemBuffer::split(&kde[..8]).is_err());
-    let rsne_like = [ELEMENT_ID_RSN, 7, 0, 0, 0, 0, 0, 0, 0];
-    assert!(Ieee80211OciKeyDataElemBuffer::split(&rsne_like).is_err());
-}
-
-#[test]
-fn oci_kde_skips_other_kdes_and_truncated_data() {
-    let gtk = [0x77u8; 16];
-    let mut key_data = build_gtk_kde(&gtk, 0x01);
-    key_data.extend_from_slice(&build_oci_kde(oci(115, 44)));
-    assert_eq!(parse_oci_kde(&key_data), Some(oci(115, 44)));
-
-    // A truncated trailing element ends the scan.
-    key_data.extend_from_slice(&[0xDD, 7, 0x00]);
-    assert_eq!(parse_oci_kde(&key_data), Some(oci(115, 44)));
-    assert_eq!(parse_oci_kde(&[0xDD, 7, 0x00]), None);
-}
-
-#[test]
-fn parse_gtk_kde_extracts_key_index_and_key() {
-    let gtk = [0x77u8; 16];
-    let kde = build_gtk_kde(&gtk, 0x01);
-    let (idx, parsed) = parse_gtk_kde(&kde).unwrap();
-    assert_eq!(idx, 1);
-    assert_eq!(parsed, gtk.to_vec());
-
-    // Key index is the low two bits of the key-info octet.
-    let kde = build_gtk_kde(&gtk, 0x06);
-    assert_eq!(parse_gtk_kde(&kde), Some((2, gtk.to_vec())));
-}
-
-#[test]
-fn parse_key_data_kdes_all() {
-    let gtk = [0x77u8; 16];
-    let igtk = [0x88u8; 16];
-    let bigtk = [0x99u8; 16];
-    let ipn = [1, 2, 3, 4, 5, 6];
-    let rsne = vec![0x30, 0x02, 0x01, 0x00];
-    let rsnxe = vec![0xF4, 0x01, 0x20];
-
-    let mut key_data = build_gtk_kde(&gtk, 0x02);
-    key_data.extend_from_slice(&build_mgmt_key_kde(9, 4, &ipn, &igtk));
-    key_data.extend_from_slice(&build_mgmt_key_kde(14, 6, &ipn, &bigtk));
-    // Key ID KDE (Extended Key ID): OUI(3) type(10) key_id(2 LE).
-    key_data.extend_from_slice(&[0xDD, 6, 0x00, 0x0F, 0xAC, 10, 1, 0]);
-    // Transition Disable KDE (WFA OUI 50:6F:9A, type 0x20, bitmap 0x09
-    // = WPA3-Personal + WPA3-Enterprise disabled).
-    key_data.extend_from_slice(&[0xDD, 5, 0x50, 0x6F, 0x9A, 0x20, 0x09]);
-    key_data.extend_from_slice(&rsne);
-    key_data.extend_from_slice(&rsnxe);
-
-    let kdes = parse_key_data_kdes(&key_data);
-    assert_eq!(kdes.gtk, Some((2, gtk.to_vec())));
+fn test_oci_parse_length() {
     assert_eq!(
-        kdes.igtk
-            .as_ref()
-            .map(|k| (k.key_index, k.ipn, k.key.clone())),
-        Some((4, ipn, igtk.to_vec()))
+        Ieee80211Oci::parse(&[81, 6, 0]).unwrap(),
+        Ieee80211Oci::new(81, 6, 0)
     );
-    assert_eq!(
-        kdes.bigtk
-            .as_ref()
-            .map(|k| (k.key_index, k.ipn, k.key.clone())),
-        Some((6, ipn, bigtk.to_vec()))
-    );
-    assert_eq!(kdes.rsne.as_deref(), Some(rsne.as_slice()));
-    assert_eq!(kdes.rsnxe.as_deref(), Some(rsnxe.as_slice()));
-    assert_eq!(kdes.transition_disable, Some(0x09));
-    assert_eq!(kdes.key_id, Some(1));
-    // parse_gtk_kde keeps its GTK-only contract on top of the full parser.
-    assert_eq!(parse_gtk_kde(&key_data), Some((2, gtk.to_vec())));
-}
-
-#[test]
-fn parse_key_data_kdes_ignores_malformed_and_unknown() {
-    assert_eq!(
-        parse_key_data_kdes(&[0xDD, 3, 0x00, 0x0F, 0xAC]),
-        Default::default()
-    );
-    // Unknown vendor KDE (type 0x7F) and unknown plain IE are skipped,
-    // while a following GTK KDE is still parsed.
-    let gtk = [0x55u8; 16];
-    let mut key_data = vec![0xDD, 5, 0x00, 0x0F, 0xAC, 0x7F, 0x00];
-    key_data.extend_from_slice(&[0x2A, 0x01, 0x00]);
-    key_data.extend_from_slice(&build_gtk_kde(&gtk, 0x00));
-    let kdes = parse_key_data_kdes(&key_data);
-    assert_eq!(kdes.gtk, Some((0, gtk.to_vec())));
-    assert_eq!(kdes.key_id, None);
+    assert!(Ieee80211Oci::parse(&[81, 6]).is_err());
+    assert!(Ieee80211Oci::parse(&[81, 6, 0, 0]).is_err());
 }

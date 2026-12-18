@@ -29,12 +29,13 @@
  *
  */
 
-use std::{convert::TryInto, fmt::Debug};
+use std::fmt::Debug;
 
 use netlink_packet_core::{
     append_bytes, append_i32, append_u16, append_u32, append_u64, append_u8,
-    parse_u16, parse_u32, parse_u64, parse_u8, DecodeError, DefaultNla,
-    Emitable, EncodeError, ErrorContext, Nla, NlaBuffer, Parseable,
+    parse_i32, parse_u16, parse_u32, parse_u64, parse_u8, DecodeError,
+    DefaultNla, EmitWriter, Emitable, EncodeError, ErrorContext, Nla,
+    NlaBuffer, Parseable,
 };
 
 use crate::{mac::ETH_ALEN, Ieee80211CapabilityInfo};
@@ -52,9 +53,9 @@ bitflags::bitflags! {
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Nl80211BssUseFor {
     fn parse(buf: &T) -> Result<Self, DecodeError> {
         let buf: &[u8] = buf.as_ref();
-        Ok(Self::from_bits_retain(parse_u32(buf).context(format!(
-            "Invalid Nl80211BssUseFor payload {buf:?}"
-        ))?))
+        Ok(Self::from_bits_retain(
+            parse_u32(buf).context("Invalid Nl80211BssUseFor payload")?,
+        ))
     }
 }
 
@@ -63,7 +64,7 @@ impl Nl80211BssUseFor {
 }
 
 impl Emitable for Nl80211BssUseFor {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u32(out, self.bits());
         Ok(())
     }
@@ -163,7 +164,7 @@ impl Nla for Nl80211BssInfo {
         }
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
             Self::Bssid(v) => append_bytes(out, v),
             Self::SignalUnspec(d) => append_u8(out, *d),
@@ -182,8 +183,8 @@ impl Nla for Nl80211BssInfo {
             | Self::RawProbeResponseInformationElements(v) => {
                 append_bytes(out, v)
             }
-            Self::Capability(v) => v.emit(out)?,
-            Self::UseFor(v) => v.emit(out)?,
+            Self::Capability(v) => v.emit_nested(out)?,
+            Self::UseFor(v) => v.emit_nested(out)?,
             Self::Other(attr) => append_bytes(out, attr.value()),
         }
         Ok(())
@@ -193,7 +194,7 @@ impl Nla for Nl80211BssInfo {
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211BssInfo {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
-        Ok(match buf.kind() {
+        Ok(match buf.kind_bare() {
             NL80211_BSS_BSSID => {
                 if payload.len() < ETH_ALEN {
                     return Err(format!(
@@ -205,22 +206,17 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211BssInfo {
                 bssid.copy_from_slice(&payload[..ETH_ALEN]);
                 Self::Bssid(bssid)
             }
-            NL80211_BSS_TSF => {
-                let err_msg =
-                    format!("Invalid NL80211_BSS_TSF value {payload:?}");
-                Self::Tsf(parse_u64(payload).context(err_msg)?)
-            }
-            NL80211_BSS_FREQUENCY => {
-                let err_msg =
-                    format!("Invalid NL80211_BSS_FREQUENCY value {payload:?}");
-                Self::Frequency(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_BSS_BEACON_INTERVAL => {
-                let err_msg = format!(
-                    "Invalid NL80211_BSS_BEACON_INTERVAL value {payload:?}"
-                );
-                Self::BeaconInterval(parse_u16(payload).context(err_msg)?)
-            }
+            NL80211_BSS_TSF => Self::Tsf(
+                parse_u64(payload).context("Invalid NL80211_BSS_TSF value")?,
+            ),
+            NL80211_BSS_FREQUENCY => Self::Frequency(
+                parse_u32(payload)
+                    .context("Invalid NL80211_BSS_FREQUENCY value")?,
+            ),
+            NL80211_BSS_BEACON_INTERVAL => Self::BeaconInterval(
+                parse_u16(payload)
+                    .context("Invalid NL80211_BSS_BEACON_INTERVAL value")?,
+            ),
             NL80211_BSS_CAPABILITY => {
                 Self::Capability(Ieee80211CapabilityInfo::parse(payload)?)
             }
@@ -233,56 +229,38 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211BssInfo {
             NL80211_BSS_PRESP_DATA => {
                 Self::RawProbeResponseInformationElements(payload.to_vec())
             }
-            NL80211_BSS_SIGNAL_MBM => {
-                let err_msg =
-                    format!("Invalid NL80211_BSS_SIGNAL_MBM value {payload:?}");
-                Self::SignalMbm(i32::from_ne_bytes(
-                    payload
-                        .try_into()
-                        .map_err(|e: std::array::TryFromSliceError| {
-                            DecodeError::from(e.to_string())
-                        })
-                        .context(err_msg)?,
-                ))
-            }
-            NL80211_BSS_SIGNAL_UNSPEC => {
-                let err_msg = format!(
-                    "Invalid NL80211_BSS_SIGNAL_UNSPEC value {payload:?}"
-                );
-                Self::SignalUnspec(parse_u8(payload).context(err_msg)?)
-            }
-            NL80211_BSS_STATUS => {
-                let err_msg =
-                    format!("Invalid NL80211_BSS_STATUS value {payload:?}");
-                Self::Status(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_BSS_SEEN_MS_AGO => {
-                let err_msg = format!(
-                    "Invalid NL80211_BSS_SEEN_MS_AGO value {payload:?}"
-                );
-                Self::SeenMsAgo(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_BSS_CHAN_WIDTH => {
-                let err_msg =
-                    format!("Invalid NL80211_BSS_CHAN_WIDTH value {payload:?}");
-                Self::ChanWidth(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_BSS_BEACON_TSF => {
-                let err_msg =
-                    format!("Invalid NL80211_BSS_BEACON_TSF value {payload:?}");
-                Self::BeaconTsf(parse_u64(payload).context(err_msg)?)
-            }
-            NL80211_BSS_LAST_SEEN_BOOTTIME => {
-                let err_msg = format!(
-                    "Invalid NL80211_BSS_LAST_SEEN_BOOTTIME value {payload:?}"
-                );
-                Self::LastSeenBootTime(parse_u64(payload).context(err_msg)?)
-            }
-            NL80211_BSS_FREQUENCY_OFFSET => {
-                Self::FrequencyOffset(parse_u32(payload).context(format!(
-                    "Invalid NL80211_BSS_FREQUENCY_OFFSET {payload:?}"
-                ))?)
-            }
+            NL80211_BSS_SIGNAL_MBM => Self::SignalMbm(
+                parse_i32(payload)
+                    .context("Invalid NL80211_BSS_SIGNAL_MBM value")?,
+            ),
+            NL80211_BSS_SIGNAL_UNSPEC => Self::SignalUnspec(
+                parse_u8(payload)
+                    .context("Invalid NL80211_BSS_SIGNAL_UNSPEC value")?,
+            ),
+            NL80211_BSS_STATUS => Self::Status(
+                parse_u32(payload)
+                    .context("Invalid NL80211_BSS_STATUS value")?,
+            ),
+            NL80211_BSS_SEEN_MS_AGO => Self::SeenMsAgo(
+                parse_u32(payload)
+                    .context("Invalid NL80211_BSS_SEEN_MS_AGO value")?,
+            ),
+            NL80211_BSS_CHAN_WIDTH => Self::ChanWidth(
+                parse_u32(payload)
+                    .context("Invalid NL80211_BSS_CHAN_WIDTH value")?,
+            ),
+            NL80211_BSS_BEACON_TSF => Self::BeaconTsf(
+                parse_u64(payload)
+                    .context("Invalid NL80211_BSS_BEACON_TSF value")?,
+            ),
+            NL80211_BSS_LAST_SEEN_BOOTTIME => Self::LastSeenBootTime(
+                parse_u64(payload)
+                    .context("Invalid NL80211_BSS_LAST_SEEN_BOOTTIME value")?,
+            ),
+            NL80211_BSS_FREQUENCY_OFFSET => Self::FrequencyOffset(
+                parse_u32(payload)
+                    .context("Invalid NL80211_BSS_FREQUENCY_OFFSET value")?,
+            ),
             NL80211_BSS_USE_FOR => {
                 Self::UseFor(Nl80211BssUseFor::parse(payload)?)
             }

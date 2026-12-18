@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: MIT
 
-use std::{convert::TryInto, fmt::Debug};
+use std::fmt::Debug;
 
 use netlink_packet_core::{
     append_bytes, append_i64, append_u16, append_u32, append_u64, append_u8,
-    parse_u16, parse_u32, parse_u64, parse_u8, DecodeError, DefaultNla,
-    Emitable, EncodeError, ErrorContext, Nla, NlaBuffer, NlasIterator,
-    Parseable,
+    parse_i64, parse_i8, parse_u16, parse_u32, parse_u64, parse_u8,
+    DecodeError, DefaultNla, EmitWriter, Emitable, EncodeError, ErrorContext,
+    Nla, NlaBuffer, Parseable, NLA_F_NESTED,
 };
 
 use super::Nl80211RateInfo;
-use crate::NestedNl80211TidStats;
 #[cfg(doc)]
 use crate::Nl80211Attr;
+use crate::Nl80211TidStatsEntry;
 
 const NL80211_STA_INFO_INACTIVE_TIME: u16 = 1;
 const NL80211_STA_INFO_RX_BYTES: u16 = 2;
@@ -59,11 +59,11 @@ const NL80211_STA_INFO_CONNECTED_TO_AS: u16 = 43;
 
 /// Station information
 ///
-/// These attribute types are used with [`Nl80211Attr::StationInfo`]
+/// These attribute types are used with [`Nl80211Attr::StaInfo`]
 /// when getting information about a station.
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
-pub enum Nl80211StationInfo {
+pub enum Nl80211StaInfo {
     /// Time since last activity (msecs)
     InactiveTime(u32),
     /// Total transmitted bytes (MPDU length)
@@ -106,11 +106,11 @@ pub enum Nl80211StationInfo {
     /// Peer link state for the station (see [`Nl80211PeerLinkState`])
     PeerLinkState(Nl80211PeerLinkState),
     /// Current station's view of BSS,
-    BssParam(Vec<Nl80211StationBssParam>),
+    BssParam(Vec<Nl80211StaBssParam>),
     /// Time since the station is last connected
     ConnectedTime(u32),
-    /// Contains a [Nl80211StationFlagUpdate]
-    StationFlags(Nl80211StationFlagUpdate),
+    /// Contains a [Nl80211StaFlagUpdate]
+    StaFlags(Nl80211StaFlagUpdate),
     /// Timing offset with respect to this station
     TimingOffset(i64),
     /// Local mesh station link-specific power mode
@@ -119,12 +119,12 @@ pub enum Nl80211StationInfo {
     PeerPowerMode(Nl80211MeshPowerMode),
     /// Neighbor mesh station power save mode towards non-peer station
     NonPeerPowerMode(Nl80211MeshPowerMode),
-    /// Per-chain signal strength of last PPDU. Contains a array of
-    /// signal strength attributes (dBm)
-    ChainSignal(Vec<i8>),
+    /// Per-chain signal strength of last PPDU, for the antenna chains it was
+    /// received on
+    ChainSignal(Vec<Nl80211ChainSignal>),
     /// Per-chain signal strength average. Same format as
-    /// [`Nl80211StationInfo::ChainSignal`]
-    ChainSignalAvg(Vec<i8>),
+    /// [`Nl80211StaInfo::ChainSignal`]
+    ChainSignalAvg(Vec<Nl80211ChainSignal>),
     /// Expected throughput considering also the 802.11 header (kbps)
     ExpectedThroughput(u32),
     /// Number of beacons received from this peer
@@ -133,11 +133,8 @@ pub enum Nl80211StationInfo {
     BeaconSignalAvg(i8),
     /// Count of times beacon loss was detected
     BeaconLoss(u32),
-    /// This is a nested attribute where each the inner attribute number is the
-    /// TID+1 and the special TID 16 (i.e. value 17) is used for non-QoS
-    /// frames; each one of those is again nested with &enum nl80211_tid_stats
-    /// attributes carrying the actual values.
-    TidStats(Vec<NestedNl80211TidStats>),
+    /// Per-TID statistics, including TID 16 for non-QoS frames
+    TidStats(Vec<Nl80211TidStatsEntry>),
     /// Aggregate PPDU duration for all frames sent to the station (usec)
     TxDuration(u64),
     /// Aggregate PPDU duration for all frames received from the station (usec)
@@ -160,140 +157,129 @@ pub enum Nl80211StationInfo {
     Other(DefaultNla),
 }
 
-impl Nla for Nl80211StationInfo {
+impl Nla for Nl80211StaInfo {
     fn kind(&self) -> u16 {
         match self {
-            Nl80211StationInfo::InactiveTime(_) => {
-                NL80211_STA_INFO_INACTIVE_TIME
-            }
-            Nl80211StationInfo::TxBytes(_) => NL80211_STA_INFO_TX_BYTES,
-            Nl80211StationInfo::RxBytes(_) => NL80211_STA_INFO_RX_BYTES,
-            Nl80211StationInfo::TxBytes64(_) => NL80211_STA_INFO_TX_BYTES64,
-            Nl80211StationInfo::RxBytes64(_) => NL80211_STA_INFO_RX_BYTES64,
-            Nl80211StationInfo::Signal(_) => NL80211_STA_INFO_SIGNAL,
-            Nl80211StationInfo::SignalAvg(_) => NL80211_STA_INFO_SIGNAL_AVG,
-            Nl80211StationInfo::TxBitrate(_) => NL80211_STA_INFO_TX_BITRATE,
-            Nl80211StationInfo::RxBitrate(_) => NL80211_STA_INFO_RX_BITRATE,
-            Nl80211StationInfo::TxPackets(_) => NL80211_STA_INFO_TX_PACKETS,
-            Nl80211StationInfo::RxPackets(_) => NL80211_STA_INFO_RX_PACKETS,
-            Nl80211StationInfo::RxMpdus(_) => NL80211_STA_INFO_RX_MPDUS,
-            Nl80211StationInfo::TxRetries(_) => NL80211_STA_INFO_TX_RETRIES,
-            Nl80211StationInfo::TxFailed(_) => NL80211_STA_INFO_TX_FAILED,
-            Nl80211StationInfo::RxDropMisc(_) => NL80211_STA_INFO_RX_DROP_MISC,
-            Nl80211StationInfo::FcsErrorCount(_) => {
+            Nl80211StaInfo::InactiveTime(_) => NL80211_STA_INFO_INACTIVE_TIME,
+            Nl80211StaInfo::TxBytes(_) => NL80211_STA_INFO_TX_BYTES,
+            Nl80211StaInfo::RxBytes(_) => NL80211_STA_INFO_RX_BYTES,
+            Nl80211StaInfo::TxBytes64(_) => NL80211_STA_INFO_TX_BYTES64,
+            Nl80211StaInfo::RxBytes64(_) => NL80211_STA_INFO_RX_BYTES64,
+            Nl80211StaInfo::Signal(_) => NL80211_STA_INFO_SIGNAL,
+            Nl80211StaInfo::SignalAvg(_) => NL80211_STA_INFO_SIGNAL_AVG,
+            Nl80211StaInfo::TxBitrate(_) => NL80211_STA_INFO_TX_BITRATE,
+            Nl80211StaInfo::RxBitrate(_) => NL80211_STA_INFO_RX_BITRATE,
+            Nl80211StaInfo::TxPackets(_) => NL80211_STA_INFO_TX_PACKETS,
+            Nl80211StaInfo::RxPackets(_) => NL80211_STA_INFO_RX_PACKETS,
+            Nl80211StaInfo::RxMpdus(_) => NL80211_STA_INFO_RX_MPDUS,
+            Nl80211StaInfo::TxRetries(_) => NL80211_STA_INFO_TX_RETRIES,
+            Nl80211StaInfo::TxFailed(_) => NL80211_STA_INFO_TX_FAILED,
+            Nl80211StaInfo::RxDropMisc(_) => NL80211_STA_INFO_RX_DROP_MISC,
+            Nl80211StaInfo::FcsErrorCount(_) => {
                 NL80211_STA_INFO_FCS_ERROR_COUNT
             }
-            Nl80211StationInfo::Llid(_) => NL80211_STA_INFO_LLID,
-            Nl80211StationInfo::Plid(_) => NL80211_STA_INFO_PLID,
-            Nl80211StationInfo::PeerLinkState(_) => {
-                NL80211_STA_INFO_PLINK_STATE
+            Nl80211StaInfo::Llid(_) => NL80211_STA_INFO_LLID,
+            Nl80211StaInfo::Plid(_) => NL80211_STA_INFO_PLID,
+            Nl80211StaInfo::PeerLinkState(_) => NL80211_STA_INFO_PLINK_STATE,
+            Nl80211StaInfo::BssParam(_) => {
+                NL80211_STA_INFO_BSS_PARAM | NLA_F_NESTED
             }
-            Nl80211StationInfo::BssParam(_) => NL80211_STA_INFO_BSS_PARAM,
-            Nl80211StationInfo::ConnectedTime(_) => {
-                NL80211_STA_INFO_CONNECTED_TIME
-            }
-            Nl80211StationInfo::StationFlags(_) => NL80211_STA_INFO_STA_FLAGS,
-            Nl80211StationInfo::TimingOffset(_) => NL80211_STA_INFO_T_OFFSET,
-            Nl80211StationInfo::LocalPowerMode(_) => NL80211_STA_INFO_LOCAL_PM,
-            Nl80211StationInfo::PeerPowerMode(_) => NL80211_STA_INFO_PEER_PM,
-            Nl80211StationInfo::NonPeerPowerMode(_) => {
-                NL80211_STA_INFO_NONPEER_PM
-            }
-            Nl80211StationInfo::ChainSignal(_) => NL80211_STA_INFO_CHAIN_SIGNAL,
-            Nl80211StationInfo::ChainSignalAvg(_) => {
+            Nl80211StaInfo::ConnectedTime(_) => NL80211_STA_INFO_CONNECTED_TIME,
+            Nl80211StaInfo::StaFlags(_) => NL80211_STA_INFO_STA_FLAGS,
+            Nl80211StaInfo::TimingOffset(_) => NL80211_STA_INFO_T_OFFSET,
+            Nl80211StaInfo::LocalPowerMode(_) => NL80211_STA_INFO_LOCAL_PM,
+            Nl80211StaInfo::PeerPowerMode(_) => NL80211_STA_INFO_PEER_PM,
+            Nl80211StaInfo::NonPeerPowerMode(_) => NL80211_STA_INFO_NONPEER_PM,
+            Nl80211StaInfo::ChainSignal(_) => NL80211_STA_INFO_CHAIN_SIGNAL,
+            Nl80211StaInfo::ChainSignalAvg(_) => {
                 NL80211_STA_INFO_CHAIN_SIGNAL_AVG
             }
-            Nl80211StationInfo::ExpectedThroughput(_) => {
+            Nl80211StaInfo::ExpectedThroughput(_) => {
                 NL80211_STA_INFO_EXPECTED_THROUGHPUT
             }
-            Nl80211StationInfo::BeaconRx(_) => NL80211_STA_INFO_BEACON_RX,
-            Nl80211StationInfo::BeaconSignalAvg(_) => {
+            Nl80211StaInfo::BeaconRx(_) => NL80211_STA_INFO_BEACON_RX,
+            Nl80211StaInfo::BeaconSignalAvg(_) => {
                 NL80211_STA_INFO_BEACON_SIGNAL_AVG
             }
-            Nl80211StationInfo::BeaconLoss(_) => NL80211_STA_INFO_BEACON_LOSS,
-            Nl80211StationInfo::TidStats(_) => NL80211_STA_INFO_TID_STATS,
-            Nl80211StationInfo::TxDuration(_) => NL80211_STA_INFO_TX_DURATION,
-            Nl80211StationInfo::RxDuration(_) => NL80211_STA_INFO_RX_DURATION,
-            Nl80211StationInfo::AckSignal(_) => NL80211_STA_INFO_ACK_SIGNAL,
-            Nl80211StationInfo::AckSignalAvg(_) => {
-                NL80211_STA_INFO_ACK_SIGNAL_AVG
+            Nl80211StaInfo::BeaconLoss(_) => NL80211_STA_INFO_BEACON_LOSS,
+            Nl80211StaInfo::TidStats(_) => {
+                NL80211_STA_INFO_TID_STATS | NLA_F_NESTED
             }
-            Nl80211StationInfo::ConnectedToGate(_) => {
+            Nl80211StaInfo::TxDuration(_) => NL80211_STA_INFO_TX_DURATION,
+            Nl80211StaInfo::RxDuration(_) => NL80211_STA_INFO_RX_DURATION,
+            Nl80211StaInfo::AckSignal(_) => NL80211_STA_INFO_ACK_SIGNAL,
+            Nl80211StaInfo::AckSignalAvg(_) => NL80211_STA_INFO_ACK_SIGNAL_AVG,
+            Nl80211StaInfo::ConnectedToGate(_) => {
                 NL80211_STA_INFO_CONNECTED_TO_GATE
             }
-            Nl80211StationInfo::AirtimeWeight(_) => {
-                NL80211_STA_INFO_AIRTIME_WEIGHT
-            }
-            Nl80211StationInfo::AirtimeLinkMetric(_) => {
+            Nl80211StaInfo::AirtimeWeight(_) => NL80211_STA_INFO_AIRTIME_WEIGHT,
+            Nl80211StaInfo::AirtimeLinkMetric(_) => {
                 NL80211_STA_INFO_AIRTIME_LINK_METRIC
             }
-            Nl80211StationInfo::AssociationAtBoottime(_) => {
+            Nl80211StaInfo::AssociationAtBoottime(_) => {
                 NL80211_STA_INFO_ASSOC_AT_BOOTTIME
             }
-            Nl80211StationInfo::ConnectedToAuthServer(_) => {
+            Nl80211StaInfo::ConnectedToAuthServer(_) => {
                 NL80211_STA_INFO_CONNECTED_TO_AS
             }
             Self::Other(attr) => attr.kind(),
         }
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
-            Nl80211StationInfo::Signal(d)
-            | Nl80211StationInfo::SignalAvg(d)
-            | Nl80211StationInfo::BeaconSignalAvg(d)
-            | Nl80211StationInfo::AckSignal(d)
-            | Nl80211StationInfo::AckSignalAvg(d) => append_u8(out, *d as u8),
-            Nl80211StationInfo::Llid(d)
-            | Nl80211StationInfo::Plid(d)
-            | Nl80211StationInfo::AirtimeWeight(d)
-            | Nl80211StationInfo::AirtimeLinkMetric(d) => append_u16(out, *d),
-            Nl80211StationInfo::InactiveTime(d)
-            | Nl80211StationInfo::TxBytes(d)
-            | Nl80211StationInfo::RxBytes(d)
-            | Nl80211StationInfo::TxPackets(d)
-            | Nl80211StationInfo::RxPackets(d)
-            | Nl80211StationInfo::RxMpdus(d)
-            | Nl80211StationInfo::TxRetries(d)
-            | Nl80211StationInfo::TxFailed(d)
-            | Nl80211StationInfo::FcsErrorCount(d)
-            | Nl80211StationInfo::ConnectedTime(d)
-            | Nl80211StationInfo::ExpectedThroughput(d)
-            | Nl80211StationInfo::BeaconLoss(d) => append_u32(out, *d),
-            Nl80211StationInfo::TxBytes64(d)
-            | Nl80211StationInfo::RxBytes64(d)
-            | Nl80211StationInfo::RxDropMisc(d)
-            | Nl80211StationInfo::BeaconRx(d)
-            | Nl80211StationInfo::TxDuration(d)
-            | Nl80211StationInfo::RxDuration(d)
-            | Nl80211StationInfo::AssociationAtBoottime(d) => {
-                append_u64(out, *d)
+            Nl80211StaInfo::Signal(d)
+            | Nl80211StaInfo::SignalAvg(d)
+            | Nl80211StaInfo::BeaconSignalAvg(d)
+            | Nl80211StaInfo::AckSignal(d)
+            | Nl80211StaInfo::AckSignalAvg(d) => append_u8(out, *d as u8),
+            Nl80211StaInfo::Llid(d)
+            | Nl80211StaInfo::Plid(d)
+            | Nl80211StaInfo::AirtimeWeight(d)
+            | Nl80211StaInfo::AirtimeLinkMetric(d) => append_u16(out, *d),
+            Nl80211StaInfo::InactiveTime(d)
+            | Nl80211StaInfo::TxBytes(d)
+            | Nl80211StaInfo::RxBytes(d)
+            | Nl80211StaInfo::TxPackets(d)
+            | Nl80211StaInfo::RxPackets(d)
+            | Nl80211StaInfo::RxMpdus(d)
+            | Nl80211StaInfo::TxRetries(d)
+            | Nl80211StaInfo::TxFailed(d)
+            | Nl80211StaInfo::FcsErrorCount(d)
+            | Nl80211StaInfo::ConnectedTime(d)
+            | Nl80211StaInfo::ExpectedThroughput(d)
+            | Nl80211StaInfo::BeaconLoss(d) => append_u32(out, *d),
+            Nl80211StaInfo::TxBytes64(d)
+            | Nl80211StaInfo::RxBytes64(d)
+            | Nl80211StaInfo::RxDropMisc(d)
+            | Nl80211StaInfo::BeaconRx(d)
+            | Nl80211StaInfo::TxDuration(d)
+            | Nl80211StaInfo::RxDuration(d)
+            | Nl80211StaInfo::AssociationAtBoottime(d) => append_u64(out, *d),
+            Nl80211StaInfo::TimingOffset(d) => append_i64(out, *d),
+            Nl80211StaInfo::TxBitrate(nlas)
+            | Nl80211StaInfo::RxBitrate(nlas) => {
+                nlas.as_slice().emit_nested(out)?
             }
-            Nl80211StationInfo::TimingOffset(d) => append_i64(out, *d),
-            Nl80211StationInfo::TxBitrate(nlas)
-            | Nl80211StationInfo::RxBitrate(nlas) => {
-                nlas.as_slice().emit(out)?
+            Nl80211StaInfo::PeerLinkState(d) => append_u8(out, (*d).into()),
+            Nl80211StaInfo::BssParam(nlas) => {
+                nlas.as_slice().emit_nested(out)?
             }
-            Nl80211StationInfo::PeerLinkState(d) => append_u8(out, (*d).into()),
-            Nl80211StationInfo::BssParam(nlas) => nlas.as_slice().emit(out)?,
-            Nl80211StationInfo::StationFlags(d) => {
-                append_u32(out, d.mask.bits());
-                append_u32(out, d.set.bits());
-            }
-            Nl80211StationInfo::LocalPowerMode(d)
-            | Nl80211StationInfo::PeerPowerMode(d)
-            | Nl80211StationInfo::NonPeerPowerMode(d) => {
+            Nl80211StaInfo::StaFlags(d) => d.emit_nested(out)?,
+            Nl80211StaInfo::LocalPowerMode(d)
+            | Nl80211StaInfo::PeerPowerMode(d)
+            | Nl80211StaInfo::NonPeerPowerMode(d) => {
                 append_u32(out, (*d).into())
             }
-            Nl80211StationInfo::ChainSignal(d)
-            | Nl80211StationInfo::ChainSignalAvg(d) => {
-                for signal in d {
-                    append_u8(out, *signal as u8);
-                }
+            Nl80211StaInfo::ChainSignal(d)
+            | Nl80211StaInfo::ChainSignalAvg(d) => {
+                d.as_slice().emit_nested(out)?
             }
-            Nl80211StationInfo::TidStats(nlas) => nlas.as_slice().emit(out)?,
-            Nl80211StationInfo::ConnectedToGate(d)
-            | Nl80211StationInfo::ConnectedToAuthServer(d) => {
+            Nl80211StaInfo::TidStats(nlas) => {
+                nlas.as_slice().emit_nested(out)?
+            }
+            Nl80211StaInfo::ConnectedToGate(d)
+            | Nl80211StaInfo::ConnectedToAuthServer(d) => {
                 append_u8(out, (*d).into())
             }
             Self::Other(attr) => append_bytes(out, attr.value()),
@@ -302,334 +288,230 @@ impl Nla for Nl80211StationInfo {
     }
 }
 
-impl<'a> Parseable<NlaBuffer<'a>> for Nl80211StationInfo {
-    fn parse(
-        buf: &NlaBuffer<'a>,
-    ) -> Result<Self, netlink_packet_core::DecodeError> {
+impl<'a> Parseable<NlaBuffer<'a>> for Nl80211StaInfo {
+    fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
-        Ok(match buf.kind() {
-            NL80211_STA_INFO_INACTIVE_TIME => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_INACTIVE_TIME value {payload:?}"
-                );
-                Self::InactiveTime(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_STA_INFO_RX_BYTES => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_RX_BYTES value {payload:?}"
-                );
-                Self::RxBytes(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_STA_INFO_TX_BYTES => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_TX_BYTES value {payload:?}"
-                );
-                Self::TxBytes(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_STA_INFO_LLID => {
-                let err_msg =
-                    format!("Invalid NL80211_STA_INFO_LLID value {payload:?}");
-                Self::Llid(parse_u16(payload).context(err_msg)?)
-            }
-            NL80211_STA_INFO_PLID => {
-                let err_msg =
-                    format!("Invalid NL80211_STA_INFO_PLID value {payload:?}");
-                Self::Plid(parse_u16(payload).context(err_msg)?)
-            }
-            NL80211_STA_INFO_PLINK_STATE => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_PLINK_STATE value {payload:?}"
-                );
-                Self::PeerLinkState(parse_u8(payload).context(err_msg)?.into())
-            }
-            NL80211_STA_INFO_SIGNAL => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_SIGNAL value {payload:?}"
-                );
-                Self::Signal(parse_u8(payload).context(err_msg)? as i8)
-            }
-            NL80211_STA_INFO_TX_BITRATE => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_TX_BITRATE value {payload:?}"
-                );
-                let mut nlas = Vec::new();
-                for nla in
-                    NlasIterator::new(payload).context(err_msg.clone())?
-                {
-                    nlas.push(
-                        Nl80211RateInfo::parse(&nla)
-                            .context(err_msg.clone())?,
-                    );
-                }
-                Self::TxBitrate(nlas)
-            }
-            NL80211_STA_INFO_RX_PACKETS => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_RX_PACKETS value {payload:?}"
-                );
-                Self::RxPackets(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_STA_INFO_TX_PACKETS => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_TX_PACKETS value {payload:?}"
-                );
-                Self::TxPackets(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_STA_INFO_TX_RETRIES => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_TX_RETRIES value {payload:?}"
-                );
-                Self::TxRetries(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_STA_INFO_TX_FAILED => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_TX_FAILED value {payload:?}"
-                );
-                Self::TxFailed(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_STA_INFO_SIGNAL_AVG => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_SIGNAL_AVG value {payload:?}"
-                );
-                Self::SignalAvg(parse_u8(payload).context(err_msg)? as i8)
-            }
-            NL80211_STA_INFO_RX_BITRATE => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_RX_BITRATE value {payload:?}"
-                );
-                let mut nlas = Vec::new();
-                for nla in
-                    NlasIterator::new(payload).context(err_msg.clone())?
-                {
-                    nlas.push(
-                        Nl80211RateInfo::parse(&nla)
-                            .context(err_msg.clone())?,
-                    );
-                }
-                Self::RxBitrate(nlas)
-            }
-            NL80211_STA_INFO_BSS_PARAM => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_BSS_PARAM value {payload:?}"
-                );
-                let mut nlas = Vec::new();
-                for nla in
-                    NlasIterator::new(payload).context(err_msg.clone())?
-                {
-                    nlas.push(
-                        Nl80211StationBssParam::parse(&nla)
-                            .context(err_msg.clone())?,
-                    );
-                }
-                Self::BssParam(nlas)
-            }
-            NL80211_STA_INFO_CONNECTED_TIME => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_CONNECTED_TIME value {payload:?}"
-                );
-                Self::ConnectedTime(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_STA_INFO_STA_FLAGS => {
-                Self::StationFlags(if payload.len() == 8 {
-                    let err_msg = format!(
-                        "Invalid NL80211_STA_INFO_STA_FLAGS value {payload:?}"
-                    );
-                    let mask =
-                        parse_u32(&payload[0..4]).context(err_msg.clone())?;
-                    let set = parse_u32(&payload[4..8]).context(err_msg)?;
-                    Nl80211StationFlagUpdate {
-                        mask: Nl80211StationFlags::from_bits_retain(mask),
-                        set: Nl80211StationFlags::from_bits_retain(set),
-                    }
-                } else {
-                    return Err(format!(
-                        "Invalid length of NL80211_STA_INFO_STA_FLAGS, \
-                         expected length {} got {:?}",
-                        8, payload
-                    )
-                    .into());
-                })
-            }
-            NL80211_STA_INFO_BEACON_LOSS => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_BEACON_LOSS value {payload:?}"
-                );
-                Self::BeaconLoss(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_STA_INFO_T_OFFSET => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_T_OFFSET value {payload:?}"
-                );
-                Self::TimingOffset(i64::from_ne_bytes(
-                    payload
-                        .try_into()
-                        .map_err(|e: std::array::TryFromSliceError| {
-                            DecodeError::from(e.to_string())
-                        })
-                        .context(err_msg)?,
-                ))
-            }
-            NL80211_STA_INFO_LOCAL_PM => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_LOCAL_PM value {payload:?}"
-                );
-                Self::LocalPowerMode(
-                    parse_u32(payload).context(err_msg)?.into(),
-                )
-            }
-            NL80211_STA_INFO_PEER_PM => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_PEER_PM value {payload:?}"
-                );
-                Self::PeerPowerMode(parse_u32(payload).context(err_msg)?.into())
-            }
-            NL80211_STA_INFO_NONPEER_PM => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_NONPEER_PM value {payload:?}"
-                );
-                Self::NonPeerPowerMode(
-                    parse_u32(payload).context(err_msg)?.into(),
-                )
-            }
-            NL80211_STA_INFO_RX_BYTES64 => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_RX_BYTES64 value {payload:?}"
-                );
-                Self::RxBytes64(parse_u64(payload).context(err_msg)?)
-            }
-            NL80211_STA_INFO_TX_BYTES64 => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_TX_BYTES64 value {payload:?}"
-                );
-                Self::TxBytes64(parse_u64(payload).context(err_msg)?)
-            }
-            NL80211_STA_INFO_CHAIN_SIGNAL => {
-                Self::ChainSignal(payload.iter().map(|d| *d as i8).collect())
-            }
-            NL80211_STA_INFO_CHAIN_SIGNAL_AVG => {
-                Self::ChainSignalAvg(payload.iter().map(|d| *d as i8).collect())
-            }
+        Ok(match buf.kind_bare() {
+            NL80211_STA_INFO_INACTIVE_TIME => Self::InactiveTime(
+                parse_u32(payload)
+                    .context("Invalid NL80211_STA_INFO_INACTIVE_TIME value")?,
+            ),
+            NL80211_STA_INFO_RX_BYTES => Self::RxBytes(
+                parse_u32(payload)
+                    .context("Invalid NL80211_STA_INFO_RX_BYTES value")?,
+            ),
+            NL80211_STA_INFO_TX_BYTES => Self::TxBytes(
+                parse_u32(payload)
+                    .context("Invalid NL80211_STA_INFO_TX_BYTES value")?,
+            ),
+            NL80211_STA_INFO_LLID => Self::Llid(
+                parse_u16(payload)
+                    .context("Invalid NL80211_STA_INFO_LLID value")?,
+            ),
+            NL80211_STA_INFO_PLID => Self::Plid(
+                parse_u16(payload)
+                    .context("Invalid NL80211_STA_INFO_PLID value")?,
+            ),
+            NL80211_STA_INFO_PLINK_STATE => Self::PeerLinkState(
+                parse_u8(payload)
+                    .context("Invalid NL80211_STA_INFO_PLINK_STATE value")?
+                    .into(),
+            ),
+            NL80211_STA_INFO_SIGNAL => Self::Signal(
+                parse_i8(payload)
+                    .context("Invalid NL80211_STA_INFO_SIGNAL value")?,
+            ),
+            NL80211_STA_INFO_TX_BITRATE => Self::TxBitrate(
+                Vec::parse(payload)
+                    .context("Invalid NL80211_STA_INFO_TX_BITRATE")?,
+            ),
+            NL80211_STA_INFO_RX_PACKETS => Self::RxPackets(
+                parse_u32(payload)
+                    .context("Invalid NL80211_STA_INFO_RX_PACKETS value")?,
+            ),
+            NL80211_STA_INFO_TX_PACKETS => Self::TxPackets(
+                parse_u32(payload)
+                    .context("Invalid NL80211_STA_INFO_TX_PACKETS value")?,
+            ),
+            NL80211_STA_INFO_TX_RETRIES => Self::TxRetries(
+                parse_u32(payload)
+                    .context("Invalid NL80211_STA_INFO_TX_RETRIES value")?,
+            ),
+            NL80211_STA_INFO_TX_FAILED => Self::TxFailed(
+                parse_u32(payload)
+                    .context("Invalid NL80211_STA_INFO_TX_FAILED value")?,
+            ),
+            NL80211_STA_INFO_SIGNAL_AVG => Self::SignalAvg(
+                parse_i8(payload)
+                    .context("Invalid NL80211_STA_INFO_SIGNAL_AVG value")?,
+            ),
+            NL80211_STA_INFO_RX_BITRATE => Self::RxBitrate(
+                Vec::parse(payload)
+                    .context("Invalid NL80211_STA_INFO_RX_BITRATE")?,
+            ),
+            NL80211_STA_INFO_BSS_PARAM => Self::BssParam(
+                Vec::parse(payload)
+                    .context("Invalid NL80211_STA_INFO_BSS_PARAM")?,
+            ),
+            NL80211_STA_INFO_CONNECTED_TIME => Self::ConnectedTime(
+                parse_u32(payload)
+                    .context("Invalid NL80211_STA_INFO_CONNECTED_TIME value")?,
+            ),
+            NL80211_STA_INFO_STA_FLAGS => Self::StaFlags(
+                Nl80211StaFlagUpdate::parse(payload)
+                    .context("Invalid NL80211_STA_INFO_STA_FLAGS value")?,
+            ),
+            NL80211_STA_INFO_BEACON_LOSS => Self::BeaconLoss(
+                parse_u32(payload)
+                    .context("Invalid NL80211_STA_INFO_BEACON_LOSS value")?,
+            ),
+            NL80211_STA_INFO_T_OFFSET => Self::TimingOffset(
+                parse_i64(payload)
+                    .context("Invalid NL80211_STA_INFO_T_OFFSET value")?,
+            ),
+            NL80211_STA_INFO_LOCAL_PM => Self::LocalPowerMode(
+                parse_u32(payload)
+                    .context("Invalid NL80211_STA_INFO_LOCAL_PM value")?
+                    .into(),
+            ),
+            NL80211_STA_INFO_PEER_PM => Self::PeerPowerMode(
+                parse_u32(payload)
+                    .context("Invalid NL80211_STA_INFO_PEER_PM value")?
+                    .into(),
+            ),
+            NL80211_STA_INFO_NONPEER_PM => Self::NonPeerPowerMode(
+                parse_u32(payload)
+                    .context("Invalid NL80211_STA_INFO_NONPEER_PM value")?
+                    .into(),
+            ),
+            NL80211_STA_INFO_RX_BYTES64 => Self::RxBytes64(
+                parse_u64(payload)
+                    .context("Invalid NL80211_STA_INFO_RX_BYTES64 value")?,
+            ),
+            NL80211_STA_INFO_TX_BYTES64 => Self::TxBytes64(
+                parse_u64(payload)
+                    .context("Invalid NL80211_STA_INFO_TX_BYTES64 value")?,
+            ),
+            NL80211_STA_INFO_CHAIN_SIGNAL => Self::ChainSignal(
+                Vec::parse(payload)
+                    .context("Invalid NL80211_STA_INFO_CHAIN_SIGNAL")?,
+            ),
+            NL80211_STA_INFO_CHAIN_SIGNAL_AVG => Self::ChainSignalAvg(
+                Vec::parse(payload)
+                    .context("Invalid NL80211_STA_INFO_CHAIN_SIGNAL_AVG")?,
+            ),
             NL80211_STA_INFO_EXPECTED_THROUGHPUT => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_EXPECTED_THROUGHPUT value \
-                     {payload:?}"
-                );
-                Self::ExpectedThroughput(parse_u32(payload).context(err_msg)?)
+                Self::ExpectedThroughput(parse_u32(payload).context(
+                    "Invalid NL80211_STA_INFO_EXPECTED_THROUGHPUT value",
+                )?)
             }
-            NL80211_STA_INFO_RX_DROP_MISC => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_RX_DROP_MISC value {payload:?}"
-                );
-                Self::RxDropMisc(parse_u64(payload).context(err_msg)?)
-            }
-            NL80211_STA_INFO_BEACON_RX => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_BEACON_RX value {payload:?}"
-                );
-                Self::BeaconRx(parse_u64(payload).context(err_msg)?)
-            }
+            NL80211_STA_INFO_RX_DROP_MISC => Self::RxDropMisc(
+                parse_u64(payload)
+                    .context("Invalid NL80211_STA_INFO_RX_DROP_MISC value")?,
+            ),
+            NL80211_STA_INFO_BEACON_RX => Self::BeaconRx(
+                parse_u64(payload)
+                    .context("Invalid NL80211_STA_INFO_BEACON_RX value")?,
+            ),
             NL80211_STA_INFO_BEACON_SIGNAL_AVG => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_BEACON_SIGNAL_AVG value \
-                     {payload:?}"
-                );
-                Self::BeaconSignalAvg(parse_u8(payload).context(err_msg)? as i8)
+                Self::BeaconSignalAvg(parse_i8(payload).context(
+                    "Invalid NL80211_STA_INFO_BEACON_SIGNAL_AVG value",
+                )?)
             }
-            NL80211_STA_INFO_TID_STATS => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_TID_STATS value {payload:?}"
-                );
-                let mut nlas = Vec::new();
-                for nla in
-                    NlasIterator::new(payload).context(err_msg.clone())?
-                {
-                    nlas.push(
-                        NestedNl80211TidStats::parse(&nla)
-                            .context(err_msg.clone())?,
-                    );
-                }
-                Self::TidStats(nlas)
-            }
-            NL80211_STA_INFO_RX_DURATION => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_RX_DURATION value {payload:?}"
-                );
-                Self::RxDuration(parse_u64(payload).context(err_msg)?)
-            }
-            NL80211_STA_INFO_ACK_SIGNAL => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_ACK_SIGNAL value {payload:?}"
-                );
-                Self::AckSignal(parse_u8(payload).context(err_msg)? as i8)
-            }
-            NL80211_STA_INFO_ACK_SIGNAL_AVG => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_ACK_SIGNAL_AVG value {payload:?}"
-                );
-                Self::AckSignalAvg(
-                    *payload.first().ok_or(DecodeError::from(err_msg))? as i8,
-                )
-            }
-            NL80211_STA_INFO_RX_MPDUS => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_RX_MPDUS value {payload:?}"
-                );
-                Self::RxMpdus(parse_u32(payload).context(err_msg)?)
-            }
+            NL80211_STA_INFO_TID_STATS => Self::TidStats(
+                Vec::<Nl80211TidStatsEntry>::parse(buf)
+                    .context("Invalid NL80211_STA_INFO_TID_STATS value")?,
+            ),
+            NL80211_STA_INFO_RX_DURATION => Self::RxDuration(
+                parse_u64(payload)
+                    .context("Invalid NL80211_STA_INFO_RX_DURATION value")?,
+            ),
+            NL80211_STA_INFO_ACK_SIGNAL => Self::AckSignal(
+                parse_i8(payload)
+                    .context("Invalid NL80211_STA_INFO_ACK_SIGNAL value")?,
+            ),
+            NL80211_STA_INFO_ACK_SIGNAL_AVG => Self::AckSignalAvg(
+                parse_i8(payload)
+                    .context("Invalid NL80211_STA_INFO_ACK_SIGNAL_AVG value")?,
+            ),
+            NL80211_STA_INFO_RX_MPDUS => Self::RxMpdus(
+                parse_u32(payload)
+                    .context("Invalid NL80211_STA_INFO_RX_MPDUS value")?,
+            ),
             NL80211_STA_INFO_FCS_ERROR_COUNT => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_FCS_ERROR_COUNT value \
-                     {payload:?}"
-                );
-                Self::FcsErrorCount(parse_u32(payload).context(err_msg)?)
+                Self::FcsErrorCount(parse_u32(payload).context(
+                    "Invalid NL80211_STA_INFO_FCS_ERROR_COUNT value",
+                )?)
             }
-            NL80211_STA_INFO_CONNECTED_TO_GATE => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_CONNECTED_TO_GATE value \
-                     {payload:?}"
-                );
-                Self::ConnectedToGate(parse_u8(payload).context(err_msg)? == 1)
-            }
-            NL80211_STA_INFO_TX_DURATION => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_TX_DURATION value {payload:?}"
-                );
-                Self::TxDuration(parse_u64(payload).context(err_msg)?)
-            }
-            NL80211_STA_INFO_AIRTIME_WEIGHT => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_AIRTIME_WEIGHT value {payload:?}"
-                );
-                Self::AirtimeWeight(parse_u16(payload).context(err_msg)?)
-            }
+            NL80211_STA_INFO_CONNECTED_TO_GATE => Self::ConnectedToGate(
+                parse_u8(payload).context(
+                    "Invalid NL80211_STA_INFO_CONNECTED_TO_GATE value",
+                )? == 1,
+            ),
+            NL80211_STA_INFO_TX_DURATION => Self::TxDuration(
+                parse_u64(payload)
+                    .context("Invalid NL80211_STA_INFO_TX_DURATION value")?,
+            ),
+            NL80211_STA_INFO_AIRTIME_WEIGHT => Self::AirtimeWeight(
+                parse_u16(payload)
+                    .context("Invalid NL80211_STA_INFO_AIRTIME_WEIGHT value")?,
+            ),
             NL80211_STA_INFO_AIRTIME_LINK_METRIC => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_AIRTIME_LINK_METRIC value \
-                     {payload:?}"
-                );
-                Self::AirtimeLinkMetric(parse_u16(payload).context(err_msg)?)
+                Self::AirtimeLinkMetric(parse_u16(payload).context(
+                    "Invalid NL80211_STA_INFO_AIRTIME_LINK_METRIC value",
+                )?)
             }
             NL80211_STA_INFO_ASSOC_AT_BOOTTIME => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_ASSOC_AT_BOOTTIME value \
-                     {payload:?}"
-                );
-                Self::AssociationAtBoottime(
-                    parse_u64(payload).context(err_msg)?,
-                )
+                Self::AssociationAtBoottime(parse_u64(payload).context(
+                    "Invalid NL80211_STA_INFO_ASSOC_AT_BOOTTIME value",
+                )?)
             }
-            NL80211_STA_INFO_CONNECTED_TO_AS => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_CONNECTED_TO_AS value \
-                     {payload:?}"
-                );
-                Self::ConnectedToAuthServer(
-                    parse_u8(payload).context(err_msg)? == 1,
-                )
-            }
+            NL80211_STA_INFO_CONNECTED_TO_AS => Self::ConnectedToAuthServer(
+                parse_u8(payload).context(
+                    "Invalid NL80211_STA_INFO_CONNECTED_TO_AS value",
+                )? == 1,
+            ),
             _ => Self::Other(
                 DefaultNla::parse(buf).context("invalid NLA (unknown kind)")?,
             ),
+        })
+    }
+}
+
+/// Signal strength of one antenna chain in [`Nl80211StaInfo::ChainSignal`]
+/// and [`Nl80211StaInfo::ChainSignalAvg`]
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub struct Nl80211ChainSignal {
+    /// Antenna chain number, from 0
+    pub chain: u8,
+    /// Signal strength (dBm)
+    pub signal: i8,
+}
+
+// The kernel reports the signal of each antenna chain in an attribute of the
+// chain number, and skips the chains a frame was not received on.
+impl Nla for Nl80211ChainSignal {
+    fn kind(&self) -> u16 {
+        u16::from(self.chain)
+    }
+
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        append_u8(out, self.signal as u8);
+        Ok(())
+    }
+}
+
+impl<'a> Parseable<NlaBuffer<'a>> for Nl80211ChainSignal {
+    fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
+        let kind = buf.kind_bare();
+        let chain = u8::try_from(kind).map_err(|_| {
+            DecodeError::from(format!("Invalid antenna chain number {kind}"))
+        })?;
+        Ok(Self {
+            chain,
+            signal: parse_i8(buf.value()).with_context(|| {
+                format!("Invalid signal of antenna chain {chain}")
+            })?,
         })
     }
 }
@@ -703,11 +585,11 @@ const NL80211_STA_BSS_PARAM_BEACON_INTERVAL: u16 = 5;
 
 /// BSS information collected by station
 ///
-/// These attribute types are used with [`Nl80211StationInfo::BssParam`]
+/// These attribute types are used with [`Nl80211StaInfo::BssParam`]
 /// when getting information about the bitrate of a station.
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
-pub enum Nl80211StationBssParam {
+pub enum Nl80211StaBssParam {
     CtsProtection,
     ShortPreamble,
     ShortSlotTime,
@@ -718,7 +600,7 @@ pub enum Nl80211StationBssParam {
     Other(DefaultNla),
 }
 
-impl Nla for Nl80211StationBssParam {
+impl Nla for Nl80211StaBssParam {
     fn kind(&self) -> u16 {
         match self {
             Self::CtsProtection => NL80211_STA_BSS_PARAM_CTS_PROT,
@@ -730,7 +612,7 @@ impl Nla for Nl80211StationBssParam {
         }
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
             Self::CtsProtection | Self::ShortPreamble | Self::ShortSlotTime => {
             }
@@ -742,28 +624,22 @@ impl Nla for Nl80211StationBssParam {
     }
 }
 
-impl<'a> Parseable<NlaBuffer<'a>> for Nl80211StationBssParam {
-    fn parse(
-        buf: &NlaBuffer<'a>,
-    ) -> Result<Self, netlink_packet_core::DecodeError> {
+impl<'a> Parseable<NlaBuffer<'a>> for Nl80211StaBssParam {
+    fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
-        Ok(match buf.kind() {
+        Ok(match buf.kind_bare() {
             NL80211_STA_BSS_PARAM_CTS_PROT => Self::CtsProtection,
             NL80211_STA_BSS_PARAM_SHORT_PREAMBLE => Self::ShortPreamble,
             NL80211_STA_BSS_PARAM_SHORT_SLOT_TIME => Self::ShortSlotTime,
             NL80211_STA_BSS_PARAM_DTIM_PERIOD => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_BSS_PARAM_DTIM_PERIOD value \
-                     {payload:?}"
-                );
-                Self::DtimPeriod(parse_u8(payload).context(err_msg)?)
+                Self::DtimPeriod(parse_u8(payload).context(
+                    "Invalid NL80211_STA_BSS_PARAM_DTIM_PERIOD value",
+                )?)
             }
             NL80211_STA_BSS_PARAM_BEACON_INTERVAL => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_BSS_PARAM_BEACON_INTERVAL value \
-                     {payload:?}"
-                );
-                Self::BeaconInterval(parse_u16(payload).context(err_msg)?)
+                Self::BeaconInterval(parse_u16(payload).context(
+                    "Invalid NL80211_STA_BSS_PARAM_BEACON_INTERVAL value",
+                )?)
             }
             _ => Self::Other(
                 DefaultNla::parse(buf).context("invalid NLA (unknown kind)")?,
@@ -772,12 +648,37 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211StationBssParam {
     }
 }
 
+/// Station flags to change, in [`Nl80211Attr::StaFlags2`] and
+/// [`Nl80211StaInfo::StaFlags`]
 #[derive(Debug, PartialEq, Eq, Clone)]
-pub struct Nl80211StationFlagUpdate {
+pub struct Nl80211StaFlagUpdate {
     /// Mask of station flags to set
-    pub mask: Nl80211StationFlags,
+    pub mask: Nl80211StaFlags,
     /// Which values to set them to
-    pub set: Nl80211StationFlags,
+    pub set: Nl80211StaFlags,
+}
+
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Nl80211StaFlagUpdate {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let buf = buf.as_ref();
+        if buf.len() != 8 {
+            return Err(DecodeError::from(format!(
+                "Invalid station flag update, expecting 8 octets, got {buf:?}"
+            )));
+        }
+        Ok(Self {
+            mask: Nl80211StaFlags::from_bits_retain(parse_u32(&buf[..4])?),
+            set: Nl80211StaFlags::from_bits_retain(parse_u32(&buf[4..])?),
+        })
+    }
+}
+
+impl Emitable for Nl80211StaFlagUpdate {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        append_u32(out, self.mask.bits());
+        append_u32(out, self.set.bits());
+        Ok(())
+    }
 }
 
 const NL80211_STA_FLAG_AUTHORIZED: u32 = 1 << 1;
@@ -794,7 +695,7 @@ bitflags::bitflags! {
     /// what to use
     #[derive(Debug, Default, PartialEq, Eq, Clone, Copy)]
     #[non_exhaustive]
-    pub struct Nl80211StationFlags: u32 {
+    pub struct Nl80211StaFlags: u32 {
         /// Station is authorized (802.1X)
         const Authorized = NL80211_STA_FLAG_AUTHORIZED;
         /// Station is capable of receiving frames with short barker preamble
@@ -820,7 +721,7 @@ bitflags::bitflags! {
     }
 }
 
-impl std::fmt::Display for Nl80211StationFlags {
+impl std::fmt::Display for Nl80211StaFlags {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match *self {
             Self::Authorized => write!(f, "AUTHORIZED"),

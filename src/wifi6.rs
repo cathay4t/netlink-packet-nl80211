@@ -3,10 +3,10 @@
 // Hold WIFI6 (802.11ax) specific data types.
 
 use netlink_packet_core::{
-    append_bytes, append_u8, DecodeError, Emitable, EncodeError, Parseable,
+    append_bytes, DecodeError, EmitWriter, Emitable, EncodeError, Parseable,
 };
 
-use crate::bytes::{append_u16_le, get_bit, get_bits_as_u8};
+use crate::bytes::{append_u16_le, get_bit, get_bits_as_u8, parse_array};
 
 const HE_MAC_CAP_INFO_LEN: usize = 6;
 
@@ -18,16 +18,6 @@ pub struct Ieee80211HeMacCapInfo(pub [u8; HE_MAC_CAP_INFO_LEN]);
 
 impl Ieee80211HeMacCapInfo {
     pub const LENGTH: usize = HE_MAC_CAP_INFO_LEN;
-
-    pub fn new(value: &[u8]) -> Self {
-        let mut data = [0u8; Self::LENGTH];
-        if value.len() > Self::LENGTH {
-            data.copy_from_slice(&value[..Self::LENGTH]);
-        } else {
-            data[..value.len()].copy_from_slice(value)
-        }
-        Self(data)
-    }
 
     pub fn htc_he_support(&self) -> bool {
         get_bit(&self.0, 0)
@@ -140,8 +130,15 @@ impl Ieee80211HeMacCapInfo {
     }
 }
 
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211HeMacCapInfo {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        parse_array(buf.as_ref(), "HE MAC Capabilities Information field")
+            .map(Self)
+    }
+}
+
 impl Emitable for Ieee80211HeMacCapInfo {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_bytes(out, &self.0);
         Ok(())
     }
@@ -158,16 +155,6 @@ pub struct Ieee80211HePhyCapInfo(pub [u8; HE_PHY_CAP_INFO_LEN]);
 impl Ieee80211HePhyCapInfo {
     pub const LENGTH: usize = HE_PHY_CAP_INFO_LEN;
 
-    pub fn new(value: &[u8]) -> Self {
-        let mut data = [0u8; Self::LENGTH];
-        if value.len() > Self::LENGTH {
-            data.copy_from_slice(&value[..Self::LENGTH]);
-        } else {
-            data[..value.len()].copy_from_slice(value)
-        }
-        Self(data)
-    }
-
     pub fn supported_channel_width_set(&self) -> u8 {
         get_bits_as_u8(&self.0, 1, 7)
     }
@@ -175,8 +162,15 @@ impl Ieee80211HePhyCapInfo {
     // TODO: Add all fields as functions by checking 802.11ax-2021
 }
 
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211HePhyCapInfo {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        parse_array(buf.as_ref(), "HE PHY Capabilities Information field")
+            .map(Self)
+    }
+}
+
 impl Emitable for Ieee80211HePhyCapInfo {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_bytes(out, &self.0);
         Ok(())
     }
@@ -190,7 +184,6 @@ const NL80211_HE_MCS_NSS_SUPP_LEN: usize = 12;
 /// The IEEE standard indicates the size is 4, 8, or 12. The kernel
 /// struct is `struct ieee80211_he_mcs_nss_supp` which is always size 12.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
-#[non_exhaustive]
 pub struct Ieee80211HeMcsNssSupp {
     /// Rx MCS map 2 bits for each stream, total 8 streams, for channel widths
     /// less than 80MHz.
@@ -217,7 +210,7 @@ impl Ieee80211HeMcsNssSupp {
 }
 
 impl Emitable for Ieee80211HeMcsNssSupp {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u16_le(out, self.rx_mcs_80);
         append_u16_le(out, self.tx_mcs_80);
         append_u16_le(out, self.rx_mcs_160);
@@ -274,16 +267,6 @@ pub struct Ieee80211HePpeThreshold(pub [u8; IEEE80211_HE_PPE_THRES_MAX_LEN]);
 impl Ieee80211HePpeThreshold {
     pub const LENGTH: usize = IEEE80211_HE_PPE_THRES_MAX_LEN;
 
-    pub fn new(value: &[u8]) -> Self {
-        let mut data = [0u8; Self::LENGTH];
-        if value.len() > Self::LENGTH {
-            data.copy_from_slice(&value[..Self::LENGTH]);
-        } else {
-            data[..value.len()].copy_from_slice(value)
-        }
-        Self(data)
-    }
-
     pub fn nsts(&self) -> u8 {
         get_bits_as_u8(&self.0, 0, 2)
     }
@@ -295,8 +278,14 @@ impl Ieee80211HePpeThreshold {
     // TODO, add iterator to access thresholds
 }
 
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211HePpeThreshold {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        parse_array(buf.as_ref(), "HE PPE Thresholds field").map(Self)
+    }
+}
+
 impl Emitable for Ieee80211HePpeThreshold {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_bytes(out, &self.0);
         Ok(())
     }
@@ -321,16 +310,6 @@ pub struct Ieee80211He6GhzCapa(pub [u8; IEEE80211_HE_6GHZ_CAP_LEN]);
 
 impl Ieee80211He6GhzCapa {
     pub const LENGTH: usize = IEEE80211_HE_6GHZ_CAP_LEN;
-
-    pub fn new(value: &[u8]) -> Self {
-        let mut data = [0u8; Self::LENGTH];
-        if value.len() > Self::LENGTH {
-            data.copy_from_slice(&value[..Self::LENGTH]);
-        } else {
-            data[..value.len()].copy_from_slice(value)
-        }
-        Self(data)
-    }
 
     pub fn minimum_mpdu_start_spacing(&self) -> u8 {
         get_bits_as_u8(&self.0, 0, 2)
@@ -361,17 +340,28 @@ impl Ieee80211He6GhzCapa {
     }
 }
 
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211He6GhzCapa {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        parse_array(
+            buf.as_ref(),
+            "HE 6 GHz Band Capabilities Information field",
+        )
+        .map(Self)
+    }
+}
+
 impl Emitable for Ieee80211He6GhzCapa {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_bytes(out, &self.0);
         Ok(())
     }
 }
 
-const ELEMENT_ID_EXTENSION_HE_CAP: u8 = 35;
-
-/// IEEE 802-11 2024: 9.4.2.247 HE Capabilities element
+/// HE Capabilities element, IEEE 802.11-2024 9.4.2.247, without its Element
+/// ID, Length and Element ID Extension fields: the layout of
+/// `NL80211_ATTR_HE_CAPABILITY`.
 #[derive(Debug, PartialEq, Eq, Clone)]
+#[non_exhaustive]
 pub struct Ieee80211ElementHeCap {
     /// HE MAC Capabilities Info
     pub mac_caps: Ieee80211HeMacCapInfo,
@@ -384,9 +374,23 @@ pub struct Ieee80211ElementHeCap {
 }
 
 impl Ieee80211ElementHeCap {
-    // Valid size is from 22 to 55 (including the optional PPE Thresholds
+    // Valid size is from 21 to 54 (including the optional PPE Thresholds
     // field, which is at most 25 octets).
-    pub const LENGTH: usize = 22;
+    pub const LENGTH: usize = 21;
+
+    pub fn new(
+        mac_caps: Ieee80211HeMacCapInfo,
+        phy_caps: Ieee80211HePhyCapInfo,
+        mcs_nss_set: Ieee80211HeMcsNssSupp,
+        ppe_thresholds: Option<Vec<u8>>,
+    ) -> Self {
+        Self {
+            mac_caps,
+            phy_caps,
+            mcs_nss_set,
+            ppe_thresholds,
+        }
+    }
 
     /// Length of the Supported HE-MCS And NSS Set field in octets, derived
     /// from the Supported Channel Width Set subfield (802.11-2024
@@ -397,8 +401,11 @@ impl Ieee80211ElementHeCap {
         4 + if cap0 & (1 << 3) != 0 { 4 } else { 0 }
             + if cap0 & (1 << 4) != 0 { 4 } else { 0 }
     }
+}
 
-    pub fn parse(buf: &[u8]) -> Result<Self, DecodeError> {
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211ElementHeCap {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let buf: &[u8] = buf.as_ref();
         if buf.len() < Self::LENGTH {
             return Err(format!(
                 "Ieee80211ElementHeCap buffer size is smaller than minimum \
@@ -407,31 +414,31 @@ impl Ieee80211ElementHeCap {
             )
             .into());
         }
-        // first byte is extension id 35
-        let mut offset = 1usize;
-        let mac_caps = Ieee80211HeMacCapInfo::new(
-            &buf[offset..offset + Ieee80211HeMacCapInfo::LENGTH],
-        );
+        let mut offset = 0usize;
+        let mac_caps = Ieee80211HeMacCapInfo::parse(&buf[offset..])?;
         offset += Ieee80211HeMacCapInfo::LENGTH;
 
-        let phy_caps = Ieee80211HePhyCapInfo::new(
-            &buf[offset..offset + Ieee80211HePhyCapInfo::LENGTH],
-        );
+        let phy_caps = Ieee80211HePhyCapInfo::parse(&buf[offset..])?;
         offset += Ieee80211HePhyCapInfo::LENGTH;
 
         let remains = &buf[offset..];
         let mcs_nss_len = Self::mcs_nss_len(&phy_caps);
-        let mcs_len = remains.len().min(mcs_nss_len);
-        let mut raw = vec![0u8; Ieee80211HeMcsNssSupp::LENGTH];
-
-        raw[..mcs_len].copy_from_slice(&remains[..mcs_len]);
+        if remains.len() < mcs_nss_len {
+            return Err(format!(
+                "Ieee80211ElementHeCap: the HE PHY Capabilities Information \
+                 field requires {mcs_nss_len} octets of Supported HE-MCS And \
+                 NSS Set, but got {remains:?}"
+            )
+            .into());
+        }
+        let (mcs_nss, ppe) = remains.split_at(mcs_nss_len);
+        // The maps of channel widths the station does not support are absent
+        // and stay zero.
+        let mut raw = [0u8; Ieee80211HeMcsNssSupp::LENGTH];
+        raw[..mcs_nss_len].copy_from_slice(mcs_nss);
 
         let mcs_nss_set = Ieee80211HeMcsNssSupp::parse(&raw)?;
-        let ppe_thresholds = if remains.len() > mcs_nss_len {
-            Some(remains[mcs_nss_len..].to_vec())
-        } else {
-            None
-        };
+        let ppe_thresholds = (!ppe.is_empty()).then(|| ppe.to_vec());
 
         Ok(Self {
             mac_caps,
@@ -443,10 +450,9 @@ impl Ieee80211ElementHeCap {
 }
 
 impl Emitable for Ieee80211ElementHeCap {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
-        append_u8(out, ELEMENT_ID_EXTENSION_HE_CAP);
-        self.mac_caps.emit(out)?;
-        self.phy_caps.emit(out)?;
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        self.mac_caps.emit_nested(out)?;
+        self.phy_caps.emit_nested(out)?;
 
         let mcs_len = Self::mcs_nss_len(&self.phy_caps);
         let mcs = self.mcs_nss_set;

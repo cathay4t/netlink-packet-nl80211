@@ -115,16 +115,19 @@ impl From<Nl80211UseMfp> for u32 {
 }
 
 bitflags::bitflags! {
-    /// Enabled WPA/RSN version(s), used with `NL80211_CMD_CONNECT`.
-    #[derive(Debug, PartialEq, Eq, Clone, Copy)]
+    /// Enabled WPA/RSN version(s), used with `NL80211_CMD_CONNECT`,
+    /// `NL80211_CMD_ASSOCIATE` and `NL80211_CMD_START_AP`.
+    #[derive(Debug, Default, PartialEq, Eq, Clone, Copy)]
+    #[non_exhaustive]
     pub struct Nl80211WpaVersions: u32 {
         /// WPA version 1 (deprecated).
-        const WPA1 = 1 << 0;
+        const Wpa1 = 1 << 0;
         /// WPA version 2 / RSN. WPA3-Personal (SAE) also uses RSN, so this
         /// bit is what most drivers expect for a WPA3 connection.
-        const WPA2 = 1 << 1;
+        const Wpa2 = 1 << 1;
         /// WPA version 3.
-        const WPA3 = 1 << 2;
+        const Wpa3 = 1 << 2;
+        const _ = !0;
     }
 }
 
@@ -164,6 +167,55 @@ impl From<Nl80211ExternalAuthAction> for u32 {
             Nl80211ExternalAuthAction::Start => NL80211_EXTERNAL_AUTH_START,
             Nl80211ExternalAuthAction::Abort => NL80211_EXTERNAL_AUTH_ABORT,
             Nl80211ExternalAuthAction::Other(d) => d,
+        }
+    }
+}
+
+/// Why a connection attempt timed out, as carried by
+/// `NL80211_ATTR_TIMEOUT_REASON` in a failed `NL80211_CMD_CONNECT` event.
+///
+/// Mirrors the kernel `enum nl80211_timeout_reason`.
+#[derive(Debug, PartialEq, Eq, Clone, Copy, Default)]
+#[non_exhaustive]
+pub enum Nl80211TimeoutReason {
+    /// The reason is not specified, e.g. the kernel found no matching BSS.
+    #[default]
+    Unspecified,
+    /// Scanning for the AP timed out.
+    Scan,
+    /// Authentication timed out.
+    Auth,
+    /// Association timed out.
+    Assoc,
+    /// Any other / kernel-version-specific value.
+    Other(u32),
+}
+
+const NL80211_TIMEOUT_UNSPECIFIED: u32 = 0;
+const NL80211_TIMEOUT_SCAN: u32 = 1;
+const NL80211_TIMEOUT_AUTH: u32 = 2;
+const NL80211_TIMEOUT_ASSOC: u32 = 3;
+
+impl From<u32> for Nl80211TimeoutReason {
+    fn from(d: u32) -> Self {
+        match d {
+            NL80211_TIMEOUT_UNSPECIFIED => Self::Unspecified,
+            NL80211_TIMEOUT_SCAN => Self::Scan,
+            NL80211_TIMEOUT_AUTH => Self::Auth,
+            NL80211_TIMEOUT_ASSOC => Self::Assoc,
+            _ => Self::Other(d),
+        }
+    }
+}
+
+impl From<Nl80211TimeoutReason> for u32 {
+    fn from(v: Nl80211TimeoutReason) -> u32 {
+        match v {
+            Nl80211TimeoutReason::Unspecified => NL80211_TIMEOUT_UNSPECIFIED,
+            Nl80211TimeoutReason::Scan => NL80211_TIMEOUT_SCAN,
+            Nl80211TimeoutReason::Auth => NL80211_TIMEOUT_AUTH,
+            Nl80211TimeoutReason::Assoc => NL80211_TIMEOUT_ASSOC,
+            Nl80211TimeoutReason::Other(d) => d,
         }
     }
 }

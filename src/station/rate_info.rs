@@ -2,8 +2,8 @@
 
 use netlink_packet_core::{
     append_bytes, append_u16, append_u32, append_u8, parse_u16, parse_u32,
-    parse_u8, DecodeError, DefaultNla, EncodeError, ErrorContext, Nla,
-    NlaBuffer, Parseable,
+    parse_u8, DecodeError, DefaultNla, EmitWriter, EncodeError, ErrorContext,
+    Nla, NlaBuffer, Parseable,
 };
 
 const NL80211_RATE_INFO_BITRATE: u16 = 1;
@@ -122,7 +122,7 @@ impl Nla for Nl80211RateInfo {
         }
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
             Self::Bitrate(bitrate) => append_u16(out, *bitrate),
             Self::Mcs(d)
@@ -150,18 +150,15 @@ impl Nla for Nl80211RateInfo {
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211RateInfo {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
-        Ok(match buf.kind() {
-            NL80211_RATE_INFO_BITRATE => {
-                let err_msg = format!(
-                    "Invalid NL80211_RATE_INFO_BITRATE value {payload:?}"
-                );
-                Self::Bitrate(parse_u16(payload).context(err_msg)?)
-            }
-            NL80211_RATE_INFO_MCS => {
-                let err_msg =
-                    format!("Invalid NL80211_RATE_INFO_MCS value {payload:?}");
-                Self::Mcs(parse_u8(payload).context(err_msg)?)
-            }
+        Ok(match buf.kind_bare() {
+            NL80211_RATE_INFO_BITRATE => Self::Bitrate(
+                parse_u16(payload)
+                    .context("Invalid NL80211_RATE_INFO_BITRATE value")?,
+            ),
+            NL80211_RATE_INFO_MCS => Self::Mcs(
+                parse_u8(payload)
+                    .context("Invalid NL80211_RATE_INFO_MCS value")?,
+            ),
             NL80211_RATE_INFO_1_MHZ_WIDTH => Self::MhzWidth(1),
             NL80211_RATE_INFO_2_MHZ_WIDTH => Self::MhzWidth(2),
             NL80211_RATE_INFO_4_MHZ_WIDTH => Self::MhzWidth(4),
@@ -175,93 +172,79 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211RateInfo {
             NL80211_RATE_INFO_320_MHZ_WIDTH => Self::MhzWidth(320),
             NL80211_RATE_INFO_80P80_MHZ_WIDTH => Self::MhzWidth80Plus80,
             NL80211_RATE_INFO_SHORT_GI => Self::ShortGi,
-            NL80211_RATE_INFO_BITRATE32 => {
-                let err_msg = format!(
-                    "Invalid NL80211_RATE_INFO_BITRATE32 value {payload:?}"
-                );
-                Self::Bitrate32(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_RATE_INFO_VHT_MCS => {
-                let err_msg = format!(
-                    "Invalid NL80211_RATE_INFO_VHT_MCS value {payload:?}"
-                );
-                Self::VhtMcs(parse_u8(payload).context(err_msg)?)
-            }
-            NL80211_RATE_INFO_VHT_NSS => {
-                let err_msg = format!(
-                    "Invalid NL80211_RATE_INFO_VHT_NSS value {payload:?}"
-                );
-                Self::VhtNss(parse_u8(payload).context(err_msg)?)
-            }
-            NL80211_RATE_INFO_HE_MCS => {
-                let err_msg = format!(
-                    "Invalid NL80211_RATE_INFO_HE_MCS value {payload:?}"
-                );
-                Self::HeMcs(parse_u8(payload).context(err_msg)?)
-            }
-            NL80211_RATE_INFO_HE_NSS => {
-                let err_msg = format!(
-                    "Invalid NL80211_RATE_INFO_HE_NSS value {payload:?}"
-                );
-                Self::HeNss(parse_u8(payload).context(err_msg)?)
-            }
+            NL80211_RATE_INFO_BITRATE32 => Self::Bitrate32(
+                parse_u32(payload)
+                    .context("Invalid NL80211_RATE_INFO_BITRATE32 value")?,
+            ),
+            NL80211_RATE_INFO_VHT_MCS => Self::VhtMcs(
+                parse_u8(payload)
+                    .context("Invalid NL80211_RATE_INFO_VHT_MCS value")?,
+            ),
+            NL80211_RATE_INFO_VHT_NSS => Self::VhtNss(
+                parse_u8(payload)
+                    .context("Invalid NL80211_RATE_INFO_VHT_NSS value")?,
+            ),
+            NL80211_RATE_INFO_HE_MCS => Self::HeMcs(
+                parse_u8(payload)
+                    .context("Invalid NL80211_RATE_INFO_HE_MCS value")?,
+            ),
+            NL80211_RATE_INFO_HE_NSS => Self::HeNss(
+                parse_u8(payload)
+                    .context("Invalid NL80211_RATE_INFO_HE_NSS value")?,
+            ),
             NL80211_RATE_INFO_HE_GI => {
                 //
-                let err_msg = format!(
-                    "Invalid NL80211_RATE_INFO_HE_GI value {payload:?}"
-                );
-                Self::HeGi(parse_u8(payload).context(err_msg)?.into())
+                Self::HeGi(
+                    parse_u8(payload)
+                        .context("Invalid NL80211_RATE_INFO_HE_GI value")?
+                        .into(),
+                )
             }
-            NL80211_RATE_INFO_HE_DCM => {
-                let err_msg = format!(
-                    "Invalid NL80211_RATE_INFO_HE_DCM value {payload:?}"
-                );
-                Self::HeDcm(parse_u8(payload).context(err_msg)?)
-            }
+            NL80211_RATE_INFO_HE_DCM => Self::HeDcm(
+                parse_u8(payload)
+                    .context("Invalid NL80211_RATE_INFO_HE_DCM value")?,
+            ),
             NL80211_RATE_INFO_HE_RU_ALLOC => {
                 //
-                let err_msg = format!(
-                    "Invalid NL80211_RATE_INFO_HE_RU_ALLOC value {payload:?}"
-                );
-                Self::HeRuAlloc(parse_u8(payload).context(err_msg)?.into())
+                Self::HeRuAlloc(
+                    parse_u8(payload)
+                        .context("Invalid NL80211_RATE_INFO_HE_RU_ALLOC value")?
+                        .into(),
+                )
             }
-            NL80211_RATE_INFO_S1G_MCS => {
-                let err_msg = format!(
-                    "Invalid NL80211_RATE_INFO_S1G_MCS value {payload:?}"
-                );
-                Self::S1gMcs(parse_u8(payload).context(err_msg)?)
-            }
-            NL80211_RATE_INFO_S1G_NSS => {
-                let err_msg = format!(
-                    "Invalid NL80211_RATE_INFO_S1G_NSS value {payload:?}"
-                );
-                Self::S1gNss(parse_u8(payload).context(err_msg)?)
-            }
-            NL80211_RATE_INFO_EHT_MCS => {
-                let err_msg = format!(
-                    "Invalid NL80211_RATE_INFO_EHT_MCS value {payload:?}"
-                );
-                Self::EhtMcs(parse_u8(payload).context(err_msg)?)
-            }
-            NL80211_RATE_INFO_EHT_NSS => {
-                let err_msg = format!(
-                    "Invalid NL80211_RATE_INFO_EHT_NSS value {payload:?}"
-                );
-                Self::EhtNss(parse_u8(payload).context(err_msg)?)
-            }
+            NL80211_RATE_INFO_S1G_MCS => Self::S1gMcs(
+                parse_u8(payload)
+                    .context("Invalid NL80211_RATE_INFO_S1G_MCS value")?,
+            ),
+            NL80211_RATE_INFO_S1G_NSS => Self::S1gNss(
+                parse_u8(payload)
+                    .context("Invalid NL80211_RATE_INFO_S1G_NSS value")?,
+            ),
+            NL80211_RATE_INFO_EHT_MCS => Self::EhtMcs(
+                parse_u8(payload)
+                    .context("Invalid NL80211_RATE_INFO_EHT_MCS value")?,
+            ),
+            NL80211_RATE_INFO_EHT_NSS => Self::EhtNss(
+                parse_u8(payload)
+                    .context("Invalid NL80211_RATE_INFO_EHT_NSS value")?,
+            ),
             NL80211_RATE_INFO_EHT_GI => {
                 //
-                let err_msg = format!(
-                    "Invalid NL80211_RATE_INFO_EHT_GI value {payload:?}"
-                );
-                Self::EhtGi(parse_u8(payload).context(err_msg)?.into())
+                Self::EhtGi(
+                    parse_u8(payload)
+                        .context("Invalid NL80211_RATE_INFO_EHT_GI value")?
+                        .into(),
+                )
             }
             NL80211_RATE_INFO_EHT_RU_ALLOC => {
                 //
-                let err_msg = format!(
-                    "Invalid NL80211_RATE_INFO_EHT_RU_ALLOC value {payload:?}"
-                );
-                Self::EhtRuAlloc(parse_u8(payload).context(err_msg)?.into())
+                Self::EhtRuAlloc(
+                    parse_u8(payload)
+                        .context(
+                            "Invalid NL80211_RATE_INFO_EHT_RU_ALLOC value",
+                        )?
+                        .into(),
+                )
             }
             _ => Self::Other(
                 DefaultNla::parse(buf).context("invalid NLA (unknown kind)")?,

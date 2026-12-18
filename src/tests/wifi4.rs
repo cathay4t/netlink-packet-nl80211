@@ -113,13 +113,13 @@ fn extend_cap() {
 
 #[test]
 fn cap_mask() {
-    let val: Ieee80211ElementHtCap = Ieee80211ElementHtCap {
-        caps: Ieee80211HtCaps::all(),
-        a_mpdu_para: Ieee80211HtAMpduPara {
+    let val: Ieee80211ElementHtCap = Ieee80211ElementHtCap::new(
+        Ieee80211HtCaps::all(),
+        Ieee80211HtAMpduPara {
             max_len_exponent: 3,
             min_space: 7,
         },
-        mcs_set: Ieee80211HtMcsInfo {
+        Ieee80211HtMcsInfo {
             rx_mask: [0xA5; 10],
             rx_highest: u16::MAX,
             tx_params: Ieee80211HtTxParameter {
@@ -129,16 +129,16 @@ fn cap_mask() {
                 unequal_modulation_supported: false,
             },
         },
-        ht_ext_cap: Ieee80211HtExtendedCap {
+        Ieee80211HtExtendedCap {
             pco: true,
             pco_trans_time: 2,
             mcs_feedback: 2,
             support_ht_control: true,
             rd_responder: true,
         },
-        transmit_beamforming_cap: Ieee80211HtTransmitBeamformingCaps::all(),
-        asel_cap: Ieee80211HtAselCaps::all(),
-    };
+        Ieee80211HtTransmitBeamformingCaps::all(),
+        Ieee80211HtAselCaps::all(),
+    );
     let mut buffer = Vec::new();
     val.emit(&mut buffer).unwrap();
     assert_eq!(<Ieee80211ElementHtCap>::parse(&buffer).unwrap(), val,);

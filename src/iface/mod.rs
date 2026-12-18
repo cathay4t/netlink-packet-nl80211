@@ -3,11 +3,10 @@
 mod combination;
 mod iface_type;
 
-pub(crate) use self::iface_type::Nl80211InterfaceTypes;
 pub use self::{
     combination::{
-        Nl80211IfaceComb, Nl80211IfaceCombAttribute, Nl80211IfaceCombLimit,
-        Nl80211IfaceCombLimitAttribute,
+        Nl80211IfaceComb, Nl80211IfaceCombAttr, Nl80211IfaceLimit,
+        Nl80211IfaceLimitAttr,
     },
-    iface_type::Nl80211InterfaceType,
+    iface_type::Nl80211Iftype,
 };

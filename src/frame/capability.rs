@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 
 use netlink_packet_core::{
-    append_u16, parse_u16, DecodeError, Emitable, EncodeError, ErrorContext,
-    Parseable,
+    append_u16, parse_u16, DecodeError, EmitWriter, Emitable, EncodeError,
+    ErrorContext, Parseable,
 };
 
 bitflags::bitflags! {
@@ -32,9 +32,10 @@ bitflags::bitflags! {
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211CapabilityInfo {
     fn parse(buf: &T) -> Result<Self, DecodeError> {
         let buf = buf.as_ref();
-        Ok(Self::from_bits_retain(parse_u16(buf).context(format!(
-            "Invalid Ieee80211CapabilityInfo payload {buf:?}"
-        ))?))
+        Ok(Self::from_bits_retain(
+            parse_u16(buf)
+                .context("Invalid Ieee80211CapabilityInfo payload")?,
+        ))
     }
 }
 
@@ -43,7 +44,7 @@ impl Ieee80211CapabilityInfo {
 }
 
 impl Emitable for Ieee80211CapabilityInfo {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u16(out, self.bits());
         Ok(())
     }

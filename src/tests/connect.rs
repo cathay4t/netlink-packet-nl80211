@@ -9,6 +9,7 @@
 //
 // One full `NL80211_CMD_CONNECT` message was captured from a FullMAC device.
 // Environment-specific interface, BSSID, and SSID values are normalized.
+// The failed `NL80211_CMD_CONNECT` events are full messages as well.
 
 use netlink_packet_core::{
     Emitable, EthernetProtocol, Nla, NlaBuffer, Parseable,
@@ -20,7 +21,8 @@ use crate::{
     Ieee80211AkmSuite, Ieee80211CipherSuite, Ieee80211Element,
     Ieee80211ElementRsn, Ieee80211Elements, Ieee80211RsnCapabilities,
     Ieee80211StatusCode, Nl80211Attr, Nl80211AuthType, Nl80211Command,
-    Nl80211Message, Nl80211Ssid, Nl80211UseMfp, Nl80211WpaVersions,
+    Nl80211Message, Nl80211Ssid, Nl80211TimeoutReason, Nl80211UseMfp,
+    Nl80211WpaVersions,
 };
 
 // NL80211_ATTR_AUTH_TYPE = NL80211_AUTHTYPE_SAE (from CMD_AUTHENTICATE).
@@ -41,7 +43,7 @@ fn test_captured_auth_type_sae() {
 #[test]
 fn test_captured_wpa_versions() {
     let raw = vec![0x08, 0x00, 0x4b, 0x00, 0x04, 0x00, 0x00, 0x00];
-    let expected = Nl80211Attr::WpaVersions(Nl80211WpaVersions::WPA3);
+    let expected = Nl80211Attr::WpaVersions(Nl80211WpaVersions::Wpa3);
     assert_eq!(
         expected,
         Nl80211Attr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap()
@@ -56,7 +58,7 @@ fn test_captured_wpa_versions() {
 fn test_captured_ciphers_pairwise() {
     let raw = vec![0x08, 0x00, 0x49, 0x00, 0x04, 0xac, 0x0f, 0x00];
     let expected =
-        Nl80211Attr::CiphersPairwise(vec![Ieee80211CipherSuite::Ccmp128]);
+        Nl80211Attr::CipherSuitesPairwise(vec![Ieee80211CipherSuite::Ccmp128]);
     assert_eq!(
         expected,
         Nl80211Attr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap()
@@ -70,7 +72,7 @@ fn test_captured_ciphers_pairwise() {
 #[test]
 fn test_captured_cipher_group() {
     let raw = vec![0x08, 0x00, 0x4a, 0x00, 0x04, 0xac, 0x0f, 0x00];
-    let expected = Nl80211Attr::CipherGroup(Ieee80211CipherSuite::Ccmp128);
+    let expected = Nl80211Attr::CipherSuiteGroup(Ieee80211CipherSuite::Ccmp128);
     assert_eq!(
         expected,
         Nl80211Attr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap()
@@ -148,6 +150,73 @@ fn test_captured_status_code() {
     let mut buf = Vec::new();
     expected.emit(&mut buf).unwrap();
     assert_eq!(buf, raw);
+}
+
+// The NL80211_CMD_CONNECT events the kernel sent to `iw` 6.17 for failed
+// `iw connect` requests, captured on an `nlmon` interface on
+// mac80211_hwsim radios of Linux 7.3.
+fn parse_connect_event(raw: &[u8]) -> Nl80211Message {
+    let header = GenlHeader::parse(&raw[..4]).unwrap();
+    let message = Nl80211Message::parse_with_param(&raw[4..], header).unwrap();
+    let mut buf = Vec::new();
+    message.emit(&mut buf).unwrap();
+    assert_eq!(buf, raw[4..]);
+    message
+}
+
+// The AP was gone, so authenticating to its cached BSS timed out.
+#[test]
+fn test_captured_connect_auth_timeout_event() {
+    let raw = vec![
+        0x2e, 0x01, 0x00, 0x00, 0x08, 0x00, 0x01, 0x00, 0x08, 0x00, 0x00, 0x00,
+        0x08, 0x00, 0x03, 0x00, 0x31, 0x00, 0x00, 0x00, 0x0a, 0x00, 0x06, 0x00,
+        0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x06, 0x00, 0x48, 0x00,
+        0x01, 0x00, 0x00, 0x00, 0x04, 0x00, 0x41, 0x00, 0x08, 0x00, 0xf8, 0x00,
+        0x02, 0x00, 0x00, 0x00,
+    ];
+    assert_eq!(
+        parse_connect_event(&raw),
+        Nl80211Message {
+            cmd: Nl80211Command::Connect,
+            attributes: vec![
+                Nl80211Attr::Wiphy(8),
+                Nl80211Attr::IfIndex(49),
+                Nl80211Attr::Mac([0x02, 0x00, 0x00, 0x00, 0x00, 0x00]),
+                Nl80211Attr::StatusCode(
+                    Ieee80211StatusCode::UnspecifiedFailure
+                ),
+                Nl80211Attr::TimedOut,
+                Nl80211Attr::TimeoutReason(Nl80211TimeoutReason::Auth),
+            ],
+        }
+    );
+}
+
+// No AP used the SSID, so the kernel found no BSS to connect to and gave
+// no reason.
+#[test]
+fn test_captured_connect_no_bss_event() {
+    let raw = vec![
+        0x2e, 0x01, 0x00, 0x00, 0x08, 0x00, 0x01, 0x00, 0x08, 0x00, 0x00, 0x00,
+        0x08, 0x00, 0x03, 0x00, 0x31, 0x00, 0x00, 0x00, 0x06, 0x00, 0x48, 0x00,
+        0x01, 0x00, 0x00, 0x00, 0x04, 0x00, 0x41, 0x00, 0x08, 0x00, 0xf8, 0x00,
+        0x00, 0x00, 0x00, 0x00,
+    ];
+    assert_eq!(
+        parse_connect_event(&raw),
+        Nl80211Message {
+            cmd: Nl80211Command::Connect,
+            attributes: vec![
+                Nl80211Attr::Wiphy(8),
+                Nl80211Attr::IfIndex(49),
+                Nl80211Attr::StatusCode(
+                    Ieee80211StatusCode::UnspecifiedFailure
+                ),
+                Nl80211Attr::TimedOut,
+                Nl80211Attr::TimeoutReason(Nl80211TimeoutReason::Unspecified),
+            ],
+        }
+    );
 }
 
 // NL80211_ATTR_REQ_IE (77) from the successful CMD_CONNECT event captured
@@ -306,15 +375,15 @@ fn test_captured_fullmac_connect_sae_ext_key_request() {
         .contains(&Nl80211Attr::AuthType(Nl80211AuthType::Sae)));
     assert!(message
         .attributes
-        .contains(&Nl80211Attr::WpaVersions(Nl80211WpaVersions::WPA3)));
+        .contains(&Nl80211Attr::WpaVersions(Nl80211WpaVersions::Wpa3)));
     assert!(message
         .attributes
-        .contains(&Nl80211Attr::CiphersPairwise(vec![
+        .contains(&Nl80211Attr::CipherSuitesPairwise(vec![
             Ieee80211CipherSuite::Ccmp128
         ],)));
-    assert!(message
-        .attributes
-        .contains(&Nl80211Attr::CipherGroup(Ieee80211CipherSuite::Ccmp128,)));
+    assert!(message.attributes.contains(&Nl80211Attr::CipherSuiteGroup(
+        Ieee80211CipherSuite::Ccmp128,
+    )));
     assert!(message.attributes.contains(&Nl80211Attr::AkmSuites(vec![
         Ieee80211AkmSuite::SaeGroupDependentHash,
     ])));

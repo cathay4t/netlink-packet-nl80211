@@ -5,13 +5,13 @@
 
 use netlink_packet_core::{Nla, NlaBuffer, Parseable};
 
-use crate::{Nl80211Attr, Nl80211RegRuleAttr};
+use crate::{Nl80211Attr, Nl80211RegRuleAttr, Nl80211RegRuleFlags};
 
-fn assert_roundtrip(expected: Nl80211Attr, raw: Vec<u8>) {
-    assert_eq!(
-        expected,
-        Nl80211Attr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap()
-    );
+fn assert_roundtrip<T>(expected: T, raw: Vec<u8>)
+where
+    T: Nla + PartialEq + std::fmt::Debug + for<'a> Parseable<NlaBuffer<'a>>,
+{
+    assert_eq!(expected, T::parse(&NlaBuffer::new(&raw).unwrap()).unwrap());
     let mut buf = Vec::new();
     expected.emit(&mut buf).unwrap();
     assert_eq!(buf, raw);
@@ -75,7 +75,7 @@ fn test_captured_reg_rules() {
     assert_eq!(
         rules[0].0,
         vec![
-            Nl80211RegRuleAttr::Flags(0),
+            Nl80211RegRuleAttr::Flags(Nl80211RegRuleFlags::empty()),
             Nl80211RegRuleAttr::FreqRangeStart(0x0024_9f00),
             Nl80211RegRuleAttr::FreqRangeEnd(0x0025_e52c),
             Nl80211RegRuleAttr::FreqRangeMaxBw(0x0000_9c40),
@@ -87,4 +87,39 @@ fn test_captured_reg_rules() {
     let mut emitted = Vec::new();
     attr.emit(&mut emitted).unwrap();
     assert_eq!(emitted, raw);
+}
+
+// `NL80211_ATTR_REG_RULE_FLAGS` of the world regulatory domain rules in the
+// `NL80211_CMD_GET_REG` reply the kernel sent to hostapd 2.12, captured on
+// an `nlmon` interface on mac80211_hwsim radios of Linux 7.3.
+#[test]
+fn test_captured_reg_rule_flags() {
+    // 2457 - 2482 MHz, channels 12 and 13.
+    let raw = vec![0x08, 0x00, 0x01, 0x00, 0x80, 0x08, 0x00, 0x00];
+    assert_roundtrip(
+        Nl80211RegRuleAttr::Flags(
+            Nl80211RegRuleFlags::NoIr | Nl80211RegRuleFlags::AutoBw,
+        ),
+        raw,
+    );
+
+    // 2474 - 2494 MHz, channel 14.
+    let raw = vec![0x08, 0x00, 0x01, 0x00, 0x81, 0x00, 0x00, 0x00];
+    assert_roundtrip(
+        Nl80211RegRuleAttr::Flags(
+            Nl80211RegRuleFlags::NoOfdm | Nl80211RegRuleFlags::NoIr,
+        ),
+        raw,
+    );
+
+    // 5250 - 5330 MHz, channels 52 to 64.
+    let raw = vec![0x08, 0x00, 0x01, 0x00, 0x90, 0x08, 0x00, 0x00];
+    assert_roundtrip(
+        Nl80211RegRuleAttr::Flags(
+            Nl80211RegRuleFlags::Dfs
+                | Nl80211RegRuleFlags::NoIr
+                | Nl80211RegRuleFlags::AutoBw,
+        ),
+        raw,
+    );
 }

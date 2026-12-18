@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
 
-use netlink_packet_core::{DecodeError, Emitable, EncodeError};
+use netlink_packet_core::{
+    DecodeError, EmitWriter, Emitable, EncodeError, Parseable,
+};
 
 use super::buffer::{
     emit_auth_frame, parse_auth_frame, Ieee80211AuthFrameFixed,
 };
-use crate::Ieee80211StatusCode;
+use crate::{Ieee80211MgmtHeader, Ieee80211StatusCode};
 
 /// `WLAN_AUTH_FT` (2): Fast BSS Transition.
 pub(crate) const WLAN_AUTH_FT: u16 = 2;
@@ -15,18 +17,8 @@ pub(crate) const WLAN_AUTH_FT: u16 = 2;
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
 pub struct Ieee80211AuthFrameFastBssTransition {
-    /// Frame Control.
-    pub frame_control: u16,
-    /// Duration.
-    pub duration: u16,
-    /// Address 1 (DA).
-    pub da: [u8; 6],
-    /// Address 2 (SA).
-    pub sa: [u8; 6],
-    /// Address 3 (BSSID).
-    pub bssid: [u8; 6],
-    /// Sequence Control.
-    pub seq_ctrl: u16,
+    /// MAC header.
+    pub header: Ieee80211MgmtHeader,
     /// Authentication transaction sequence number.
     pub transaction: u16,
     /// IEEE 802.11 status code.
@@ -36,39 +28,18 @@ pub struct Ieee80211AuthFrameFastBssTransition {
 }
 
 impl Ieee80211AuthFrameFastBssTransition {
-    /// Create an FT Authentication frame in the STA-to-AP direction.
+    /// Create an FT Authentication frame.
     pub fn new(
-        sta_mac: [u8; 6],
-        bssid: [u8; 6],
+        header: Ieee80211MgmtHeader,
         transaction: u16,
         status_code: Ieee80211StatusCode,
         payload: Vec<u8>,
     ) -> Self {
         Self {
-            frame_control: 0x00B0,
-            duration: 0,
-            da: bssid,
-            sa: sta_mac,
-            bssid,
-            seq_ctrl: 0,
+            header,
             transaction,
             status_code,
             payload,
-        }
-    }
-
-    /// Parse a full IEEE 802.11 FT Authentication management frame.
-    pub fn parse(data: &[u8]) -> Result<Self, DecodeError> {
-        let (fixed, payload) = parse_auth_frame(data, Some(WLAN_AUTH_FT))?;
-        Ok(Self::from_fixed(fixed, payload.to_vec()))
-    }
-
-    /// The STA MAC address in an infrastructure BSS.
-    pub fn sta_mac(&self) -> [u8; 6] {
-        if self.da == self.bssid {
-            self.sa
-        } else {
-            self.da
         }
     }
 
@@ -77,22 +48,9 @@ impl Ieee80211AuthFrameFastBssTransition {
         &self.payload
     }
 
-    /// Serialize this frame into raw 802.11 management frame bytes.
-    pub fn to_bytes(&self) -> Vec<u8> {
-        let mut out = Vec::new();
-        self.emit(&mut out)
-            .expect("emitting an authentication frame cannot fail");
-        out
-    }
-
     fn from_fixed(fixed: Ieee80211AuthFrameFixed, payload: Vec<u8>) -> Self {
         Self {
-            frame_control: fixed.frame_control,
-            duration: fixed.duration,
-            da: fixed.da,
-            sa: fixed.sa,
-            bssid: fixed.bssid,
-            seq_ctrl: fixed.seq_ctrl,
+            header: fixed.header,
             transaction: fixed.transaction,
             status_code: fixed.status_code,
             payload,
@@ -101,12 +59,7 @@ impl Ieee80211AuthFrameFastBssTransition {
 
     fn fixed(&self) -> Ieee80211AuthFrameFixed {
         Ieee80211AuthFrameFixed {
-            frame_control: self.frame_control,
-            duration: self.duration,
-            da: self.da,
-            sa: self.sa,
-            bssid: self.bssid,
-            seq_ctrl: self.seq_ctrl,
+            header: self.header,
             auth_alg: WLAN_AUTH_FT,
             transaction: self.transaction,
             status_code: self.status_code,
@@ -115,8 +68,18 @@ impl Ieee80211AuthFrameFastBssTransition {
 }
 
 impl Emitable for Ieee80211AuthFrameFastBssTransition {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
-        emit_auth_frame(&self.fixed(), &self.payload, out);
-        Ok(())
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        emit_auth_frame(&self.fixed(), &self.payload, out)
+    }
+}
+
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T>
+    for Ieee80211AuthFrameFastBssTransition
+{
+    /// Parse a full IEEE 802.11 FT Authentication management frame.
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let (fixed, payload) =
+            parse_auth_frame(buf.as_ref(), Some(WLAN_AUTH_FT))?;
+        Ok(Self::from_fixed(fixed, payload.to_vec()))
     }
 }

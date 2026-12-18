@@ -2,8 +2,8 @@
 
 use netlink_packet_core::{
     append_bytes, append_u32, append_u8, parse_u32, parse_u8, DecodeError,
-    DefaultNla, Emitable, EncodeError, ErrorContext, Nla, NlaBuffer,
-    NlasIterator, Parseable,
+    DefaultNla, EmitWriter, Emitable, EncodeError, ErrorContext, Nla,
+    NlaBuffer, Parseable,
 };
 
 const NL80211_KEYTYPE_GROUP: u32 = 0;
@@ -105,14 +105,14 @@ impl Nla for Nl80211KeyDefaultType {
         u8::from(*self) as u16
     }
 
-    fn emit_value(&self, _out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, _out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         Ok(())
     }
 }
 
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211KeyDefaultType {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
-        Ok(Nl80211KeyDefaultType::from(buf.kind() as u8))
+        Ok(Nl80211KeyDefaultType::from(buf.kind_bare() as u8))
     }
 }
 
@@ -166,14 +166,14 @@ impl Nla for Nl80211KeyAttr {
         }
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
             Self::Data(v) | Self::Seq(v) => append_bytes(out, v),
             Self::Idx(d) | Self::Mode(d) => append_u8(out, *d),
             Self::Cipher(d) => append_u32(out, *d),
             Self::Type(d) => append_u32(out, u32::from(*d)),
             Self::Default | Self::DefaultMgmt | Self::DefaultBeacon => (),
-            Self::DefaultTypes(types) => types.as_slice().emit(out)?,
+            Self::DefaultTypes(types) => types.as_slice().emit_nested(out)?,
             Self::Other(attr) => append_bytes(out, attr.value()),
         }
         Ok(())
@@ -183,43 +183,31 @@ impl Nla for Nl80211KeyAttr {
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211KeyAttr {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
-        Ok(match buf.kind() {
+        Ok(match buf.kind_bare() {
             NL80211_KEY_DATA => Self::Data(payload.to_vec()),
             NL80211_KEY_SEQ => Self::Seq(payload.to_vec()),
-            NL80211_KEY_IDX => {
-                let err_msg = format!("Invalid NL80211_KEY_IDX {payload:?}");
-                Self::Idx(parse_u8(payload).context(err_msg)?)
-            }
-            NL80211_KEY_MODE => {
-                let err_msg = format!("Invalid NL80211_KEY_MODE {payload:?}");
-                Self::Mode(parse_u8(payload).context(err_msg)?)
-            }
-            NL80211_KEY_CIPHER => {
-                let err_msg = format!("Invalid NL80211_KEY_CIPHER {payload:?}");
-                Self::Cipher(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_KEY_TYPE => {
-                let err_msg = format!("Invalid NL80211_KEY_TYPE {payload:?}");
-                Self::Type(parse_u32(payload).context(err_msg)?.into())
-            }
+            NL80211_KEY_IDX => Self::Idx(
+                parse_u8(payload).context("Invalid NL80211_KEY_IDX value")?,
+            ),
+            NL80211_KEY_MODE => Self::Mode(
+                parse_u8(payload).context("Invalid NL80211_KEY_MODE value")?,
+            ),
+            NL80211_KEY_CIPHER => Self::Cipher(
+                parse_u32(payload)
+                    .context("Invalid NL80211_KEY_CIPHER value")?,
+            ),
+            NL80211_KEY_TYPE => Self::Type(
+                parse_u32(payload)
+                    .context("Invalid NL80211_KEY_TYPE value")?
+                    .into(),
+            ),
             NL80211_KEY_DEFAULT => Self::Default,
             NL80211_KEY_DEFAULT_MGMT => Self::DefaultMgmt,
             NL80211_KEY_DEFAULT_BEACON => Self::DefaultBeacon,
-            NL80211_KEY_DEFAULT_TYPES => {
-                let err_msg = format!(
-                    "Invalid NL80211_KEY_DEFAULT_TYPES value {payload:?}"
-                );
-                let mut types = Vec::new();
-                for nla in
-                    NlasIterator::new(payload).context(err_msg.clone())?
-                {
-                    types.push(
-                        Nl80211KeyDefaultType::parse(&nla)
-                            .context(err_msg.clone())?,
-                    );
-                }
-                Self::DefaultTypes(types)
-            }
+            NL80211_KEY_DEFAULT_TYPES => Self::DefaultTypes(
+                Vec::parse(payload)
+                    .context("Invalid NL80211_KEY_DEFAULT_TYPES")?,
+            ),
             _ => Self::Other(DefaultNla::parse(buf)?),
         })
     }

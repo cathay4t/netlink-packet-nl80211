@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: MIT
 
-use std::ops::Deref;
-
 use netlink_packet_core::{
     append_bytes, append_i32, append_u32, parse_i32, parse_u32, DecodeError,
-    DefaultNla, EncodeError, ErrorContext, Nla, NlaBuffer, NlasIterator,
-    Parseable, NLA_F_NESTED,
+    DefaultNla, EmitWriter, EncodeError, ErrorContext, Nla, NlaBuffer,
+    Parseable,
 };
 
 use crate::{mac::ETH_ALEN, Nl80211Ssid};
@@ -19,80 +17,20 @@ const NL80211_SCHED_SCAN_MATCH_ATTR_BSSID: u16 = 5;
 // Linux kernel has this one marked as obsolete
 // const NL80211_SCHED_SCAN_MATCH_PER_BAND_RSSI: u16 = 6;
 
-// The kernel parses `NL80211_ATTR_SCHED_SCAN_MATCH` as a list of match sets,
-// each match set being a nested attribute holding a group of match
-// attributes (`Nl80211SchedScanMatchAttr`).
+/// One match set of `NL80211_ATTR_SCHED_SCAN_MATCH`: a nested attribute
+/// holding a group of match attributes.
+///
+/// The kernel ignores the type of each match set attribute, and so does
+/// the parser. Emission numbers match sets from 1, with `NLA_F_NESTED`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Nl80211SchedScanMatch(pub Vec<Nl80211SchedScanMatchAttr>);
 
-impl Deref for Nl80211SchedScanMatch {
-    type Target = Vec<Nl80211SchedScanMatchAttr>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-
-// A two-layer nested NLA: a list of attributes wrapped in a nested attribute
-// whose type is the element index. The kernel parses every child of
-// `NL80211_ATTR_SCHED_SCAN_MATCH`/`NL80211_ATTR_SCHED_SCAN_PLANS` as such a
-// nested attribute (match set / scan plan) and ignores the type of it;
-// both wpa_supplicant and iw emit them with type `index + 1`.
-pub(crate) struct NestedIndexedNla<T> {
-    index: u16,
-    attrs: Vec<T>,
-}
-
-/// An attribute of a nested list, i.e. one element of a match set or of a
-/// scan plan.
-pub(crate) trait NestedAttr: Nla {}
-
-impl<T: NestedAttr> Nla for NestedIndexedNla<T> {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
-        for attr in &self.attrs {
-            attr.emit(out)?;
-        }
-        Ok(())
-    }
-
-    fn kind(&self) -> u16 {
-        NLA_F_NESTED | self.index
-    }
-}
-
-pub(crate) struct NestedIndexedNlaList<T>(Vec<NestedIndexedNla<T>>);
-
-impl<T> Deref for NestedIndexedNlaList<T> {
-    type Target = Vec<NestedIndexedNla<T>>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-
-impl<T: Nla + Clone, S: Deref<Target = Vec<T>>> From<&Vec<S>>
-    for NestedIndexedNlaList<T>
-{
-    fn from(attrs: &Vec<S>) -> Self {
-        let mut nlas = Vec::new();
-        for (i, attr) in attrs.iter().enumerate() {
-            nlas.push(NestedIndexedNla {
-                index: i as u16 + 1,
-                attrs: attr.deref().clone(),
-            });
-        }
-        NestedIndexedNlaList(nlas)
-    }
-}
-
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211SchedScanMatch {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
-        let err = "Invalid NLA for NL80211_SCHED_SCAN_MATCH";
-        let mut attrs = Vec::new();
-        for nla in NlasIterator::new(buf.value()).context(err)? {
-            attrs.push(Nl80211SchedScanMatchAttr::parse(&nla).context(err)?);
-        }
-        Ok(Self(attrs))
+        Ok(Self(
+            Vec::parse(buf)
+                .context("Invalid NLA for NL80211_SCHED_SCAN_MATCH")?,
+        ))
     }
 }
 
@@ -118,7 +56,7 @@ pub enum Nl80211SchedScanMatchAttr {
 }
 
 impl Nla for Nl80211SchedScanMatchAttr {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
             Self::Ssid(v) => append_bytes(out, v.as_bytes()),
             Self::Bssid(v) => append_bytes(out, v),
@@ -138,21 +76,17 @@ impl Nla for Nl80211SchedScanMatchAttr {
     }
 }
 
-impl NestedAttr for Nl80211SchedScanMatchAttr {}
-
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211SchedScanMatchAttr {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
-        Ok(match buf.kind() {
+        Ok(match buf.kind_bare() {
             NL80211_SCHED_SCAN_MATCH_ATTR_SSID => {
                 Self::Ssid(Nl80211Ssid::from(payload))
             }
             NL80211_SCHED_SCAN_MATCH_ATTR_RSSI => {
-                let err_msg = format!(
-                    "Invalid NL80211_SCHED_SCAN_MATCH_ATTR_RSSI value \
-                     {payload:?}"
-                );
-                Self::Rssi(parse_i32(payload).context(err_msg)?)
+                Self::Rssi(parse_i32(payload).context(
+                    "Invalid NL80211_SCHED_SCAN_MATCH_ATTR_RSSI value",
+                )?)
             }
             NL80211_SCHED_SCAN_MATCH_ATTR_BSSID => {
                 if payload.len() < ETH_ALEN {
@@ -176,28 +110,20 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211SchedScanMatchAttr {
 const NL80211_SCHED_SCAN_PLAN_INTERVAL: u16 = 1;
 const NL80211_SCHED_SCAN_PLAN_ITERATIONS: u16 = 2;
 
-// The kernel parses `NL80211_ATTR_SCHED_SCAN_PLANS` as a list of scan plans,
-// each scan plan being a nested attribute holding a group of plan attributes
-// (`Nl80211SchedScanPlanAttr`).
+/// One scan plan of `NL80211_ATTR_SCHED_SCAN_PLANS`: a nested attribute
+/// holding a group of plan attributes.
+///
+/// The kernel ignores the type of each scan plan attribute, and so does
+/// the parser. Emission numbers scan plans from 1, with `NLA_F_NESTED`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Nl80211SchedScanPlan(pub Vec<Nl80211SchedScanPlanAttr>);
 
-impl Deref for Nl80211SchedScanPlan {
-    type Target = Vec<Nl80211SchedScanPlanAttr>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211SchedScanPlan {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
-        let err = "Invalid NLA for NL80211_SCHED_SCAN_PLANS";
-        let mut attrs = Vec::new();
-        for nla in NlasIterator::new(buf.value()).context(err)? {
-            attrs.push(Nl80211SchedScanPlanAttr::parse(&nla).context(err)?);
-        }
-        Ok(Self(attrs))
+        Ok(Self(
+            Vec::parse(buf)
+                .context("Invalid NLA for NL80211_SCHED_SCAN_PLANS")?,
+        ))
     }
 }
 
@@ -214,7 +140,7 @@ pub enum Nl80211SchedScanPlanAttr {
 }
 
 impl Nla for Nl80211SchedScanPlanAttr {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
             Self::Interval(d) | Self::Iterations(d) => append_u32(out, *d),
             Self::Other(attr) => append_bytes(out, attr.value()),
@@ -231,25 +157,19 @@ impl Nla for Nl80211SchedScanPlanAttr {
     }
 }
 
-impl NestedAttr for Nl80211SchedScanPlanAttr {}
-
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211SchedScanPlanAttr {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
-        Ok(match buf.kind() {
+        Ok(match buf.kind_bare() {
             NL80211_SCHED_SCAN_PLAN_INTERVAL => {
-                let err_msg = format!(
-                    "Invalid NL80211_SCHED_SCAN_PLAN_INTERVAL value \
-                     {payload:?}"
-                );
-                Self::Interval(parse_u32(payload).context(err_msg)?)
+                Self::Interval(parse_u32(payload).context(
+                    "Invalid NL80211_SCHED_SCAN_PLAN_INTERVAL value",
+                )?)
             }
             NL80211_SCHED_SCAN_PLAN_ITERATIONS => {
-                let err_msg = format!(
-                    "Invalid NL80211_SCHED_SCAN_PLAN_ITERATIONS value \
-                     {payload:?}"
-                );
-                Self::Iterations(parse_u32(payload).context(err_msg)?)
+                Self::Iterations(parse_u32(payload).context(
+                    "Invalid NL80211_SCHED_SCAN_PLAN_ITERATIONS value",
+                )?)
             }
             _ => Self::Other(
                 DefaultNla::parse(buf).context("invalid NLA (unknown kind)")?,

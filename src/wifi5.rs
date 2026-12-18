@@ -2,9 +2,11 @@
 
 // Hold WIFI 5(802.11ac) specific data types
 
-use netlink_packet_core::{DecodeError, Emitable, EncodeError, Parseable};
+use netlink_packet_core::{
+    DecodeError, EmitWriter, Emitable, EncodeError, Parseable,
+};
 
-use crate::bytes::{append_u16_le, append_u32_le};
+use crate::bytes::{append_u16_le, append_u32_le, parse_array};
 
 const NL80211_BAND_VHT_MCS_INFO_LEN: usize = 8;
 
@@ -26,7 +28,7 @@ impl Ieee80211VhtMcsInfo {
 }
 
 impl Emitable for Ieee80211VhtMcsInfo {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u16_le(out, self.rx_mcs_map);
         append_u16_le(out, self.rx_highest);
         append_u16_le(out, self.tx_mcs_map);
@@ -155,58 +157,15 @@ impl Ieee80211VhtCapInfo {
 }
 
 impl Emitable for Ieee80211VhtCapInfo {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u32_le(out, self.bits());
         Ok(())
     }
 }
 
-#[derive(Debug, PartialEq, Eq, Clone, Copy)]
-pub struct Ieee80211VhtCapability {
-    pub cap_info: Ieee80211VhtCapInfo,
-    pub mcs_info: Ieee80211VhtMcsInfo,
-}
-
-// TODO: Please add getter and setter function according to
-//       802.11ac-2013 section '8.4.2.160 VHT Capabilities element'
-impl Ieee80211VhtCapability {
-    pub const LENGTH: usize = 12;
-}
-
-impl Emitable for Ieee80211VhtCapability {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
-        self.cap_info.emit(out)?;
-        self.mcs_info.emit(out)?;
-        Ok(())
-    }
-}
-
-impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211VhtCapability {
-    fn parse(buf: &T) -> Result<Self, DecodeError> {
-        let buf: &[u8] = buf.as_ref();
-        if buf.len() < Self::LENGTH {
-            Err(format!(
-                "Invalid length of payload for Ieee80211VhtCapability, \
-                 expecting {}, but got {}",
-                Self::LENGTH,
-                buf.len()
-            )
-            .into())
-        } else {
-            Ok(Self {
-                cap_info: Ieee80211VhtCapInfo::parse(
-                    &buf[..Ieee80211VhtCapInfo::LENGTH],
-                )?,
-                mcs_info: Ieee80211VhtMcsInfo::parse(
-                    &buf[Ieee80211VhtCapInfo::LENGTH..],
-                )?,
-            })
-        }
-    }
-}
-
 /// IEEE 802-11 2020: 9.4.2.157 VHT Capabilities element
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
+#[non_exhaustive]
 pub struct Ieee80211ElementVhtCap {
     /// Vht Capabilities Info
     pub caps: Ieee80211VhtCapInfo,
@@ -218,30 +177,30 @@ impl Ieee80211ElementVhtCap {
     // Hard coded by IEEE 802.11-2020: 9.4.2.157
     pub const LENGTH: usize = 12;
 
-    pub fn parse(buf: &[u8]) -> Result<Self, DecodeError> {
-        if buf.len() < Self::LENGTH {
-            return Err(format!(
-                "Ieee80211ElementVhtCap buffer size is smaller than required \
-                 size {}: {buf:?}",
-                Self::LENGTH
-            )
-            .into());
-        }
-        let mut offset = 0;
-        let caps = Ieee80211VhtCapInfo::parse(
-            &buf[offset..offset + Ieee80211VhtCapInfo::LENGTH],
-        )?;
-        offset += Ieee80211VhtCapInfo::LENGTH;
+    pub fn new(
+        caps: Ieee80211VhtCapInfo,
+        mcs_nss_set: Ieee80211VhtMcsInfo,
+    ) -> Self {
+        Self { caps, mcs_nss_set }
+    }
+}
 
-        let mcs_nss_set = Ieee80211VhtMcsInfo::parse(&buf[offset..])?;
-        Ok(Self { caps, mcs_nss_set })
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211ElementVhtCap {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let buf: [u8; Ieee80211ElementVhtCap::LENGTH] =
+            parse_array(buf.as_ref(), "VHT Capabilities element")?;
+        let (caps, mcs_nss_set) = buf.split_at(Ieee80211VhtCapInfo::LENGTH);
+        Ok(Self {
+            caps: Ieee80211VhtCapInfo::parse(caps)?,
+            mcs_nss_set: Ieee80211VhtMcsInfo::parse(mcs_nss_set)?,
+        })
     }
 }
 
 impl Emitable for Ieee80211ElementVhtCap {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
-        self.caps.emit(out)?;
-        self.mcs_nss_set.emit(out)?;
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        self.caps.emit_nested(out)?;
+        self.mcs_nss_set.emit_nested(out)?;
         Ok(())
     }
 }

@@ -1,28 +1,21 @@
 // SPDX-License-Identifier: MIT
 
-use netlink_packet_core::{DecodeError, Emitable, EncodeError};
+use netlink_packet_core::{
+    DecodeError, EmitWriter, Emitable, EncodeError, Parseable,
+};
 
 use super::buffer::{
     emit_action_frame, parse_action_frame, Ieee80211ActionFrameFixed,
 };
+use crate::Ieee80211MgmtHeader;
 
 /// A parsed Action frame whose category/action is not modelled by
 /// [`super::Ieee80211ActionFrame`], or whose typed body is malformed.
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
 pub struct Ieee80211ActionFrameOther {
-    /// Frame Control.
-    pub frame_control: u16,
-    /// Duration.
-    pub duration: u16,
-    /// Address 1 (DA).
-    pub da: [u8; 6],
-    /// Address 2 (SA).
-    pub sa: [u8; 6],
-    /// Address 3 (BSSID).
-    pub bssid: [u8; 6],
-    /// Sequence Control.
-    pub seq_ctrl: u16,
+    /// MAC header.
+    pub header: Ieee80211MgmtHeader,
     /// Action category octet.
     pub category: u8,
     /// Action code within the category.
@@ -32,25 +25,19 @@ pub struct Ieee80211ActionFrameOther {
 }
 
 impl Ieee80211ActionFrameOther {
-    /// Create an unmodelled Action frame in the STA-to-AP direction.
+    /// Create an unmodelled Action frame.
     ///
     /// This is an escape hatch for one-off frames; new category/action pairs
     /// should be contributed upstream as typed Action variants instead.
     pub fn new(
-        sta_mac: [u8; 6],
-        bssid: [u8; 6],
+        header: Ieee80211MgmtHeader,
         category: u8,
         action: u8,
         body: Vec<u8>,
     ) -> Self {
         Self::from_fixed(
             Ieee80211ActionFrameFixed {
-                frame_control: 0x00D0,
-                duration: 0,
-                da: bssid,
-                sa: sta_mac,
-                bssid,
-                seq_ctrl: 0,
+                header,
                 category,
                 action,
             },
@@ -58,36 +45,12 @@ impl Ieee80211ActionFrameOther {
         )
     }
 
-    /// Parse a full IEEE 802.11 Action management frame with an unmodelled
-    /// category/action.
-    pub fn parse(data: &[u8]) -> Result<Self, DecodeError> {
-        let (fixed, body) = parse_action_frame(data)?;
-        Ok(Self::from_fixed(fixed, body.to_vec()))
-    }
-
-    pub(crate) fn from_fixed(
-        fixed: Ieee80211ActionFrameFixed,
-        body: Vec<u8>,
-    ) -> Self {
+    fn from_fixed(fixed: Ieee80211ActionFrameFixed, body: Vec<u8>) -> Self {
         Self {
-            frame_control: fixed.frame_control,
-            duration: fixed.duration,
-            da: fixed.da,
-            sa: fixed.sa,
-            bssid: fixed.bssid,
-            seq_ctrl: fixed.seq_ctrl,
+            header: fixed.header,
             category: fixed.category,
             action: fixed.action,
             body,
-        }
-    }
-
-    /// The STA MAC address in an infrastructure BSS.
-    pub fn sta_mac(&self) -> [u8; 6] {
-        if self.da == self.bssid {
-            self.sa
-        } else {
-            self.da
         }
     }
 
@@ -96,22 +59,9 @@ impl Ieee80211ActionFrameOther {
         &self.body
     }
 
-    /// Serialize this frame into raw 802.11 management frame bytes.
-    pub fn to_bytes(&self) -> Vec<u8> {
-        let mut out = Vec::new();
-        self.emit(&mut out)
-            .expect("emitting an action frame cannot fail");
-        out
-    }
-
     fn fixed(&self) -> Ieee80211ActionFrameFixed {
         Ieee80211ActionFrameFixed {
-            frame_control: self.frame_control,
-            duration: self.duration,
-            da: self.da,
-            sa: self.sa,
-            bssid: self.bssid,
-            seq_ctrl: self.seq_ctrl,
+            header: self.header,
             category: self.category,
             action: self.action,
         }
@@ -119,8 +69,16 @@ impl Ieee80211ActionFrameOther {
 }
 
 impl Emitable for Ieee80211ActionFrameOther {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
-        emit_action_frame(&self.fixed(), &self.body, out);
-        Ok(())
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        emit_action_frame(&self.fixed(), &self.body, out)
+    }
+}
+
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211ActionFrameOther {
+    /// Parse a full IEEE 802.11 Action management frame, whatever its
+    /// category and action.
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let (fixed, body) = parse_action_frame(buf.as_ref())?;
+        Ok(Self::from_fixed(fixed, body.to_vec()))
     }
 }

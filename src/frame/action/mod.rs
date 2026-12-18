@@ -12,10 +12,13 @@ mod other;
 
 pub use self::{
     btm_request::{
-        Ieee80211ActionFrameBtmRequest, Ieee80211BtmCandidate,
-        Ieee80211BtmRequest,
+        Ieee80211ActionFrameBtmRequest, Ieee80211BtmRequest,
+        Ieee80211BtmRequestMode,
     },
-    btm_response::{Ieee80211ActionFrameBtmResponse, Ieee80211BtmResponse},
+    btm_response::{
+        Ieee80211ActionFrameBtmResponse, Ieee80211BtmResponse,
+        Ieee80211BtmStatusCode,
+    },
     main::Ieee80211ActionFrame,
     neighbor_report_request::{
         Ieee80211ActionFrameNeighborReportRequest,
@@ -23,7 +26,7 @@ pub use self::{
     },
     neighbor_report_response::{
         Ieee80211ActionFrameNeighborReportResponse,
-        Ieee80211NeighborReportEntry, Ieee80211NeighborReportResponse,
+        Ieee80211NeighborReportResponse,
     },
     other::Ieee80211ActionFrameOther,
 };

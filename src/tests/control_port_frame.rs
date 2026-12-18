@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-use netlink_packet_core::{EthernetProtocol, Nla, NlasIterator, Parseable};
+use netlink_packet_core::{
+    EmitWriter, EthernetProtocol, Nla, NlasIterator, Parseable,
+};
 
 use crate::Nl80211Attr;
 
@@ -49,9 +51,12 @@ fn test_control_port_ethertype_both_forms() {
     let flag = Nl80211Attr::ControlPortEthertypeSupported;
 
     let mut value_bytes = Vec::new();
-    value.emit_value(&mut value_bytes).unwrap();
+    value
+        .emit_value(&mut EmitWriter::new(&mut value_bytes))
+        .unwrap();
     let mut flag_bytes = Vec::new();
-    flag.emit_value(&mut flag_bytes).unwrap();
+    flag.emit_value(&mut EmitWriter::new(&mut flag_bytes))
+        .unwrap();
 
     assert_eq!(value.kind(), flag.kind());
     assert_eq!(2, value_bytes.len());

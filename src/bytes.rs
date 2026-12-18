@@ -1,25 +1,16 @@
 // SPDX-License-Identifier: MIT
 
-use netlink_packet_core::DecodeError;
+use netlink_packet_core::{
+    append_u32, DecodeError, EmitSink, EmitWriter, Emitable, EncodeError, Nla,
+    NlasIterator, NLA_TYPE_MASK,
+};
 
-pub(crate) fn append_u16(out: &mut Vec<u8>, value: u16) {
-    out.extend_from_slice(&value.to_ne_bytes());
+pub(crate) fn append_u16_le<S: EmitSink + ?Sized>(out: &mut S, value: u16) {
+    out.append_bytes(&value.to_le_bytes());
 }
 
-pub(crate) fn append_u16_le(out: &mut Vec<u8>, value: u16) {
-    out.extend_from_slice(&value.to_le_bytes());
-}
-
-pub(crate) fn append_u32(out: &mut Vec<u8>, value: u32) {
-    out.extend_from_slice(&value.to_ne_bytes());
-}
-
-pub(crate) fn append_u32_le(out: &mut Vec<u8>, value: u32) {
-    out.extend_from_slice(&value.to_le_bytes());
-}
-
-pub(crate) fn append_u32_be(out: &mut Vec<u8>, value: u32) {
-    out.extend_from_slice(&value.to_be_bytes());
+pub(crate) fn append_u32_le<S: EmitSink + ?Sized>(out: &mut S, value: u32) {
+    out.append_bytes(&value.to_le_bytes());
 }
 
 /// The `pos` is index from bit 0.
@@ -55,4 +46,93 @@ pub(crate) fn parse_u16_le(payload: &[u8]) -> Result<u16, DecodeError> {
         return Err(format!("Invalid payload for u16: {payload:?}").into());
     }
     Ok(u16::from_le_bytes([payload[0], payload[1]]))
+}
+
+/// Returns the first `N` octets of `payload`, or an error naming `field`
+/// when `payload` is shorter.
+pub(crate) fn parse_array<const N: usize>(
+    payload: &[u8],
+    field: &str,
+) -> Result<[u8; N], DecodeError> {
+    payload.first_chunk().copied().ok_or_else(|| {
+        format!("Invalid {field}, expecting {N} octets, but got {payload:?}")
+            .into()
+    })
+}
+
+/// Value of an entry of an indexed array, see [`emit_indexed_array`].
+pub(crate) trait IndexedEntry {
+    fn emit_entry(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError>;
+}
+
+impl<T: Nla> IndexedEntry for [T] {
+    fn emit_entry(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        self.emit_nested(out)
+    }
+}
+
+impl IndexedEntry for u32 {
+    fn emit_entry(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        append_u32(out, *self);
+        Ok(())
+    }
+}
+
+impl<const N: usize> IndexedEntry for [u8; N] {
+    fn emit_entry(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        out.extend_from_slice(self);
+        Ok(())
+    }
+}
+
+struct IndexedNla<'a, V: ?Sized> {
+    kind: u16,
+    value: &'a V,
+}
+
+impl<V: IndexedEntry + ?Sized> Nla for IndexedNla<'_, V> {
+    fn kind(&self) -> u16 {
+        self.kind
+    }
+
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        self.value.emit_entry(out)
+    }
+}
+
+/// Emits `entries` as an indexed array: each entry is an attribute whose
+/// type is its position in the array, counted from `first`, ORed with
+/// `flags`.
+pub(crate) fn emit_indexed_array<'a, V: IndexedEntry + ?Sized + 'a>(
+    out: &mut EmitWriter<'_>,
+    entries: impl IntoIterator<Item = &'a V>,
+    first: u16,
+    flags: u16,
+) -> Result<(), EncodeError> {
+    for (i, value) in entries.into_iter().enumerate() {
+        let index = u16::try_from(i)
+            .ok()
+            .and_then(|i| i.checked_add(first))
+            .filter(|i| *i <= NLA_TYPE_MASK)
+            .ok_or_else(|| {
+                EncodeError::too_large("too many entries in an indexed array")
+            })?;
+        IndexedNla {
+            kind: index | flags,
+            value,
+        }
+        .emit_nested(out)?;
+    }
+    Ok(())
+}
+
+/// Parses the entry values of an indexed array, see [`emit_indexed_array`].
+/// The entry numbers are not kept.
+pub(crate) fn parse_indexed_array<T>(
+    payload: &[u8],
+    parse: impl Fn(&[u8]) -> Result<T, DecodeError>,
+) -> Result<Vec<T>, DecodeError> {
+    NlasIterator::new(payload)?
+        .map(|nla| parse(nla.value()))
+        .collect()
 }

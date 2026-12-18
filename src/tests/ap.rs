@@ -8,8 +8,14 @@
 use netlink_packet_core::{EthernetProtocol, Nla, NlasIterator, Parseable};
 
 use crate::{
-    Nl80211AclPolicy, Nl80211Attr, Nl80211AuthType, Nl80211Command,
-    Nl80211Ssid, Nl80211StationFlagUpdate, Nl80211StationFlags,
+    Ieee80211CapabilityInfo, Ieee80211ElementHeCap, Ieee80211ElementHtCap,
+    Ieee80211ElementVhtCap, Ieee80211HeMacCapInfo, Ieee80211HeMcsNssSupp,
+    Ieee80211HePhyCapInfo, Ieee80211HtAMpduPara, Ieee80211HtAselCaps,
+    Ieee80211HtCaps, Ieee80211HtExtendedCap, Ieee80211HtMcsInfo,
+    Ieee80211HtTransmitBeamformingCaps, Ieee80211HtTxParameter,
+    Ieee80211VhtCapInfo, Ieee80211VhtMcsInfo, Nl80211AclPolicy, Nl80211Attr,
+    Nl80211AuthType, Nl80211Command, Nl80211HiddenSsid, Nl80211Iftype,
+    Nl80211Ssid, Nl80211StaFlagUpdate, Nl80211StaFlags,
 };
 
 fn emit(attr: &Nl80211Attr) -> Vec<u8> {
@@ -28,7 +34,7 @@ fn parse_attrs(raw: &[u8]) -> Vec<Nl80211Attr> {
 fn find_value(raw: &[u8], kind: u16) -> Vec<u8> {
     NlasIterator::new(raw)
         .unwrap()
-        .find(|nla| nla.kind() == kind)
+        .find(|nla| nla.kind_bare() == kind)
         .map(|nla| nla.value().to_vec())
         .expect("attribute present")
 }
@@ -47,14 +53,68 @@ fn captured_nla(raw: &[u8], kind: u16) -> Option<Vec<u8>> {
     None
 }
 
+// The HT Capabilities element of the mac80211_hwsim stations of the
+// captures, apart from its HT Capability Information field: A-MPDUs of up to
+// 65535 octets with an 8 us MPDU spacing, and HT-MCSs 0 to 15.
+fn hwsim_ht_cap(caps: Ieee80211HtCaps) -> Ieee80211ElementHtCap {
+    Ieee80211ElementHtCap::new(
+        caps,
+        Ieee80211HtAMpduPara {
+            max_len_exponent: 3,
+            min_space: 6,
+        },
+        Ieee80211HtMcsInfo {
+            rx_mask: [0xff, 0xff, 0, 0, 0, 0, 0, 0, 0, 0],
+            rx_highest: 0,
+            tx_params: Ieee80211HtTxParameter {
+                mcs_set_defined: true,
+                tx_rx_mcs_set_not_equal: false,
+                max_spatial_streams: 0,
+                unequal_modulation_supported: false,
+            },
+        },
+        Ieee80211HtExtendedCap {
+            pco: false,
+            pco_trans_time: 0,
+            mcs_feedback: 0,
+            support_ht_control: false,
+            rd_responder: false,
+        },
+        Ieee80211HtTransmitBeamformingCaps::empty(),
+        Ieee80211HtAselCaps::empty(),
+    )
+}
+
+// The HE Capabilities element of the mac80211_hwsim stations of the
+// captures when the AP operates in the 2.4 GHz band: 40 MHz channels, hence
+// no HE-MCS maps of 160 MHz and 80+80 MHz channels, and HE-MCSs 0 to 11 for
+// one and two spatial streams.
+fn hwsim_he_cap_2ghz() -> Ieee80211ElementHeCap {
+    Ieee80211ElementHeCap::new(
+        Ieee80211HeMacCapInfo([0x01, 0x78, 0xc8, 0x1a, 0x40, 0x00]),
+        Ieee80211HePhyCapInfo([
+            0x02, 0xbf, 0xce, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        ]),
+        Ieee80211HeMcsNssSupp {
+            rx_mcs_80: 0xfffa,
+            tx_mcs_80: 0xfffa,
+            rx_mcs_160: 0,
+            tx_mcs_160: 0,
+            rx_mcs_80p80: 0,
+            tx_mcs_80p80: 0,
+        },
+        None,
+    )
+}
+
 fn assert_parse_emit_roundtrip(raw: &[u8]) {
     for nla in NlasIterator::new(raw).unwrap() {
         let attr = Nl80211Attr::parse(&nla).unwrap();
         assert_eq!(
             emit(&attr),
-            captured_nla(raw, nla.kind()).unwrap(),
+            captured_nla(raw, nla.kind_bare()).unwrap(),
             "parse/emit roundtrip mismatch for kind {}",
-            nla.kind()
+            nla.kind_bare()
         );
     }
 }
@@ -97,7 +157,9 @@ fn test_captured_start_ap_request() {
     assert!(attrs.contains(&Nl80211Attr::Ssid(Nl80211Ssid::from(
         b"Test-WIFI".as_slice()
     ))));
-    assert!(attrs.contains(&Nl80211Attr::HiddenSsid(0)));
+    assert!(
+        attrs.contains(&Nl80211Attr::HiddenSsid(Nl80211HiddenSsid::NotInUse))
+    );
     assert!(attrs.contains(&Nl80211Attr::AuthType(Nl80211AuthType::OpenSystem)));
     assert!(attrs.contains(&Nl80211Attr::ControlPort));
     assert!(attrs
@@ -114,19 +176,55 @@ fn test_captured_start_ap_request() {
     assert_eq!(10, ie.len());
 }
 
+// The NL80211_ATTR_SSID and NL80211_ATTR_HIDDEN_SSID of the
+// NL80211_CMD_START_AP request hostapd 2.12 sent for
+// `ignore_broadcast_ssid=1`, captured on an `nlmon` interface on
+// mac80211_hwsim radios of Linux 7.3: the Beacon frames carry an empty
+// SSID element instead of "nlcap-hidden".
+#[test]
+fn test_captured_start_ap_hidden_ssid() {
+    let raw = vec![
+        0x10, 0x00, 0x34, 0x00, 0x6e, 0x6c, 0x63, 0x61, 0x70, 0x2d, 0x68, 0x69,
+        0x64, 0x64, 0x65, 0x6e, 0x08, 0x00, 0x7e, 0x00, 0x01, 0x00, 0x00, 0x00,
+    ];
+    assert_eq!(
+        parse_attrs(&raw),
+        vec![
+            Nl80211Attr::Ssid(Nl80211Ssid::from("nlcap-hidden")),
+            Nl80211Attr::HiddenSsid(Nl80211HiddenSsid::ZeroLen),
+        ]
+    );
+    assert_parse_emit_roundtrip(&raw);
+}
+
 #[test]
 fn test_captured_ap_isolate() {
-    // NL80211_ATTR_AP_ISOLATE from START_AP sent by shuli-apd with
-    // `ap_isolate: true` on mac80211_hwsim.
+    // NL80211_ATTR_AP_ISOLATE from the SET_BSS request sent by hostapd
+    // with `ap_isolate=1` on mac80211_hwsim.
     let raw = vec![0x05, 0x00, 0x60, 0x00, 0x01, 0x00, 0x00, 0x00];
     assert_parse_emit_roundtrip(&raw);
+    assert_eq!(parse_attrs(&raw), vec![Nl80211Attr::ApIsolate(true)]);
+
+    // The same request with the default `ap_isolate=0`.
+    let raw = vec![0x05, 0x00, 0x60, 0x00, 0x00, 0x00, 0x00, 0x00];
+    assert_parse_emit_roundtrip(&raw);
+    assert_eq!(parse_attrs(&raw), vec![Nl80211Attr::ApIsolate(false)]);
+
+    // cfg80211 reads the u8 as `!!value`, so any non-zero value isolates
+    // the stations.
+    let mut raw = raw;
+    raw[4] = 2;
     assert_eq!(parse_attrs(&raw), vec![Nl80211Attr::ApIsolate(true)]);
 }
 
 #[test]
 fn test_captured_set_mac_acl_request() {
     // Attribute region of SET_MAC_ACL sent by shuli-apd with
-    // `macaddr_acl: 1` and one accepted MAC on mac80211_hwsim.
+    // `macaddr_acl: 1` and one accepted MAC on mac80211_hwsim. shuli-apd
+    // used an older version of this crate, which numbered the MAC_ADDRS
+    // entries from 0 and did not set NLA_F_NESTED. The kernel ignores both,
+    // so only parsing is checked here; `tests::wiphy` covers the emission
+    // format.
     let raw = vec![
         0x08, 0x00, 0x03, 0x00, 0x76, 0x04, 0x00, 0x00, // IFINDEX 1142
         0x10, 0x00, 0xa6, 0x00, 0x0a, 0x00, 0x00, 0x00, // MAC_ADDRS
@@ -134,7 +232,6 @@ fn test_captured_set_mac_acl_request() {
         0x02, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x08, 0x00, 0xa5, 0x00,
         0x01, 0x00, 0x00, 0x00, // ACL_POLICY 1
     ];
-    assert_parse_emit_roundtrip(&raw);
     let attrs = parse_attrs(&raw);
     assert!(attrs.contains(&Nl80211Attr::MacAddrs(vec![[
         0x02, 0x00, 0x00, 0x00, 0x00, 0x01
@@ -170,15 +267,19 @@ fn test_captured_new_station_ht_he_capabilities() {
     ];
     assert_parse_emit_roundtrip(&raw);
     let attrs = parse_attrs(&raw);
-    assert!(attrs.contains(&Nl80211Attr::HtCapability(vec![
-        0xfe, 0x13, 0x1b, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00,
-    ])));
-    assert!(attrs.contains(&Nl80211Attr::HeCapability(vec![
-        0x01, 0x78, 0xc8, 0x1a, 0x40, 0x00, 0x02, 0xbf, 0xce, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0xfa, 0xff, 0xfa, 0xff,
-    ])));
+    assert!(attrs.contains(&Nl80211Attr::HtCapability(hwsim_ht_cap(
+        Ieee80211HtCaps::SupWidth2040
+            | Ieee80211HtCaps::SmPsDynamic
+            | Ieee80211HtCaps::SmPsReserve
+            | Ieee80211HtCaps::HtGreenfield
+            | Ieee80211HtCaps::Sgi20
+            | Ieee80211HtCaps::Sgi40
+            | Ieee80211HtCaps::TxStbc
+            | Ieee80211HtCaps::RxStbc1
+            | Ieee80211HtCaps::RxStbc2
+            | Ieee80211HtCaps::Dssscck40
+    ))));
+    assert!(attrs.contains(&Nl80211Attr::HeCapability(hwsim_he_cap_2ghz())));
 }
 
 #[test]
@@ -239,11 +340,12 @@ fn test_captured_new_station_request() {
     assert!(attrs.contains(&Nl80211Attr::StaSupportedRates(vec![
         0x02, 0x04, 0x0b, 0x16
     ])));
-    assert!(attrs.contains(&Nl80211Attr::StaCapability(0)));
-    let update = Nl80211StationFlagUpdate {
-        mask: Nl80211StationFlags::Authenticated
-            | Nl80211StationFlags::Associated,
-        set: Nl80211StationFlags::empty(),
+    assert!(attrs.contains(&Nl80211Attr::StaCapability(
+        Ieee80211CapabilityInfo::empty()
+    )));
+    let update = Nl80211StaFlagUpdate {
+        mask: Nl80211StaFlags::Authenticated | Nl80211StaFlags::Associated,
+        set: Nl80211StaFlags::empty(),
     };
     assert!(attrs.contains(&Nl80211Attr::StaFlags2(update.clone())));
 }
@@ -274,16 +376,162 @@ fn test_captured_set_station_request() {
     assert!(attrs.contains(&Nl80211Attr::Mac(mac)));
     assert!(attrs.contains(&Nl80211Attr::StaAid(1)));
     assert!(attrs.contains(&Nl80211Attr::StaListenInterval(5)));
-    assert!(attrs.contains(&Nl80211Attr::StaCapability(0x0420)));
+    assert!(attrs.contains(&Nl80211Attr::StaCapability(
+        Ieee80211CapabilityInfo::ShortPreamble
+            | Ieee80211CapabilityInfo::ShortSlotTime
+    )));
     assert!(attrs.contains(&Nl80211Attr::StaSupportedRates(rates.clone())));
-    let flags = Nl80211StationFlags::ShortPreamble
-        | Nl80211StationFlags::Authenticated
-        | Nl80211StationFlags::Associated;
-    let update = Nl80211StationFlagUpdate {
+    let flags = Nl80211StaFlags::ShortPreamble
+        | Nl80211StaFlags::Authenticated
+        | Nl80211StaFlags::Associated;
+    let update = Nl80211StaFlagUpdate {
         mask: flags,
         set: flags,
     };
     assert!(attrs.contains(&Nl80211Attr::StaFlags2(update.clone())));
+}
+
+// SET_STATION of an 80 MHz VHT BSS on channel 36, captured on an `nlmon`
+// interface while hostapd 2.12 and wpa_supplicant 2.12 ran on mac80211_hwsim
+// radios of Linux 7.3: hostapd hands the HT, VHT and HE capabilities of the
+// associated station to the kernel.
+#[cfg(not(target_endian = "big"))]
+#[test]
+fn test_captured_set_station_vht_request() {
+    let raw = vec![
+        0xcc, 0x00, 0x00, 0x00, 0x2b, 0x00, 0x05, 0x00, 0x71, 0x71, 0xdc, 0x94,
+        0xcc, 0xe4, 0x44, 0x61, 0x12, 0x00, 0x00, 0x00, 0x0c, 0x00, 0x99, 0x00,
+        0x01, 0x00, 0x00, 0x00, 0x17, 0x00, 0x00, 0x00, 0x0c, 0x00, 0x13, 0x00,
+        0x0c, 0x12, 0x18, 0x24, 0x30, 0x48, 0x60, 0x6c, 0x06, 0x00, 0xab, 0x00,
+        0x10, 0x00, 0x00, 0x00, 0x1e, 0x00, 0x1f, 0x00, 0x6e, 0x00, 0x1b, 0xff,
+        0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x10, 0x00, 0x9d, 0x00, 0xb2, 0x04, 0x80, 0x03, 0xaa, 0xaa, 0x00, 0x00,
+        0xaa, 0xaa, 0x00, 0x00, 0x21, 0x00, 0x0d, 0x01, 0x01, 0x78, 0xc8, 0x1a,
+        0x40, 0x00, 0x1c, 0xbf, 0xce, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0xfa, 0xff, 0xfa, 0xff, 0xfa, 0xff, 0xfa, 0xff, 0xfa, 0xff, 0xfa,
+        0xff, 0x00, 0x00, 0x00, 0x05, 0x00, 0xe4, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x06, 0x00, 0x10, 0x00, 0x01, 0x00, 0x00, 0x00, 0x06, 0x00, 0x12, 0x00,
+        0x05, 0x00, 0x00, 0x00, 0x0c, 0x00, 0x43, 0x00, 0xa8, 0x00, 0x00, 0x00,
+        0xa8, 0x00, 0x00, 0x00, 0x14, 0x00, 0x81, 0x80, 0x05, 0x00, 0x01, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x0a, 0x00, 0x06, 0x00, 0x02, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
+    ];
+    assert_eq!(204, raw.len());
+    let attr_raw = &raw[20..];
+    let attrs = parse_attrs(attr_raw);
+    assert_parse_emit_roundtrip(attr_raw);
+
+    let vht_cap = Ieee80211ElementVhtCap::new(
+        Ieee80211VhtCapInfo::MaxMpduLength11454
+            | Ieee80211VhtCapInfo::Rxldpc
+            | Ieee80211VhtCapInfo::ShortGi80
+            | Ieee80211VhtCapInfo::TxStbc
+            | Ieee80211VhtCapInfo::Rxstbc4
+            | Ieee80211VhtCapInfo::MaxAMpduLengthExponentMask,
+        Ieee80211VhtMcsInfo {
+            rx_mcs_map: 0xaaaa,
+            rx_highest: 0,
+            tx_mcs_map: 0xaaaa,
+            tx_highest: 0,
+        },
+    );
+    assert!(attrs.contains(&Nl80211Attr::VhtCapability(vht_cap)));
+    assert!(attrs.contains(&Nl80211Attr::StaCapability(
+        Ieee80211CapabilityInfo::Privacy
+    )));
+    // A 40 MHz HT station with spatial multiplexing power save disabled.
+    assert!(attrs.contains(&Nl80211Attr::HtCapability(hwsim_ht_cap(
+        Ieee80211HtCaps::SupWidth2040
+            | Ieee80211HtCaps::SmPsDynamic
+            | Ieee80211HtCaps::SmPsReserve
+            | Ieee80211HtCaps::Sgi20
+            | Ieee80211HtCaps::Sgi40
+    ))));
+    // An HE station of 160 MHz and 80+80 MHz channels, with the HE-MCS maps
+    // of both.
+    let he_cap = Ieee80211ElementHeCap::new(
+        Ieee80211HeMacCapInfo([0x01, 0x78, 0xc8, 0x1a, 0x40, 0x00]),
+        Ieee80211HePhyCapInfo([
+            0x1c, 0xbf, 0xce, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        ]),
+        Ieee80211HeMcsNssSupp {
+            rx_mcs_80: 0xfffa,
+            tx_mcs_80: 0xfffa,
+            rx_mcs_160: 0xfffa,
+            tx_mcs_160: 0xfffa,
+            rx_mcs_80p80: 0xfffa,
+            tx_mcs_80p80: 0xfffa,
+        },
+        None,
+    );
+    assert!(attrs.contains(&Nl80211Attr::HeCapability(he_cap)));
+}
+
+// NL80211_ATTR_STA_CAPABILITY of the SET_STATION hostapd 2.12 sent for a
+// WPA2-PSK station associated to a BSS with radio measurement enabled,
+// captured on an `nlmon` interface on mac80211_hwsim radios of Linux 7.3.
+#[test]
+fn test_captured_sta_capability() {
+    let raw = vec![0x06, 0x00, 0xab, 0x00, 0x30, 0x14, 0x00, 0x00];
+    let expected = Nl80211Attr::StaCapability(
+        Ieee80211CapabilityInfo::Privacy
+            | Ieee80211CapabilityInfo::ShortPreamble
+            | Ieee80211CapabilityInfo::ShortSlotTime
+            | Ieee80211CapabilityInfo::RadioMeasurement,
+    );
+    assert_eq!(parse_attrs(&raw), vec![expected.clone()]);
+    assert_eq!(emit(&expected), raw);
+}
+
+// NL80211_ATTR_HT_CAPABILITY, NL80211_ATTR_HE_CAPABILITY and
+// NL80211_ATTR_EHT_CAPABILITY of the same SET_STATION: the capabilities of a
+// station associated to an EHT BSS on channel 6 of the 2.4 GHz band.
+#[test]
+fn test_captured_set_station_ht_he_eht_capabilities() {
+    let raw = vec![
+        0x1e, 0x00, 0x1f, 0x00, 0x0c, 0x00, 0x1b, 0xff, 0xff, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x19, 0x00, 0x0d, 0x01,
+        0x01, 0x78, 0xc8, 0x1a, 0x40, 0x00, 0x02, 0xbf, 0xce, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0xfa, 0xff, 0xfa, 0xff, 0x00, 0x00, 0x00,
+        0x14, 0x00, 0x36, 0x01, 0x07, 0x00, 0x7c, 0x00, 0x00, 0xfe, 0xff, 0xff,
+        0x0f, 0x01, 0x00, 0x88, 0x88, 0x88, 0x00, 0x00,
+    ];
+    assert_eq!(
+        parse_attrs(&raw),
+        vec![
+            Nl80211Attr::HtCapability(hwsim_ht_cap(
+                Ieee80211HtCaps::SmPsDynamic | Ieee80211HtCaps::SmPsReserve
+            )),
+            Nl80211Attr::HeCapability(hwsim_he_cap_2ghz()),
+            Nl80211Attr::EhtCapability(raw[64..].to_vec()),
+        ]
+    );
+    assert_parse_emit_roundtrip(&raw);
+}
+
+// SET_INTERFACE of the same capture: hostapd turns the mac80211_hwsim
+// interface it manages into an access point.
+#[cfg(not(target_endian = "big"))]
+#[test]
+fn test_captured_set_interface_request() {
+    let raw = vec![
+        0x28, 0x00, 0x00, 0x00, 0x2b, 0x00, 0x05, 0x00, 0x52, 0x71, 0xdc, 0x94,
+        0xcc, 0xe4, 0x44, 0x61, 0x06, 0x00, 0x00, 0x00, 0x0c, 0x00, 0x99, 0x00,
+        0x01, 0x00, 0x00, 0x00, 0x17, 0x00, 0x00, 0x00, 0x08, 0x00, 0x05, 0x00,
+        0x03, 0x00, 0x00, 0x00,
+    ];
+    assert_eq!(40, raw.len());
+    let attr_raw = &raw[20..];
+    assert_eq!(
+        parse_attrs(attr_raw),
+        vec![
+            Nl80211Attr::Wdev(0x17_0000_0001),
+            Nl80211Attr::Iftype(Nl80211Iftype::Ap),
+        ]
+    );
+    assert_parse_emit_roundtrip(attr_raw);
 }
 
 #[test]

@@ -3,103 +3,84 @@
 //! The `netlink-packet-nl80211` crate provides Rust types for parsing and
 //! emitting nl80211 Netlink packets.
 //!
-//! The packet family is grouped into modules matching the nl80211 object
-//! being described:
-//!
-//! * [`iface`]: wireless interfaces and supported interface combinations.
-//! * [`scan`]: scan requests and scan results.
-//! * [`station`]: station information and rates.
-//! * [`survey`]: channel survey results.
-//! * [`wiphy`]: physical device capabilities.
-//!
-//! Management-frame and EAPOL parsing is provided by [`frame`] and [`eapol`].
-//! The top-level [`Nl80211Message`] type combines a command with its
-//! attributes. Unknown attributes and values are preserved whenever their
-//! wire representation is available.
+//! Every type is exported from the crate root. [`Nl80211Message`] combines
+//! an [`Nl80211Command`] with its [`Nl80211Attr`] attributes. Nested
+//! attributes describe wireless interfaces, scan results, stations, channel
+//! surveys and physical device capabilities. The IEEE 802.11 management
+//! frames, information elements and EAPOL frames carried in nl80211
+//! attributes have their own types. Unknown attributes and values are
+//! preserved whenever their wire representation is available.
 
-pub mod attr;
+mod ap;
+mod attr;
 mod band;
 pub(crate) mod bytes;
 mod channel;
 mod command;
-pub mod connect;
+mod connect;
 mod cqm;
-pub mod eapol;
+mod eapol;
 mod element;
 mod event_status;
 mod ext_cap;
 mod feature;
-pub mod frame;
-pub mod iface;
+mod frame;
+mod ft;
+mod iface;
 mod key;
 mod mac;
 mod message;
 mod mlo;
+mod neighbor_report;
 mod rekey;
-pub mod scan;
+mod scan;
 mod ssid;
-pub mod station;
+mod station;
 mod stats;
-pub mod survey;
+mod survey;
 mod wifi4;
 mod wifi5;
 mod wifi6;
 mod wifi7;
-pub mod wiphy;
+mod wiphy;
 
 // Test data are using hard coded little endian byte order, not for big-endian.
 #[cfg(not(target_endian = "big"))]
 #[cfg(test)]
 mod tests;
 
+pub(crate) use self::feature::Nl80211ExtFeatures;
 pub use self::{
+    ap::{Nl80211ApSettingsFlags, Nl80211ProbeRespOffloadSupport},
     attr::{
         Nl80211AclPolicy, Nl80211Attr, Nl80211RadarEvent, Nl80211RegRule,
-        Nl80211RegRuleAttr, NL80211_ATTR_MLD_ADDR,
+        Nl80211RegRuleAttr, Nl80211RegRuleFlags,
     },
     band::Ieee80211OperatingClass,
     channel::Nl80211ChannelWidth,
     command::Nl80211Command,
     connect::{
-        Nl80211AuthType, Nl80211ExternalAuthAction, Nl80211UseMfp,
-        Nl80211WpaVersions,
+        Nl80211AuthType, Nl80211ExternalAuthAction, Nl80211TimeoutReason,
+        Nl80211UseMfp, Nl80211WpaVersions,
     },
-    cqm::{Nl80211CqmAttr, Nl80211CqmRssiEvent, Nl80211CqmRssiThresholdEvent},
+    cqm::{Nl80211CqmAttr, Nl80211CqmRssiThresholdEvent},
     eapol::{
-        build_oci_kde, parse_gtk_kde, parse_key_data_kdes, parse_oci_kde,
-        Ieee80211EapolEapFrame, Ieee80211EapolFrame, Ieee80211EapolKeyFrame,
-        Ieee80211KeyDataKdes, Ieee80211MgmtKeyKde, Ieee80211Oci,
-        Ieee80211OciBuffer, Ieee80211OciKeyDataElemBuffer,
+        Ieee80211EapolEapFrame, Ieee80211EapolFrame,
+        Ieee80211EapolKeyDescriptorVersion, Ieee80211EapolKeyFrame,
+        Ieee80211EapolKeyInfoFlags, Ieee80211GtkKde, Ieee80211KeyData,
+        Ieee80211KeyDataElement, Ieee80211MgmtKeyKde, Ieee80211Oci,
+        Ieee80211TransitionDisable,
     },
     element::{
-        ap_rsne_supports_ext_key_id, ap_rsne_supports_ocv,
-        ap_rsnxe_supports_sae_h2e, ap_supports_btm,
-        ap_supports_rm_neighbor_report, find_ie, find_ie_pos, ft_psk_ie_cipher,
-        ft_psk_rsne_cipher, ft_sae_ext_key_ie_cipher,
-        ft_sae_ext_key_rsne_cipher, ft_sae_ie_cipher, ft_sae_rsne_cipher,
-        ftie_auth_request, ie_at, mdie, owe_ie_cipher, parse_ftie,
-        parse_group_mgmt_cipher, parse_mdie, rsne_first_pmkid,
-        rsne_match_ignore_pmkid, rsne_set_ext_key_id, rsne_set_ocvc,
-        sae_ext_key_ie_cipher, sae_ext_key_ie_with_pmkid_cipher, sae_ie_cipher,
-        sae_ie_with_pmkid_cipher, sae_rsnxe, wpa2_ent_ie_cipher,
-        wpa2_ent_sha256_ie_cipher, wpa2_psk_ie_cipher,
-        wpa2_psk_ie_with_pmkid_cipher, wpa2_psk_sha256_ie_cipher,
-        wpa2_psk_sha256_ie_with_pmkid_cipher, Ieee80211AkmSuite,
-        Ieee80211CipherSuite, Ieee80211Element, Ieee80211ElementBuffer,
+        Ieee80211AkmSuite, Ieee80211CipherSuite, Ieee80211Element,
         Ieee80211ElementCountry, Ieee80211ElementCountryEnvironment,
         Ieee80211ElementCountryTriplet, Ieee80211ElementOperating,
         Ieee80211ElementRsn, Ieee80211ElementRsnExt, Ieee80211ElementSubBand,
-        Ieee80211Elements, Ieee80211FtIe, Ieee80211FtKeySubelem,
-        Ieee80211Pmkid, Ieee80211RateAndSelector, Ieee80211RsnCapabilities,
-        Ieee80211RsnExtCapabilities, ELEMENT_ID_EXTENSION,
-        ELEMENT_ID_EXT_CAPAB, ELEMENT_ID_FTIE, ELEMENT_ID_MDIE,
-        ELEMENT_ID_RM_ENABLED_CAPAB, ELEMENT_ID_RSN, ELEMENT_ID_RSN_EXT,
+        Ieee80211Elements, Ieee80211Pmkid, Ieee80211RateAndSelector,
+        Ieee80211RsnCapabilities, Ieee80211RsnExtCapabilities,
     },
     event_status::{Ieee80211ReasonCode, Ieee80211StatusCode},
-    ext_cap::{
-        Ieee80211ExtendedCapability, Nl80211IfTypeExtCapa,
-        Nl80211IfTypeExtCapas,
-    },
+    ext_cap::{Ieee80211ExtendedCapability, Nl80211IftypeExtCapa},
     feature::{Nl80211ExtFeature, Nl80211Features},
     frame::{
         Ieee80211ActionFrame, Ieee80211ActionFrameBtmRequest,
@@ -113,35 +94,48 @@ pub use self::{
         Ieee80211AuthFrameLeap, Ieee80211AuthFrameOpenSystem,
         Ieee80211AuthFrameOther, Ieee80211AuthFramePasn, Ieee80211AuthFrameSae,
         Ieee80211AuthFrameSharedKey, Ieee80211AuthFrameVendorSpecific,
-        Ieee80211BtmCandidate, Ieee80211BtmRequest, Ieee80211BtmResponse,
-        Ieee80211CapabilityInfo, Ieee80211Frame, Ieee80211FrameOther,
-        Ieee80211FrameType, Ieee80211FrameTypeCtl, Ieee80211FrameTypeData,
-        Ieee80211FrameTypeExt, Ieee80211FrameTypeMgmt,
-        Ieee80211NeighborReportEntry, Ieee80211NeighborReportRequest,
-        Ieee80211NeighborReportResponse, Nl80211IfaceFrameType,
+        Ieee80211BtmRequest, Ieee80211BtmRequestMode, Ieee80211BtmResponse,
+        Ieee80211BtmStatusCode, Ieee80211CapabilityInfo, Ieee80211Frame,
+        Ieee80211FrameControlFlags, Ieee80211FrameOther, Ieee80211FrameType,
+        Ieee80211FrameTypeCtl, Ieee80211FrameTypeData, Ieee80211FrameTypeExt,
+        Ieee80211FrameTypeMgmt, Ieee80211MgmtHeader,
+        Ieee80211NeighborReportRequest, Ieee80211NeighborReportResponse,
+        Nl80211IftypeFrameType,
+    },
+    ft::{
+        Ieee80211ElementFastBssTransition, Ieee80211ElementMobilityDomain,
+        Ieee80211FtCapabilities, Ieee80211FtGtkSubelement,
+        Ieee80211FtMgmtKeySubelement, Ieee80211FtMicLength,
+        Ieee80211FtSubelement,
     },
     iface::{
-        Nl80211IfaceComb, Nl80211IfaceCombAttribute, Nl80211IfaceCombLimit,
-        Nl80211IfaceCombLimitAttribute, Nl80211InterfaceType,
+        Nl80211IfaceComb, Nl80211IfaceCombAttr, Nl80211IfaceLimit,
+        Nl80211IfaceLimitAttr, Nl80211Iftype,
     },
     key::{Nl80211KeyAttr, Nl80211KeyDefaultType, Nl80211KeyType},
-    mac::ETH_ALEN,
     message::Nl80211Message,
     mlo::Nl80211MloLink,
+    neighbor_report::{
+        Ieee80211ApReachability, Ieee80211BssTerminationDuration,
+        Ieee80211BssidInfo, Ieee80211ElementNeighborReport,
+        Ieee80211NeighborReportSubelement, Ieee80211NeighborReportTsf,
+        Ieee80211PhyType, Ieee80211WideBandwidthChannel,
+        Ieee80211WideBandwidthChannelWidth,
+    },
     rekey::Nl80211RekeyData,
     scan::{
         Nl80211BssInfo, Nl80211BssUseFor, Nl80211ScanFlags,
         Nl80211SchedScanMatch, Nl80211SchedScanMatchAttr, Nl80211SchedScanPlan,
         Nl80211SchedScanPlanAttr,
     },
-    ssid::Nl80211Ssid,
+    ssid::{Nl80211HiddenSsid, Nl80211Ssid},
     station::{
-        Nl80211EhtGi, Nl80211EhtRuAllocation, Nl80211HeGi,
+        Nl80211ChainSignal, Nl80211EhtGi, Nl80211EhtRuAllocation, Nl80211HeGi,
         Nl80211HeRuAllocation, Nl80211MeshPowerMode, Nl80211PeerLinkState,
-        Nl80211RateInfo, Nl80211StationBssParam, Nl80211StationFlagUpdate,
-        Nl80211StationFlags, Nl80211StationInfo,
+        Nl80211RateInfo, Nl80211StaBssParam, Nl80211StaFlagUpdate,
+        Nl80211StaFlags, Nl80211StaInfo,
     },
-    stats::{NestedNl80211TidStats, Nl80211TidStats, Nl80211TransmitQueueStat},
+    stats::{Nl80211TidStats, Nl80211TidStatsEntry, Nl80211TxqStats},
     survey::Nl80211SurveyInfo,
     wifi4::{
         Ieee80211ElementHtCap, Ieee80211HtAMpduPara, Ieee80211HtAselCaps,
@@ -149,10 +143,7 @@ pub use self::{
         Ieee80211HtMcsInfo, Ieee80211HtTransmitBeamformingCaps,
         Ieee80211HtTxParameter, Nl80211HtWiphyChannelType,
     },
-    wifi5::{
-        Ieee80211ElementVhtCap, Ieee80211VhtCapInfo, Ieee80211VhtCapability,
-        Ieee80211VhtMcsInfo,
-    },
+    wifi5::{Ieee80211ElementVhtCap, Ieee80211VhtCapInfo, Ieee80211VhtMcsInfo},
     wifi6::{
         Ieee80211ElementHeCap, Ieee80211He6GhzCapa, Ieee80211HeMacCapInfo,
         Ieee80211HeMcsNssSupp, Ieee80211HePhyCapInfo, Ieee80211HePpeThreshold,
@@ -164,13 +155,14 @@ pub use self::{
         Ieee80211EhtPpeThres,
     },
     wiphy::{
-        Nl80211Band, Nl80211BandIftypeAttr, Nl80211BandIftypeData,
-        Nl80211BandInfo, Nl80211BandType, Nl80211BandTypes, Nl80211DfsState,
-        Nl80211Frequency, Nl80211FrequencyInfo, Nl80211Rate, Nl80211WmmRule,
-        Nl80211WowlanTcpTriggerSupport, Nl80211WowlanTriggerPatternSupport,
-        Nl80211WowlanTriggersSupport, Nl80211WowlanWakeup,
+        Nl80211Band, Nl80211BandAttr, Nl80211BandIftypeAttr,
+        Nl80211BandIftypeData, Nl80211BandType, Nl80211BandTypes,
+        Nl80211BitrateAttr, Nl80211DfsState, Nl80211Frequency,
+        Nl80211FrequencyAttr, Nl80211PacketPattern, Nl80211PacketPatternAttr,
+        Nl80211PatternSupport, Nl80211WmmRule, Nl80211WowlanNetDetectMatch,
+        Nl80211WowlanTcpAttr, Nl80211WowlanTcpDataSeq,
+        Nl80211WowlanTcpDataToken, Nl80211WowlanTcpDataTokenFeature,
+        Nl80211WowlanTcpSupport, Nl80211WowlanTrigger,
+        Nl80211WowlanTriggerSupport,
     },
-};
-pub(crate) use self::{
-    feature::Nl80211ExtFeatures, iface::Nl80211InterfaceTypes,
 };

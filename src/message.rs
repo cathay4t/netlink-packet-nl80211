@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use netlink_packet_core::{
-    DecodeError, Emitable, EncodeError, ErrorContext, Nla, NlasIterator,
+    DecodeError, EmitWriter, Emitable, EncodeError, ErrorContext, Nla,
     Parseable, ParseableParametrized,
 };
 use netlink_packet_generic::{GenlFamily, GenlHeader};
@@ -10,9 +10,16 @@ use crate::{Nl80211Attr, Nl80211Command};
 
 /// A nl80211 message: the command and its attributes.
 #[derive(Debug, PartialEq, Eq, Clone)]
+#[non_exhaustive]
 pub struct Nl80211Message {
     pub cmd: Nl80211Command,
     pub attributes: Vec<Nl80211Attr>,
+}
+
+impl Nl80211Message {
+    pub fn new(cmd: Nl80211Command, attributes: Vec<Nl80211Attr>) -> Self {
+        Self { cmd, attributes }
+    }
 }
 
 impl GenlFamily for Nl80211Message {
@@ -20,7 +27,7 @@ impl GenlFamily for Nl80211Message {
         "nl80211"
     }
 
-    fn version(&self) -> u8 {
+    fn outbound_version() -> u8 {
         1
     }
 
@@ -30,22 +37,12 @@ impl GenlFamily for Nl80211Message {
 }
 
 impl Emitable for Nl80211Message {
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         for attr in &self.attributes {
-            attr.emit(out)?;
+            attr.emit_nested(out)?;
         }
         Ok(())
     }
-}
-
-fn parse_nlas(buffer: &[u8]) -> Result<Vec<Nl80211Attr>, DecodeError> {
-    let mut ret = Vec::new();
-    for nla in NlasIterator::new(buffer)? {
-        let error_msg = "Failed to parse nl80211 message attribute".to_string();
-        let attr = Nl80211Attr::parse(&nla).context(error_msg)?;
-        ret.push(attr);
-    }
-    Ok(ret)
 }
 
 impl ParseableParametrized<[u8], GenlHeader> for Nl80211Message {
@@ -54,7 +51,8 @@ impl ParseableParametrized<[u8], GenlHeader> for Nl80211Message {
         header: GenlHeader,
     ) -> Result<Self, DecodeError> {
         let cmd = Nl80211Command::from(header.cmd);
-        let attributes = parse_nlas(buffer)?;
+        let attributes = Vec::parse(buffer)
+            .context("Failed to parse nl80211 message attribute")?;
         Ok(Self { cmd, attributes })
     }
 }

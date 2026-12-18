@@ -31,10 +31,8 @@
 
 use netlink_packet_core::{
     append_i32, append_u32, parse_i32, parse_u32, DecodeError, DefaultNla,
-    EncodeError, ErrorContext, Nla, NlaBuffer, NlasIterator, Parseable,
+    EmitWriter, EncodeError, ErrorContext, Nla, NlaBuffer, Parseable,
 };
-
-use crate::mac::ETH_ALEN;
 
 // NL80211_ATTR_CQM nested sub-attribute ids (enum nl80211_attr_cqm).
 const NL80211_ATTR_CQM_RSSI_THOLD: u16 = 1;
@@ -80,23 +78,6 @@ impl From<Nl80211CqmRssiThresholdEvent> for u32 {
     }
 }
 
-/// A `NL80211_CMD_NOTIFY_CQM` event reported by the kernel: the
-/// `NL80211_ATTR_WIPHY` / `NL80211_ATTR_IFINDEX` of the reporting
-/// interface, the peer MAC (`NL80211_ATTR_MAC`, when the kernel included
-/// it) and the full list of `NL80211_ATTR_CQM` sub-attributes.
-#[derive(Debug, PartialEq, Eq, Clone)]
-pub struct Nl80211CqmRssiEvent {
-    /// `NL80211_ATTR_WIPHY`: the wiphy index of the reporting interface.
-    pub wiphy: u32,
-    /// `NL80211_ATTR_IFINDEX`: the interface index.
-    pub if_index: u32,
-    /// `NL80211_ATTR_MAC`: the peer MAC, when the kernel included it.
-    pub mac: Option<[u8; ETH_ALEN]>,
-    /// The nested `NL80211_ATTR_CQM` sub-attributes (`RssiThresholdEvent`,
-    /// `RssiLevel`, ...).
-    pub events: Vec<Nl80211CqmAttr>,
-}
-
 /// Sub-attribute of the nested `NL80211_ATTR_CQM` attribute
 /// (`NL80211_CMD_SET_CQM` / `NL80211_CMD_NOTIFY_CQM`).
 #[derive(Debug, PartialEq, Eq, Clone)]
@@ -133,7 +114,7 @@ impl Nla for Nl80211CqmAttr {
         }
     }
 
-    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
             Self::RssiThold(d) => append_i32(out, *d),
             Self::RssiHyst(d) => append_u32(out, *d),
@@ -148,49 +129,29 @@ impl Nla for Nl80211CqmAttr {
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211CqmAttr {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
-        Ok(match buf.kind() {
-            NL80211_ATTR_CQM_RSSI_THOLD => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_CQM_RSSI_THOLD value {payload:?}"
-                );
-                Self::RssiThold(parse_i32(payload).context(err_msg)?)
-            }
-            NL80211_ATTR_CQM_RSSI_HYST => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_CQM_RSSI_HYST value {payload:?}"
-                );
-                Self::RssiHyst(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_ATTR_CQM_RSSI_THRESHOLD_EVENT => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_CQM_RSSI_THRESHOLD_EVENT value \
-                     {payload:?}"
-                );
-                Self::RssiThresholdEvent(
-                    parse_u32(payload).context(err_msg)?.into(),
-                )
-            }
-            NL80211_ATTR_CQM_RSSI_LEVEL => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_CQM_RSSI_LEVEL value {payload:?}"
-                );
-                Self::RssiLevel(parse_i32(payload).context(err_msg)?)
-            }
+        Ok(match buf.kind_bare() {
+            NL80211_ATTR_CQM_RSSI_THOLD => Self::RssiThold(
+                parse_i32(payload)
+                    .context("Invalid NL80211_ATTR_CQM_RSSI_THOLD value")?,
+            ),
+            NL80211_ATTR_CQM_RSSI_HYST => Self::RssiHyst(
+                parse_u32(payload)
+                    .context("Invalid NL80211_ATTR_CQM_RSSI_HYST value")?,
+            ),
+            NL80211_ATTR_CQM_RSSI_THRESHOLD_EVENT => Self::RssiThresholdEvent(
+                parse_u32(payload)
+                    .context(
+                        "Invalid NL80211_ATTR_CQM_RSSI_THRESHOLD_EVENT value",
+                    )?
+                    .into(),
+            ),
+            NL80211_ATTR_CQM_RSSI_LEVEL => Self::RssiLevel(
+                parse_i32(payload)
+                    .context("Invalid NL80211_ATTR_CQM_RSSI_LEVEL value")?,
+            ),
             _ => Self::Other(
                 DefaultNla::parse(buf).context("invalid NLA (unknown kind)")?,
             ),
         })
-    }
-}
-
-impl Nl80211CqmAttr {
-    pub(crate) fn parse_list(
-        payload: &[u8],
-    ) -> Result<Vec<Nl80211CqmAttr>, DecodeError> {
-        let mut attrs = Vec::new();
-        for nla in NlasIterator::new(payload)? {
-            attrs.push(Nl80211CqmAttr::parse(&nla)?);
-        }
-        Ok(attrs)
     }
 }
