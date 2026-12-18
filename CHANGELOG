@@ -1,5 +1,177 @@
 # Changelog
 
+## [1.0.0-rc2] - 2026-12-18
+
+### Breaking changes
+
+- Adopt `netlink-packet-core` 1.0.0 and `netlink-packet-generic` 1.0.0-rc3.
+  Emission uses `EmitWriter` and `emit_nested()`, `NlaBuffer::kind()`
+  includes attribute flags (use `kind_bare()`), and `GenlFamily` uses
+  `outbound_version()` instead of `version()`. `Nl80211Attr::ScanSsids`
+  now carries `NLA_F_NESTED` in its kind. (`473acff`, `59bbc06`)
+- Export every public type from the crate root only and make `attr`,
+  `connect`, `eapol`, `frame`, `iface`, `scan`, `station`, `survey` and
+  `wiphy` private. `Nl80211IfTypeExtCapas`, `Ieee80211ElementBuffer`
+  and `Ieee80211Element::parse_body()` are crate-private, and
+  `Nl80211CqmRssiEvent` is removed. (`469cdd6`, `3127000`, `5d8f9bc`,
+  `e18c77b`)
+- Remove the free information-element helpers and the public
+  `ELEMENT_ID_*` and `ETH_ALEN` constants, and remove the public
+  `buffer_len()` methods; use the typed parsers and `Emitable` instead.
+  Drop `Deref` from `Nl80211RegRule`, `Nl80211SchedScanMatch`,
+  `Nl80211SchedScanPlan` and `Ieee80211ExtendedCapability`. (`90437fb`,
+  `c2e6cc7`, `8b66f67`)
+- Parse and emit IEEE 802.11 elements and capability types through
+  `Parseable`/`Emitable` only, removing inherent `parse()` methods and the
+  zero-padding constructors, including `Ieee80211HtCapabilityMask::new()`.
+  (`6d45e15`, `8acb3f4`, `4d183b2`, `4ff678f`, `dc95fd3`, `55bc316`)
+- Parse `Nl80211BandTypes`, `Nl80211WowlanTriggerPatternSupport` and
+  `Ieee80211ExtendedCapability` through `Parseable` instead of inherent
+  `parse()`/`new()`, and drop `Nl80211InterfaceType::parse()` and its
+  `LENGTH` constant. (`607dd7d`, `e4bff5a`, `55a01d1`, `6565460`)
+- Rework management frames around `Ieee80211MgmtHeader` with typed
+  `Ieee80211FrameTypeMgmt` and `Ieee80211FrameControlFlags`. Frame structs
+  store `header` instead of individual MAC fields, constructors take the
+  header, and Authentication, Action, (Re)Association Response and
+  `Ieee80211Frame` implement `Parseable`/`Emitable` only, removing the
+  `to_bytes()` helpers. Parsing now requires a protocol-version-0
+  management frame, and `Ieee80211FrameOther` stores the typed header and
+  raw body. (`412cb3f`, `ef1a078`, `2bfa685`, `1533462`, `8814f61`,
+  `0c7737e`, `3fbe925`)
+- Replace EAPOL-Key key-data helpers and `Ieee80211KeyDataKdes` with
+  `Ieee80211KeyData` and typed `Ieee80211KeyDataElement` entries. Type the
+  Key Information field as `Ieee80211EapolKeyDescriptorVersion` and
+  `Ieee80211EapolKeyInfoFlags`, and parse/emit EAPOL, EAP and EAPOL-Key
+  frames through `Parseable`/`Emitable` only, removing the `build()`
+  helpers. (`d215ec3`, `8ecd00b`, `13c3926`, `ece7f93`, `28caba9`)
+- Type nl80211 attribute payloads: `MldAddr` (MAC address, replacing the
+  removed `NL80211_ATTR_MLD_ADDR` constant), `Ieee80211ReasonCode`,
+  `Nl80211HiddenSsid`, `Nl80211TimeoutReason`, `Nl80211ApSettingsFlags`,
+  `Nl80211ProbeRespOffloadSupport`, `Ieee80211CapabilityInfo`,
+  `Ieee80211FrameType` and `Ieee80211Pmkid`. (`b57c803`, `8edf1c3`,
+  `dbd06a6`, `447b9de`, `535cf50`, `c8caf0f`, `d549a35`, `1a54373`,
+  `7d06f9e`)
+- Carry `NL80211_ATTR_HT_CAPABILITY`, `NL80211_ATTR_VHT_CAPABILITY`,
+  `NL80211_ATTR_VHT_CAPABILITY_MASK` and `NL80211_ATTR_HE_CAPABILITY` as
+  `Ieee80211ElementHtCap`, `Ieee80211ElementVhtCap` and
+  `Ieee80211ElementHeCap`; remove `Ieee80211VhtCapability`, leave the HE
+  Element ID Extension out of `Ieee80211ElementHeCap` (`LENGTH` is 21),
+  and keep EHT PPE thresholds as a `Vec<u8>` of the reported bytes instead
+  of padding them to 32 octets. (`095f442`, `ea701bb`, `d789462`,
+  `f59e22d`, `f438e27`)
+- Replace the FT element helpers, `Ieee80211FtIe` and
+  `Ieee80211FtKeySubelem` with `Ieee80211Element::MobilityDomain` and
+  `Ieee80211Element::FastBssTransition` plus typed subelements, and carry
+  the Country String as `[u8; 2]` instead of `String` so arbitrary octets
+  round-trip. (`a05f123`, `4c50315`)
+- Model the complete BTM Request/Response and Neighbor Report action
+  frames, replacing `Ieee80211BtmCandidate`, `Ieee80211NeighborReportEntry`
+  and raw bodies. The BTM Response Target BSSID is now optional, so
+  rejecting responses parse, and the status is typed as
+  `Ieee80211BtmStatusCode`. (`7c5bc7b`, `6deb530`, `b0de256`, `2e1f655`,
+  `e722bfc`)
+- Parse WoWLAN triggers as `Nl80211WowlanTrigger` instead of reusing the
+  wiphy support type, remove `Nl80211WowlanWakeup`, rename the support
+  types to `Nl80211WowlanTriggerSupport` and `Nl80211PatternSupport`, and
+  replace `Nl80211WowlanTcpTriggerSupport` with `Nl80211WowlanTcpSupport`
+  that preserves the token feature and unknown attributes. (`43f5306`,
+  `10395a6`, `aeb46c3`)
+- Replace `Nl80211MloLink`'s `id` and `mac` fields with `index` and a
+  complete `Vec<Nl80211Attr>`, make it non-exhaustive, add
+  `Nl80211MloLink::new()`, and drop its `Default` implementation.
+  (`bb66fc5`)
+- Replace `NestedNl80211TidStats` with `Nl80211TidStatsEntry`, preserving
+  the TID and nesting per-TID statistics like the kernel; parse per-chain
+  signals as nested `Nl80211ChainSignal` attributes; and keep the
+  attribute kind as the one-based index when parsing `Nl80211IfaceComb`
+  and `Nl80211IfaceLimit`. (`e62e720`, `de20930`, `2fa5dbf`)
+- Align public names with the kernel: `Iftype`, `Sta`, `Txq`,
+  `Nl80211BandAttr`, `Nl80211FrequencyAttr`, `Nl80211BitrateAttr`,
+  `Nl80211IfaceCombAttr`, `Nl80211IfaceLimitAttr`, and the matching
+  attribute variants. Rename `No6GhzAfcclient` to `No6GhzAfcClient`, fix
+  the interface combination typos, and rename `Nl80211BandAttr::VhtCap` to
+  `VhtCapa` and the `info` fields to `attributes`. (`6855af1`, `bf0e29b`,
+  `755b417`, `6fceba9`, `5d3080a`, `9df9541`, `42b4234`, `0fa3168`)
+- Rename the `Nl80211WpaVersions` flags to `Wpa1`, `Wpa2` and `Wpa3` and
+  add `Default`, `#[non_exhaustive]` and all-bits-known behavior; declare
+  every `Nl80211BandTypes` bit as known; convert `Nl80211DfsState` to
+  `u32` by value instead of by reference. (`54601a6`, `574500f`,
+  `936a37a`)
+- Turn the `Nl80211Command` aliases `NewBeacon`, `DelBeacon`,
+  `RegisterAction`, `Action` and `ActionTxStatus` into associated
+  constants of the canonical commands so they compare equal to and match
+  parsed commands, and type `Ieee80211ActionFrame::FRAME_TYPE` as
+  `Ieee80211FrameType`. (`5a2ac72`, `defb073`)
+- Mark `Nl80211Message`, `Nl80211Band`, `Nl80211Frequency`,
+  `Nl80211IftypeExtCapa` and the HT, VHT and HE capability elements
+  non-exhaustive and add constructors. Add constructors to the remaining
+  array entry types, and drop `#[non_exhaustive]` from
+  `Ieee80211HeMcsNssSupp`. (`0b4ba71`, `b7cfe4a`, `66786df`)
+
+### New features
+
+- Model AP isolation, ACL policy and MAC address ACL attributes.
+  (`7174df9`)
+- Model regulatory country (`NL80211_ATTR_REG_ALPHA2`) and nested rule
+  attributes (`NL80211_ATTR_REG_RULES`) with typed `Nl80211RegRuleFlags`.
+  (`0a4eddb`, `961e9a2`)
+- Model radar event, AP-initiated disconnect and default beacon key
+  attributes. (`1503ab4`, `09df7ea`, `95b55c3`)
+- Model station HT, HE and EHT capability attributes and
+  `NL80211_ATTR_MLO_LINK_ID`. (`8e48080`, `6611851`, `fc86ceb`)
+- Parse Neighbor Report elements into
+  `Ieee80211Element::NeighborReport`, including the BSS Termination
+  Duration subelement (`Ieee80211BssTerminationDuration`). (`059627d`,
+  `8a71464`)
+- Parse Fast BSS Transition elements with the MIC size implied by the
+  negotiated `Ieee80211AkmSuite` via `ParseableParametrized`, inferring it
+  from the preceding RSNE in element and key-data lists. (`a05f123`)
+- Model WoWLAN packet patterns, net-detect triggers and results, TCP
+  connection triggers, and the remaining wakeup reasons. (`43f5306`,
+  `07b747c`, `3d04012`, `e6eeabb`)
+- Parse EAPOL-Key frames with 24- or 32-octet Key MIC values, and add
+  `ParseableParametrized<T, usize>` for `Ieee80211EapolKeyFrame`.
+  (`55c1fdf`)
+- Implement `Parseable` and `Emitable` for `Nl80211StaFlagUpdate`.
+  (`15790a4`)
+- Add `Ieee80211ElementCountry::new()` and
+  `Ieee80211AuthFrameOther::new()`. (`2509a97`, `a9aedd0`)
+
+### Bug fixes
+
+- Emit `NL80211_ATTR_SCAN_SSIDS` with `NLA_F_NESTED` so cfg80211 accepts
+  directed probes instead of turning them into passive scans. (`adb47ea`,
+  `59bbc06`)
+- Reject short `NL80211_ATTR_MAC_ADDRS` entries instead of panicking, and
+  number the entries from 1 with `NLA_F_NESTED` like the kernel. (`339c204`,
+  `8c7c3e3`)
+- Treat any non-zero `NL80211_ATTR_AP_ISOLATE` value as enabled and reject
+  payloads longer than one octet. (`27ad8d6`)
+- Refuse to emit information elements whose body is longer than 255
+  octets or an RSNE field following an absent field, preventing corrupt
+  Length fields and element streams. (`81d7f7d`, `8764e52`)
+- Reject HE Capabilities elements that are too short for the HE-MCS maps
+  they announce instead of zero-filling them. (`fc37f64`)
+- Replace the panicking buffer-based `Ieee80211Pmkid::emit()` with an
+  `Emitable` implementation. (`6d45e15`)
+- Number `NL80211_ATTR_SUPPORTED_COMMANDS` entries from 1 and nest
+  `NL80211_ATTR_STA_INFO` and `NL80211_STA_INFO_BSS_PARAM` like the
+  kernel. (`dc01545`, `a629a3f`)
+- Read BTM candidate preference from the BSS Transition Candidate
+  Preference subelement instead of the first subelement ID. (`a35b05f`)
+- Refuse to emit Authentication and Action frames when the MAC header
+  subtype does not match the frame body. (`c7d9a62`)
+- Parse `NL80211_FREQUENCY_ATTR_PSD` as `i8`, reject trailing bytes in
+  `NL80211_STA_INFO_ACK_SIGNAL_AVG`, parse `NL80211_STA_INFO_T_OFFSET` as
+  `i64`, and parse `NL80211_BSS_SIGNAL_MBM` as `i32`. (`6ff7e6f`,
+  `10e77e4`, `1fb25be`)
+- Correct the copied error messages of
+  `NL80211_FREQUENCY_ATTR_DFS_STATE` and `NL80211_WMMR_TXOP`. (`1fb25be`)
+- Avoid formatting and allocating error contexts for attributes when
+  parsing succeeds, and parse nested attribute lists with
+  `Vec<T>::parse`. (`cecc6fa`, `b5275b0`, `10e77e4`, `1fb25be`,
+  `424f2d5`)
+
 ## [1.0.0-rc1] - 2026-12-02
 
 ### New features
