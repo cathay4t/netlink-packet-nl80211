@@ -3,10 +3,14 @@
 /// Authentication type, used by `NL80211_CMD_CONNECT` and
 /// `NL80211_CMD_AUTHENTICATE`.
 ///
-/// Mirrors the stable values of the kernel `enum nl80211_auth_type`. Values
-/// that are not (yet) modelled here -- including the version-dependent
-/// `NL80211_AUTHTYPE_AUTOMATIC` -- are represented by
+/// Mirrors the netlink-valid values of the kernel `enum nl80211_auth_type`.
+/// Values that are not (yet) modelled here are represented by
 /// [`Nl80211AuthType::Other`].
+///
+/// The kernel UAPI also defines `NL80211_AUTHTYPE_AUTOMATIC`, but it is
+/// invalid in netlink. To determine the authentication type automatically on
+/// `NL80211_CMD_CONNECT`, leave out `NL80211_ATTR_AUTH_TYPE` instead of
+/// sending this value.
 #[derive(Debug, PartialEq, Eq, Clone, Copy, Default)]
 #[non_exhaustive]
 pub enum Nl80211AuthType {
