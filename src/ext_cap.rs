@@ -68,13 +68,19 @@ impl From<Nl80211IftypeExtCapas> for Vec<Nl80211IftypeExtCapa> {
     }
 }
 
-// For linux kernel, NL80211_ATTR_IFTYPE_EXT_CAPA is indexing from 0 but
-// `capa_start`, hence we expose the index to user in case they want to generate
-// identical data as linux kernel does.
 #[derive(Debug, PartialEq, Eq, Clone)]
+#[non_exhaustive]
 pub struct Nl80211IftypeExtCapa {
+    /// Zero-based netlink attribute kind for this array entry. The entries
+    /// of a split wiphy dump continue the numbering of the previous message.
     pub index: u16,
     pub attributes: Vec<Nl80211Attr>,
+}
+
+impl Nl80211IftypeExtCapa {
+    pub fn new(index: u16, attributes: Vec<Nl80211Attr>) -> Self {
+        Self { index, attributes }
+    }
 }
 
 impl Nla for Nl80211IftypeExtCapa {

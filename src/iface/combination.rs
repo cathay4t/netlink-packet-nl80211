@@ -23,6 +23,12 @@ pub struct Nl80211IfaceComb {
     pub attributes: Vec<Nl80211IfaceCombAttr>,
 }
 
+impl Nl80211IfaceComb {
+    pub fn new(index: u16, attributes: Vec<Nl80211IfaceCombAttr>) -> Self {
+        Self { index, attributes }
+    }
+}
+
 impl Nla for Nl80211IfaceComb {
     fn kind(&self) -> u16 {
         self.index
@@ -142,6 +148,12 @@ pub struct Nl80211IfaceLimit {
     /// One-based netlink attribute kind for this array entry.
     pub index: u16,
     pub attributes: Vec<Nl80211IfaceLimitAttr>,
+}
+
+impl Nl80211IfaceLimit {
+    pub fn new(index: u16, attributes: Vec<Nl80211IfaceLimitAttr>) -> Self {
+        Self { index, attributes }
+    }
 }
 
 impl Nla for Nl80211IfaceLimit {

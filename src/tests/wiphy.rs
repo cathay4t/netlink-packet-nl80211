@@ -133,11 +133,11 @@ fn test_captured_wiphy_dfs_channel() {
         0x08, 0x00, 0x0d, 0x00, 0x60, 0xea, 0x00, 0x00, 0x04, 0x00, 0x1a, 0x00,
         0x08, 0x00, 0x06, 0x00, 0xd0, 0x07, 0x00, 0x00,
     ];
-    let expected = Nl80211Attr::WiphyBands(vec![Nl80211Band {
-        kind: Nl80211BandType::Band5GHz,
-        attributes: vec![Nl80211BandAttr::Freqs(vec![Nl80211Frequency {
-            index: 4,
-            attributes: vec![
+    let expected = Nl80211Attr::WiphyBands(vec![Nl80211Band::new(
+        Nl80211BandType::Band5GHz,
+        vec![Nl80211BandAttr::Freqs(vec![Nl80211Frequency::new(
+            4,
+            vec![
                 Nl80211FrequencyAttr::Freq(5260),
                 Nl80211FrequencyAttr::Offset(0),
                 Nl80211FrequencyAttr::NoIr,
@@ -149,8 +149,8 @@ fn test_captured_wiphy_dfs_channel() {
                 Nl80211FrequencyAttr::No320Mhz,
                 Nl80211FrequencyAttr::MaxTxPower(2000),
             ],
-        }])],
-    }]);
+        )])],
+    )]);
     assert_eq!(
         Nl80211Attr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap(),
         expected
@@ -223,16 +223,16 @@ fn test_captured_wiphy_iftype_ext_capa() {
     let ext_capa = Ieee80211ExtendedCapability(vec![
         0x04, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0xc0, 0x01, 0x40,
     ]);
-    let expected = Nl80211Attr::IftypeExtCapa(vec![Nl80211IftypeExtCapa {
-        index: 0,
-        attributes: vec![
+    let expected = Nl80211Attr::IftypeExtCapa(vec![Nl80211IftypeExtCapa::new(
+        0,
+        vec![
             Nl80211Attr::Iftype(Nl80211Iftype::Ap),
             Nl80211Attr::ExtCapa(ext_capa.clone()),
             Nl80211Attr::ExtCapaMask(ext_capa),
             Nl80211Attr::EmlCapability(0x81),
             Nl80211Attr::MldCapaAndOps(0x2e),
         ],
-    }]);
+    )]);
     assert_eq!(
         Nl80211Attr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap(),
         expected
@@ -371,38 +371,40 @@ fn test_captured_wiphy_interface_combinations() {
         0x08, 0x00, 0x02, 0x00, 0x02, 0x08, 0x00, 0x00, 0x08, 0x00, 0x05, 0x00,
         0xef, 0x00, 0x00, 0x00, 0x08, 0x00, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00,
     ];
-    let limit =
-        |index: u16, max: u32, iftypes: Vec<Nl80211Iftype>| Nl80211IfaceLimit {
+    let limit = |index: u16, max: u32, iftypes: Vec<Nl80211Iftype>| {
+        Nl80211IfaceLimit::new(
             index,
-            attributes: vec![
+            vec![
                 Nl80211IfaceLimitAttr::Max(max),
                 Nl80211IfaceLimitAttr::Iftypes(iftypes),
             ],
-        };
-    let expected = Nl80211Attr::InterfaceCombinations(vec![Nl80211IfaceComb {
-        index: 1,
-        attributes: vec![
-            Nl80211IfaceCombAttr::Limits(vec![
-                limit(1, 1, vec![Nl80211Iftype::Adhoc]),
-                limit(
-                    2,
-                    2048,
-                    vec![
-                        Nl80211Iftype::Station,
-                        Nl80211Iftype::Ap,
-                        Nl80211Iftype::MeshPoint,
-                        Nl80211Iftype::P2pClient,
-                        Nl80211Iftype::P2pGo,
-                    ],
-                ),
-                limit(3, 1, vec![Nl80211Iftype::P2pDevice]),
-            ]),
-            Nl80211IfaceCombAttr::NumChannels(1),
-            Nl80211IfaceCombAttr::Maxnum(2050),
-            Nl80211IfaceCombAttr::RadarDetectWidths(0xef),
-            Nl80211IfaceCombAttr::RadarDetectRegions(0),
-        ],
-    }]);
+        )
+    };
+    let expected =
+        Nl80211Attr::InterfaceCombinations(vec![Nl80211IfaceComb::new(
+            1,
+            vec![
+                Nl80211IfaceCombAttr::Limits(vec![
+                    limit(1, 1, vec![Nl80211Iftype::Adhoc]),
+                    limit(
+                        2,
+                        2048,
+                        vec![
+                            Nl80211Iftype::Station,
+                            Nl80211Iftype::Ap,
+                            Nl80211Iftype::MeshPoint,
+                            Nl80211Iftype::P2pClient,
+                            Nl80211Iftype::P2pGo,
+                        ],
+                    ),
+                    limit(3, 1, vec![Nl80211Iftype::P2pDevice]),
+                ]),
+                Nl80211IfaceCombAttr::NumChannels(1),
+                Nl80211IfaceCombAttr::Maxnum(2050),
+                Nl80211IfaceCombAttr::RadarDetectWidths(0xef),
+                Nl80211IfaceCombAttr::RadarDetectRegions(0),
+            ],
+        )]);
     assert_eq!(
         Nl80211Attr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap(),
         expected
@@ -457,13 +459,13 @@ fn test_captured_wiphy_rx_frame_types() {
         Action, AssocReq, Auth, Deauth, Disassoc, ProbeReq, ReassocReq,
     };
     let entry = |iftype: Nl80211Iftype, subtypes: &[Ieee80211FrameTypeMgmt]| {
-        Nl80211IftypeFrameType {
+        Nl80211IftypeFrameType::new(
             iftype,
-            attributes: subtypes
+            subtypes
                 .iter()
                 .map(|s| Ieee80211FrameType::Management(*s))
                 .collect(),
-        }
+        )
     };
     let ap = [
         AssocReq, ReassocReq, ProbeReq, Disassoc, Auth, Deauth, Action,

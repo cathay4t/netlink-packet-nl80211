@@ -164,6 +164,15 @@ pub struct Nl80211IftypeFrameType {
     pub attributes: Vec<Ieee80211FrameType>,
 }
 
+impl Nl80211IftypeFrameType {
+    pub fn new(
+        iftype: Nl80211Iftype,
+        attributes: Vec<Ieee80211FrameType>,
+    ) -> Self {
+        Self { iftype, attributes }
+    }
+}
+
 impl Nla for Nl80211IftypeFrameType {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         self.attributes.as_slice().emit_nested(out)?;

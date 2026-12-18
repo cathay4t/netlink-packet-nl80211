@@ -45,9 +45,19 @@ use crate::{
 };
 
 #[derive(Debug, PartialEq, Eq, Clone)]
+#[non_exhaustive]
 pub struct Nl80211Band {
     pub kind: Nl80211BandType,
     pub attributes: Vec<Nl80211BandAttr>,
+}
+
+impl Nl80211Band {
+    pub fn new(
+        kind: Nl80211BandType,
+        attributes: Vec<Nl80211BandAttr>,
+    ) -> Self {
+        Self { kind, attributes }
+    }
 }
 
 impl Nla for Nl80211Band {
@@ -379,6 +389,12 @@ pub struct Nl80211BandIftypeData {
     pub attributes: Vec<Nl80211BandIftypeAttr>,
 }
 
+impl Nl80211BandIftypeData {
+    pub fn new(index: u16, attributes: Vec<Nl80211BandIftypeAttr>) -> Self {
+        Self { index, attributes }
+    }
+}
+
 impl Nla for Nl80211BandIftypeData {
     fn kind(&self) -> u16 {
         self.index
@@ -497,10 +513,17 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211BandIftypeAttr {
 }
 
 #[derive(Debug, PartialEq, Eq, Clone)]
+#[non_exhaustive]
 pub struct Nl80211Frequency {
     /// Zero-based netlink attribute kind for this array entry.
     pub index: u16,
     pub attributes: Vec<Nl80211FrequencyAttr>,
+}
+
+impl Nl80211Frequency {
+    pub fn new(index: u16, attributes: Vec<Nl80211FrequencyAttr>) -> Self {
+        Self { index, attributes }
+    }
 }
 
 impl Nla for Nl80211Frequency {
