@@ -43,7 +43,7 @@ fn test_captured_auth_type_sae() {
 #[test]
 fn test_captured_wpa_versions() {
     let raw = vec![0x08, 0x00, 0x4b, 0x00, 0x04, 0x00, 0x00, 0x00];
-    let expected = Nl80211Attr::WpaVersions(Nl80211WpaVersions::WPA3);
+    let expected = Nl80211Attr::WpaVersions(Nl80211WpaVersions::Wpa3);
     assert_eq!(
         expected,
         Nl80211Attr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap()
@@ -375,7 +375,7 @@ fn test_captured_fullmac_connect_sae_ext_key_request() {
         .contains(&Nl80211Attr::AuthType(Nl80211AuthType::Sae)));
     assert!(message
         .attributes
-        .contains(&Nl80211Attr::WpaVersions(Nl80211WpaVersions::WPA3)));
+        .contains(&Nl80211Attr::WpaVersions(Nl80211WpaVersions::Wpa3)));
     assert!(message
         .attributes
         .contains(&Nl80211Attr::CiphersPairwise(vec![

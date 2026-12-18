@@ -115,16 +115,19 @@ impl From<Nl80211UseMfp> for u32 {
 }
 
 bitflags::bitflags! {
-    /// Enabled WPA/RSN version(s), used with `NL80211_CMD_CONNECT`.
-    #[derive(Debug, PartialEq, Eq, Clone, Copy)]
+    /// Enabled WPA/RSN version(s), used with `NL80211_CMD_CONNECT`,
+    /// `NL80211_CMD_ASSOCIATE` and `NL80211_CMD_START_AP`.
+    #[derive(Debug, Default, PartialEq, Eq, Clone, Copy)]
+    #[non_exhaustive]
     pub struct Nl80211WpaVersions: u32 {
         /// WPA version 1 (deprecated).
-        const WPA1 = 1 << 0;
+        const Wpa1 = 1 << 0;
         /// WPA version 2 / RSN. WPA3-Personal (SAE) also uses RSN, so this
         /// bit is what most drivers expect for a WPA3 connection.
-        const WPA2 = 1 << 1;
+        const Wpa2 = 1 << 1;
         /// WPA version 3.
-        const WPA3 = 1 << 2;
+        const Wpa3 = 1 << 2;
+        const _ = !0;
     }
 }
 
