@@ -42,19 +42,19 @@ use crate::{
     wiphy::Nl80211Commands,
     Ieee80211AkmSuite, Ieee80211CapabilityInfo, Ieee80211CipherSuite,
     Ieee80211ElementVhtCap, Ieee80211ExtendedCapability, Ieee80211FrameType,
-    Ieee80211HtCapabilityMask, Ieee80211ReasonCode, Ieee80211StatusCode,
-    Nl80211ApSettingsFlags, Nl80211AuthType, Nl80211Band, Nl80211BandTypes,
-    Nl80211BssInfo, Nl80211ChannelWidth, Nl80211Command, Nl80211CqmAttr,
-    Nl80211ExtFeature, Nl80211ExtFeatures, Nl80211ExternalAuthAction,
-    Nl80211Features, Nl80211HiddenSsid, Nl80211HtWiphyChannelType,
-    Nl80211IfTypeExtCapa, Nl80211IfTypeExtCapas, Nl80211IfaceComb,
-    Nl80211IfaceFrameType, Nl80211InterfaceType, Nl80211InterfaceTypes,
-    Nl80211KeyAttr, Nl80211MloLink, Nl80211ProbeRespOffloadSupport,
-    Nl80211RekeyData, Nl80211ScanFlags, Nl80211SchedScanMatch,
-    Nl80211SchedScanPlan, Nl80211Ssid, Nl80211StationFlagUpdate,
-    Nl80211StationFlags, Nl80211StationInfo, Nl80211SurveyInfo,
-    Nl80211TimeoutReason, Nl80211TransmitQueueStat, Nl80211UseMfp,
-    Nl80211WowlanTriggersSupport, Nl80211WpaVersions,
+    Ieee80211HtCapabilityMask, Ieee80211Pmkid, Ieee80211ReasonCode,
+    Ieee80211StatusCode, Nl80211ApSettingsFlags, Nl80211AuthType, Nl80211Band,
+    Nl80211BandTypes, Nl80211BssInfo, Nl80211ChannelWidth, Nl80211Command,
+    Nl80211CqmAttr, Nl80211ExtFeature, Nl80211ExtFeatures,
+    Nl80211ExternalAuthAction, Nl80211Features, Nl80211HiddenSsid,
+    Nl80211HtWiphyChannelType, Nl80211IfTypeExtCapa, Nl80211IfTypeExtCapas,
+    Nl80211IfaceComb, Nl80211IfaceFrameType, Nl80211InterfaceType,
+    Nl80211InterfaceTypes, Nl80211KeyAttr, Nl80211MloLink,
+    Nl80211ProbeRespOffloadSupport, Nl80211RekeyData, Nl80211ScanFlags,
+    Nl80211SchedScanMatch, Nl80211SchedScanPlan, Nl80211Ssid,
+    Nl80211StationFlagUpdate, Nl80211StationFlags, Nl80211StationInfo,
+    Nl80211SurveyInfo, Nl80211TimeoutReason, Nl80211TransmitQueueStat,
+    Nl80211UseMfp, Nl80211WowlanTriggersSupport, Nl80211WpaVersions,
 };
 
 fn parse_cipher_suites(
@@ -1175,9 +1175,9 @@ pub enum Nl80211Attr {
     /// owns the created object (e.g. the connection), so it is destroyed when
     /// the socket is closed.
     SocketOwner,
-    /// PMK identifier (16 octets), used with `NL80211_CMD_SET_PMKSA` and
+    /// PMK identifier, used with `NL80211_CMD_SET_PMKSA` and
     /// `NL80211_CMD_DEL_PMKSA` to address a driver PMKSA cache entry.
-    Pmkid(Vec<u8>),
+    Pmkid(Ieee80211Pmkid),
     /// Pairwise Master Key material, used with `NL80211_CMD_SET_PMKSA`
     /// (together with [`Nl80211Attr::Pmkid`]) and `NL80211_CMD_SET_PMK` to
     /// hand key material to the driver for offloaded key management.
@@ -1594,8 +1594,8 @@ impl Nla for Nl80211Attr {
             | Self::RespIe(v)
             | Self::Frame(v)
             | Self::FrameMatch(v)
-            | Self::Pmkid(v)
             | Self::Pmk(v) => out.extend_from_slice(v),
+            Self::Pmkid(d) => d.emit_nested(out)?,
             Self::AuthData(v) => out.extend_from_slice(v),
             Self::Key(nlas) => nlas.as_slice().emit_nested(out)?,
             Self::RekeyData(nlas) => nlas.as_slice().emit_nested(out)?,
@@ -2447,16 +2447,15 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 })?)
             }
             NL80211_ATTR_PMKID => {
-                // WLAN_PMKID_LEN is 16 octets (802.11-2020 §9.4.2.25.3).
-                const PMKID_LEN: usize = 16;
-                if payload.len() != PMKID_LEN {
+                if payload.len() != Ieee80211Pmkid::LENGTH {
                     return Err(format!(
                         "Invalid length of NL80211_ATTR_PMKID, expected \
-                         length {PMKID_LEN} got {payload:?}"
+                         length {} got {payload:?}",
+                        Ieee80211Pmkid::LENGTH
                     )
                     .into());
                 }
-                Self::Pmkid(payload.to_vec())
+                Self::Pmkid(Ieee80211Pmkid::parse(payload)?)
             }
             NL80211_ATTR_PMK => Self::Pmk(payload.to_vec()),
             NL80211_ATTR_PMK_LIFETIME => {
