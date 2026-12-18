@@ -48,11 +48,18 @@ impl Ieee80211EapolHeaderBuffer {
         })
     }
 
+    /// The header at the start of an EAPOL PDU.
+    pub(super) fn parse(buf: &[u8]) -> Result<&Self, DecodeError> {
+        Self::ref_from_prefix(buf)
+            .map(|(header, _)| header)
+            .map_err(|_| DecodeError::buffer_too_small(buf.len(), Self::LEN))
+    }
+
     /// Split an EAPOL PDU into its header and its Packet Body field. The
     /// octets after the Packet Body field are not part of the PDU.
     pub(super) fn split(buf: &[u8]) -> Result<(&Self, &[u8]), DecodeError> {
-        let (header, rest) = Self::ref_from_prefix(buf)
-            .map_err(|_| DecodeError::buffer_too_small(buf.len(), Self::LEN))?;
+        let header = Self::parse(buf)?;
+        let rest = &buf[Self::LEN..];
         let body_length = usize::from(header.body_length.get());
         let body = rest.get(..body_length).ok_or_else(|| {
             DecodeError::from(format!(

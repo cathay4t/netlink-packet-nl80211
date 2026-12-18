@@ -51,10 +51,9 @@ fn test_parse_eapol_key_message_2() {
             .as_slice(),
         [Ieee80211KeyDataElement::Element(Ieee80211Element::Rsn(_))]
     ));
-    assert_eq!(
-        Ieee80211EapolFrame::parse(&raw),
-        Ieee80211EapolFrame::Key(expected)
-    );
+    let frame = Ieee80211EapolFrame::parse(&raw).unwrap();
+    assert_eq!(frame, Ieee80211EapolFrame::Key(expected));
+    assert_eq!(emit(&frame), raw);
 }
 
 // Message 3 of that 4-way handshake: the ANonce, and the RSNE of the AP and
@@ -162,7 +161,7 @@ fn test_parse_eapol_key_24_octet_mic() {
     assert!(Ieee80211EapolKeyFrame::parse_with_param(&raw, 16).is_err());
     assert!(Ieee80211EapolKeyFrame::parse_with_param(&raw, 32).is_err());
     assert_eq!(
-        Ieee80211EapolFrame::parse(&raw),
+        Ieee80211EapolFrame::parse(&raw).unwrap(),
         Ieee80211EapolFrame::Key(expected)
     );
 }
@@ -205,11 +204,14 @@ fn test_parse_eapol_eap_request_identity() {
     let expected = Ieee80211EapolEapFrame::new(raw[4..].to_vec());
     assert_eq!(Ieee80211EapolEapFrame::parse(&raw).unwrap(), expected);
     assert_eq!(emit(&expected), raw);
+    let frame = Ieee80211EapolFrame::parse(&raw).unwrap();
+    assert_eq!(frame, Ieee80211EapolFrame::Eap(expected));
+    assert_eq!(emit(&frame), raw);
+    assert!(Ieee80211EapolEapFrame::parse(&raw[..8]).is_err());
     assert_eq!(
-        Ieee80211EapolFrame::parse(&raw),
-        Ieee80211EapolFrame::Eap(expected)
+        Ieee80211EapolFrame::parse(&raw[..8]).unwrap(),
+        Ieee80211EapolFrame::Other(raw[..8].to_vec())
     );
-    assert!(Ieee80211EapolEapFrame::parse(&raw[..raw.len() - 1]).is_err());
     assert!(Ieee80211EapolKeyFrame::parse(&raw).is_err());
 }
 
@@ -228,10 +230,13 @@ fn test_parse_eapol_eap_response_identity() {
     assert!(expected.payload.ends_with(b"nlcap@example.com"));
 }
 
+// The EAPOL-Logoff that wpa_supplicant sends on `wpa_cli logoff` after
+// that WPA2-Enterprise association.
 #[test]
-fn eapol_frame_dispatch() {
-    assert!(matches!(
-        Ieee80211EapolFrame::parse(&[2, 2, 0, 0]),
-        Ieee80211EapolFrame::Other(_)
-    ));
+fn test_parse_eapol_logoff() {
+    let raw = vec![0x01, 0x02, 0x00, 0x00];
+    let frame = Ieee80211EapolFrame::parse(&raw).unwrap();
+    assert_eq!(frame, Ieee80211EapolFrame::Other(raw.clone()));
+    assert_eq!(emit(&frame), raw);
+    assert!(Ieee80211EapolFrame::parse(&raw[..3]).is_err());
 }
