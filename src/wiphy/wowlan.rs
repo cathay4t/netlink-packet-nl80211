@@ -33,8 +33,7 @@ use std::net::Ipv4Addr;
 
 use netlink_packet_core::{
     parse_u16, parse_u32, DecodeError, DefaultNla, EmitWriter, Emitable,
-    EncodeError, ErrorContext, Nla, NlaBuffer, NlasIterator, Parseable,
-    NLA_TYPE_MASK,
+    EncodeError, ErrorContext, Nla, NlaBuffer, Parseable, NLA_TYPE_MASK,
 };
 
 use crate::{
@@ -454,8 +453,8 @@ pub enum Nl80211WowlanTriggersSupport {
     /// The number of match sets supported by driver for waking up when a
     /// configured network is detected.
     NetDetect(u32),
-    /// TCP connection wake.
-    TcpConnection(Vec<Nl80211WowlanTcpTriggerSupport>),
+    /// Wake up by a TCP connection, holding the supported features.
+    TcpConnection(Vec<Nl80211WowlanTcpSupport>),
     Other(DefaultNla),
 }
 
@@ -518,21 +517,10 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211WowlanTriggersSupport {
                     "Invalid NL80211_WOWLAN_TRIG_NET_DETECT {payload:?}"
                 ))?)
             }
-            NL80211_WOWLAN_TRIG_TCP_CONNECTION => {
-                let mut nlas = Vec::new();
-                for nla in NlasIterator::new(payload)? {
-                    let err_msg = format!(
-                        "Invalid NL80211_WOWLAN_TRIG_TCP_CONNECTION value \
-                         {nla:?}"
-                    );
-                    nlas.push(
-                        Nl80211WowlanTcpTriggerSupport::parse(&nla)
-                            .context(err_msg)?,
-                    );
-                }
-
-                Self::TcpConnection(nlas)
-            }
+            NL80211_WOWLAN_TRIG_TCP_CONNECTION => Self::TcpConnection(
+                Vec::parse(buf)
+                    .context("invalid NL80211_WOWLAN_TRIG_TCP_CONNECTION")?,
+            ),
             _ => Self::Other(DefaultNla::parse(buf).context(
                 "invalid NLA for NL80211_ATTR_WOWLAN_TRIGGERS_SUPPORTED ",
             )?),
@@ -791,93 +779,113 @@ impl Emitable for Nl80211WowlanTcpDataToken {
     }
 }
 
-/// Supported WoWLAN TCP connection trigger
+/// Feature of the TCP connection wakeup of
+/// [Nl80211WowlanTriggersSupport::TcpConnection].
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
-pub enum Nl80211WowlanTcpTriggerSupport {
-    SrcIpv4,
-    DstIpv4,
-    DstMac,
-    SrcPort,
-    DstPort,
+pub enum Nl80211WowlanTcpSupport {
+    /// Maximum length of the data packet payload.
     DataPayload(u32),
+    /// A sequence number can be written into the data packet payload.
     DataPayloadSeq,
-    DataPayloadToken,
+    /// Tokens can be written into the data packet payload.
+    DataPayloadToken(Nl80211WowlanTcpDataTokenFeature),
+    /// Maximum data packet interval in seconds.
     DataInterval(u32),
+    /// Maximum length of the wake packet payload.
     WakePayload(u32),
-    WakeMask,
     Other(DefaultNla),
 }
 
-impl Nla for Nl80211WowlanTcpTriggerSupport {
+impl Nla for Nl80211WowlanTcpSupport {
     fn kind(&self) -> u16 {
         match self {
-            Self::SrcIpv4 => NL80211_WOWLAN_TCP_SRC_IPV4,
-            Self::DstIpv4 => NL80211_WOWLAN_TCP_DST_IPV4,
-            Self::DstMac => NL80211_WOWLAN_TCP_DST_MAC,
-            Self::SrcPort => NL80211_WOWLAN_TCP_SRC_PORT,
-            Self::DstPort => NL80211_WOWLAN_TCP_DST_PORT,
             Self::DataPayload(_) => NL80211_WOWLAN_TCP_DATA_PAYLOAD,
             Self::DataPayloadSeq => NL80211_WOWLAN_TCP_DATA_PAYLOAD_SEQ,
-            Self::DataPayloadToken => NL80211_WOWLAN_TCP_DATA_PAYLOAD_TOKEN,
+            Self::DataPayloadToken(_) => NL80211_WOWLAN_TCP_DATA_PAYLOAD_TOKEN,
             Self::DataInterval(_) => NL80211_WOWLAN_TCP_DATA_INTERVAL,
             Self::WakePayload(_) => NL80211_WOWLAN_TCP_WAKE_PAYLOAD,
-            Self::WakeMask => NL80211_WOWLAN_TCP_WAKE_MASK,
-            Self::Other(v) => v.kind(),
+            Self::Other(attr) => attr.kind(),
         }
     }
 
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
-            Self::SrcIpv4
-            | Self::DstIpv4
-            | Self::DstMac
-            | Self::SrcPort
-            | Self::DstPort
-            | Self::DataPayloadSeq
-            | Self::DataPayloadToken
-            | Self::WakeMask => Ok(()),
+            Self::DataPayloadSeq => Ok(()),
+            Self::DataPayloadToken(v) => v.emit_value(out),
             Self::DataPayload(d)
             | Self::DataInterval(d)
             | Self::WakePayload(d) => {
                 append_u32(out, *d);
                 Ok(())
             }
-            Self::Other(v) => v.emit_value(out),
+            Self::Other(attr) => attr.emit_value(out),
         }
     }
 }
 
-impl<'a> Parseable<NlaBuffer<'a>> for Nl80211WowlanTcpTriggerSupport {
+impl<'a> Parseable<NlaBuffer<'a>> for Nl80211WowlanTcpSupport {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
         Ok(match buf.kind_bare() {
-            NL80211_WOWLAN_TCP_SRC_IPV4 => Self::SrcIpv4,
-            NL80211_WOWLAN_TCP_DST_IPV4 => Self::DstIpv4,
-            NL80211_WOWLAN_TCP_DST_MAC => Self::DstMac,
-            NL80211_WOWLAN_TCP_SRC_PORT => Self::SrcPort,
-            NL80211_WOWLAN_TCP_DST_PORT => Self::DstPort,
-            NL80211_WOWLAN_TCP_DATA_PAYLOAD => {
-                Self::DataPayload(parse_u32(payload).context(format!(
-                    "Invalid NL80211_WOWLAN_TCP_DATA_PAYLOAD {payload:?}"
-                ))?)
-            }
+            NL80211_WOWLAN_TCP_DATA_PAYLOAD => Self::DataPayload(
+                parse_u32(payload)
+                    .context("invalid NL80211_WOWLAN_TCP_DATA_PAYLOAD")?,
+            ),
             NL80211_WOWLAN_TCP_DATA_PAYLOAD_SEQ => Self::DataPayloadSeq,
-            NL80211_WOWLAN_TCP_DATA_PAYLOAD_TOKEN => Self::DataPayloadToken,
-            NL80211_WOWLAN_TCP_DATA_INTERVAL => {
-                Self::DataInterval(parse_u32(payload).context(format!(
-                    "Invalid NL80211_WOWLAN_TCP_DATA_INTERVAL {payload:?}"
-                ))?)
-            }
-            NL80211_WOWLAN_TCP_WAKE_PAYLOAD => {
-                Self::WakePayload(parse_u32(payload).context(format!(
-                    "Invalid NL80211_WOWLAN_TCP_WAKE_PAYLOAD {payload:?}"
-                ))?)
-            }
-            NL80211_WOWLAN_TCP_WAKE_MASK => Self::WakeMask,
+            NL80211_WOWLAN_TCP_DATA_PAYLOAD_TOKEN => Self::DataPayloadToken(
+                Nl80211WowlanTcpDataTokenFeature::parse(payload)?,
+            ),
+            NL80211_WOWLAN_TCP_DATA_INTERVAL => Self::DataInterval(
+                parse_u32(payload)
+                    .context("invalid NL80211_WOWLAN_TCP_DATA_INTERVAL")?,
+            ),
+            NL80211_WOWLAN_TCP_WAKE_PAYLOAD => Self::WakePayload(
+                parse_u32(payload)
+                    .context("invalid NL80211_WOWLAN_TCP_WAKE_PAYLOAD")?,
+            ),
             _ => Self::Other(
-                DefaultNla::parse(buf).context("invalid NLA (unknown kind)")?,
+                DefaultNla::parse(buf)
+                    .context("invalid NL80211_WOWLAN_TCP NLA (unknown kind)")?,
             ),
         })
+    }
+}
+
+/// Token feature of [Nl80211WowlanTcpSupport::DataPayloadToken]
+/// (`struct nl80211_wowlan_tcp_data_token_feature`).
+#[derive(Debug, PartialEq, Eq, Clone, Copy, Default)]
+pub struct Nl80211WowlanTcpDataTokenFeature {
+    /// Minimum token length.
+    pub min_len: u32,
+    /// Maximum token length.
+    pub max_len: u32,
+    /// Total available token buffer size, the maximum length of
+    /// [Nl80211WowlanTcpDataToken::token_stream].
+    pub bufsize: u32,
+}
+
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T>
+    for Nl80211WowlanTcpDataTokenFeature
+{
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let payload: [u8; 12] = parse_array(
+            buf.as_ref(),
+            "NL80211_WOWLAN_TCP_DATA_PAYLOAD_TOKEN feature",
+        )?;
+        Ok(Self {
+            min_len: parse_u32(&payload[..4])?,
+            max_len: parse_u32(&payload[4..8])?,
+            bufsize: parse_u32(&payload[8..])?,
+        })
+    }
+}
+
+impl Emitable for Nl80211WowlanTcpDataTokenFeature {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        append_u32(out, self.min_len);
+        append_u32(out, self.max_len);
+        append_u32(out, self.bufsize);
+        Ok(())
     }
 }

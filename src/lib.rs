@@ -159,8 +159,9 @@ pub use self::{
         Nl80211PacketPatternAttr, Nl80211Rate, Nl80211WmmRule,
         Nl80211WowlanNetDetectMatch, Nl80211WowlanTcpAttr,
         Nl80211WowlanTcpDataSeq, Nl80211WowlanTcpDataToken,
-        Nl80211WowlanTcpTriggerSupport, Nl80211WowlanTrigger,
-        Nl80211WowlanTriggerPatternSupport, Nl80211WowlanTriggersSupport,
+        Nl80211WowlanTcpDataTokenFeature, Nl80211WowlanTcpSupport,
+        Nl80211WowlanTrigger, Nl80211WowlanTriggerPatternSupport,
+        Nl80211WowlanTriggersSupport,
     },
 };
 pub(crate) use self::{

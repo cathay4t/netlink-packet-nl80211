@@ -9,6 +9,7 @@ use crate::{
     Nl80211SchedScanMatch, Nl80211SchedScanMatchAttr, Nl80211SchedScanPlan,
     Nl80211SchedScanPlanAttr, Nl80211Ssid, Nl80211WowlanNetDetectMatch,
     Nl80211WowlanTcpAttr, Nl80211WowlanTcpDataSeq, Nl80211WowlanTcpDataToken,
+    Nl80211WowlanTcpDataTokenFeature, Nl80211WowlanTcpSupport,
     Nl80211WowlanTrigger, Nl80211WowlanTriggerPatternSupport,
     Nl80211WowlanTriggersSupport,
 };
@@ -401,4 +402,61 @@ fn test_captured_wowlan_triggers_supported() {
 
     // The pattern support is the 16-octet struct nl80211_pattern_support.
     assert!(Nl80211WowlanTriggerPatternSupport::parse(&raw[20..35]).is_err());
+}
+
+// NL80211_ATTR_WOWLAN_TRIGGERS_SUPPORTED of a wiphy registered by a test
+// module advertising every WoWLAN trigger, as mac80211_hwsim supports none;
+// captured on an `nlmon` interface while `iw phy <phy> info` ran on Linux
+// 7.3.
+#[test]
+fn test_captured_wowlan_triggers_supported_tcp() {
+    let raw = vec![
+        0x78, 0x00, 0x76, 0x00, 0x04, 0x00, 0x01, 0x00, 0x04, 0x00, 0x02, 0x00,
+        0x04, 0x00, 0x03, 0x00, 0x04, 0x00, 0x05, 0x00, 0x04, 0x00, 0x06, 0x00,
+        0x04, 0x00, 0x07, 0x00, 0x04, 0x00, 0x08, 0x00, 0x04, 0x00, 0x09, 0x00,
+        0x14, 0x00, 0x04, 0x00, 0x04, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
+        0x40, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x08, 0x00, 0x12, 0x00,
+        0x08, 0x00, 0x00, 0x00, 0x38, 0x00, 0x0e, 0x00, 0x08, 0x00, 0x06, 0x00,
+        0x40, 0x00, 0x00, 0x00, 0x08, 0x00, 0x06, 0x00, 0x40, 0x00, 0x00, 0x00,
+        0x04, 0x00, 0x07, 0x00, 0x10, 0x00, 0x08, 0x00, 0x01, 0x00, 0x00, 0x00,
+        0x08, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x08, 0x00, 0x09, 0x00,
+        0x3c, 0x00, 0x00, 0x00, 0x08, 0x00, 0x0a, 0x00, 0x20, 0x00, 0x00, 0x00,
+    ];
+    assert_roundtrip(
+        &Nl80211Attr::WowlanTriggersSupport(vec![
+            Nl80211WowlanTriggersSupport::Any,
+            Nl80211WowlanTriggersSupport::Disconnect,
+            Nl80211WowlanTriggersSupport::MagicPkt,
+            Nl80211WowlanTriggersSupport::GtkRekeySupported,
+            Nl80211WowlanTriggersSupport::GtkRekeyFailure,
+            Nl80211WowlanTriggersSupport::EapIdentRequest,
+            Nl80211WowlanTriggersSupport::FourWayHandshake,
+            Nl80211WowlanTriggersSupport::RfkillRelease,
+            Nl80211WowlanTriggersSupport::PktPattern(
+                Nl80211WowlanTriggerPatternSupport {
+                    max_patterns: 4,
+                    min_pattern_len: 1,
+                    max_pattern_len: 64,
+                    max_pkt_offset: 32,
+                },
+            ),
+            Nl80211WowlanTriggersSupport::NetDetect(8),
+            Nl80211WowlanTriggersSupport::TcpConnection(vec![
+                // The kernel reports the maximum data payload length twice.
+                Nl80211WowlanTcpSupport::DataPayload(64),
+                Nl80211WowlanTcpSupport::DataPayload(64),
+                Nl80211WowlanTcpSupport::DataPayloadSeq,
+                Nl80211WowlanTcpSupport::DataPayloadToken(
+                    Nl80211WowlanTcpDataTokenFeature {
+                        min_len: 1,
+                        max_len: 8,
+                        bufsize: 64,
+                    },
+                ),
+                Nl80211WowlanTcpSupport::DataInterval(60),
+                Nl80211WowlanTcpSupport::WakePayload(32),
+            ]),
+        ]),
+        &raw,
+    );
 }
