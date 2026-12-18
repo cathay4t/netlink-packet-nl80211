@@ -4,6 +4,8 @@ use netlink_packet_core::{Nla, NlaBuffer, Parseable};
 
 use crate::{
     Nl80211Attr, Nl80211PacketPattern, Nl80211PacketPatternAttr,
+    Nl80211SchedScanMatch, Nl80211SchedScanMatchAttr, Nl80211SchedScanPlan,
+    Nl80211SchedScanPlanAttr, Nl80211Ssid, Nl80211WowlanNetDetectMatch,
     Nl80211WowlanTrigger, Nl80211WowlanTriggerPatternSupport,
     Nl80211WowlanTriggersSupport,
 };
@@ -123,6 +125,107 @@ fn test_captured_wowlan_wakeup_pkt_pattern() {
     assert_roundtrip(
         &Nl80211Attr::WowlanTriggers(vec![
             Nl80211WowlanTrigger::PktPatternIndex(1),
+        ]),
+        &raw,
+    );
+}
+
+// NL80211_ATTR_WOWLAN_TRIGGERS of the `NL80211_CMD_GET_WOWLAN` reply after
+// `iw phy <phy> wowlan enable net-detect scan_plans 10:3 60 delay 1 matches
+// ssid nlcap-hidden active ssid nlcap-hidden randomise` (iw 6.17). Without
+// frequencies in the request, the kernel scans every channel of the wiphy,
+// which was registered by a test module advertising every WoWLAN trigger.
+// Captured on an `nlmon` interface on Linux 7.3.
+#[test]
+fn test_captured_get_wowlan_net_detect() {
+    let raw = vec![
+        0x68, 0x00, 0x75, 0x00, 0x64, 0x00, 0x12, 0x00, 0x08, 0x00, 0xdc, 0x00,
+        0x01, 0x00, 0x00, 0x00, 0x1c, 0x00, 0x2c, 0x00, 0x08, 0x00, 0x00, 0x00,
+        0x6c, 0x09, 0x00, 0x00, 0x08, 0x00, 0x01, 0x00, 0x85, 0x09, 0x00, 0x00,
+        0x08, 0x00, 0x02, 0x00, 0x9e, 0x09, 0x00, 0x00, 0x18, 0x00, 0x84, 0x00,
+        0x14, 0x00, 0x00, 0x00, 0x10, 0x00, 0x01, 0x00, 0x6e, 0x6c, 0x63, 0x61,
+        0x70, 0x2d, 0x68, 0x69, 0x64, 0x64, 0x65, 0x6e, 0x24, 0x00, 0xe1, 0x00,
+        0x14, 0x00, 0x01, 0x00, 0x08, 0x00, 0x01, 0x00, 0x0a, 0x00, 0x00, 0x00,
+        0x08, 0x00, 0x02, 0x00, 0x03, 0x00, 0x00, 0x00, 0x0c, 0x00, 0x02, 0x00,
+        0x08, 0x00, 0x01, 0x00, 0x3c, 0x00, 0x00, 0x00,
+    ];
+    let expected =
+        Nl80211Attr::WowlanTriggers(vec![Nl80211WowlanTrigger::NetDetect(
+            vec![
+                Nl80211Attr::SchedScanDelay(1),
+                Nl80211Attr::ScanFrequencies(vec![2412, 2437, 2462]),
+                Nl80211Attr::SchedScanMatch(vec![Nl80211SchedScanMatch(vec![
+                    Nl80211SchedScanMatchAttr::Ssid(Nl80211Ssid::from(
+                        "nlcap-hidden",
+                    )),
+                ])]),
+                Nl80211Attr::SchedScanPlans(vec![
+                    Nl80211SchedScanPlan(vec![
+                        Nl80211SchedScanPlanAttr::Interval(10),
+                        Nl80211SchedScanPlanAttr::Iterations(3),
+                    ]),
+                    Nl80211SchedScanPlan(vec![
+                        Nl80211SchedScanPlanAttr::Interval(60),
+                    ]),
+                ]),
+            ],
+        )]);
+    assert_eq!(
+        expected,
+        Nl80211Attr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap()
+    );
+
+    // Like wpa_supplicant, the emission numbers the match sets and the scan
+    // plans from 1 and sets NLA_F_NESTED on them and on their arrays. The
+    // kernel numbers the match sets from 0 and sets no NLA_F_NESTED.
+    let mut buf = Vec::new();
+    expected.emit(&mut buf).unwrap();
+    let mut emitted = raw.clone();
+    emitted[47] |= 0x80; // NL80211_ATTR_SCHED_SCAN_MATCH
+    emitted[50] = 0x01; // the match set
+    emitted[51] |= 0x80;
+    emitted[71] |= 0x80; // NL80211_ATTR_SCHED_SCAN_PLANS
+    emitted[75] |= 0x80; // the scan plans
+    emitted[95] |= 0x80;
+    assert_eq!(buf, emitted);
+}
+
+// NL80211_ATTR_WOWLAN_TRIGGERS of the `NL80211_CMD_SET_WOWLAN` notifications
+// of the kernel after a wakeup by the detection of two networks, and after
+// a net-detect wakeup without details. Reported through
+// cfg80211_report_wowlan_wakeup() by a test module on a mac80211_hwsim
+// interface; captured on an `nlmon` interface on Linux 7.3.
+#[test]
+fn test_captured_wowlan_wakeup_net_detect() {
+    let raw = vec![
+        0x50, 0x00, 0x75, 0x00, 0x4c, 0x00, 0x13, 0x00, 0x20, 0x00, 0x00, 0x00,
+        0x10, 0x00, 0x34, 0x00, 0x6e, 0x6c, 0x63, 0x61, 0x70, 0x2d, 0x68, 0x69,
+        0x64, 0x64, 0x65, 0x6e, 0x0c, 0x00, 0x2c, 0x00, 0x08, 0x00, 0x00, 0x00,
+        0x85, 0x09, 0x00, 0x00, 0x28, 0x00, 0x01, 0x00, 0x0d, 0x00, 0x34, 0x00,
+        0x6e, 0x6c, 0x63, 0x61, 0x70, 0x2d, 0x73, 0x61, 0x65, 0x00, 0x00, 0x00,
+        0x14, 0x00, 0x2c, 0x00, 0x08, 0x00, 0x00, 0x00, 0x6c, 0x09, 0x00, 0x00,
+        0x08, 0x00, 0x01, 0x00, 0x9e, 0x09, 0x00, 0x00,
+    ];
+    assert_roundtrip(
+        &Nl80211Attr::WowlanTriggers(vec![
+            Nl80211WowlanTrigger::NetDetectResults(vec![
+                Nl80211WowlanNetDetectMatch(vec![
+                    Nl80211Attr::Ssid(Nl80211Ssid::from("nlcap-hidden")),
+                    Nl80211Attr::ScanFrequencies(vec![2437]),
+                ]),
+                Nl80211WowlanNetDetectMatch(vec![
+                    Nl80211Attr::Ssid(Nl80211Ssid::from("nlcap-sae")),
+                    Nl80211Attr::ScanFrequencies(vec![2412, 2462]),
+                ]),
+            ]),
+        ]),
+        &raw,
+    );
+
+    let raw = vec![0x08, 0x00, 0x75, 0x00, 0x04, 0x00, 0x13, 0x00];
+    assert_roundtrip(
+        &Nl80211Attr::WowlanTriggers(vec![
+            Nl80211WowlanTrigger::NetDetectResults(vec![]),
         ]),
         &raw,
     );

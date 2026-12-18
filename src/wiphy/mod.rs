@@ -13,7 +13,8 @@ pub use self::{
     },
     wowlan::{
         Nl80211PacketPattern, Nl80211PacketPatternAttr,
-        Nl80211WowlanTcpTriggerSupport, Nl80211WowlanTrigger,
-        Nl80211WowlanTriggerPatternSupport, Nl80211WowlanTriggersSupport,
+        Nl80211WowlanNetDetectMatch, Nl80211WowlanTcpTriggerSupport,
+        Nl80211WowlanTrigger, Nl80211WowlanTriggerPatternSupport,
+        Nl80211WowlanTriggersSupport,
     },
 };

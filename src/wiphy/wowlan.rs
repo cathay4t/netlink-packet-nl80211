@@ -34,7 +34,7 @@ use netlink_packet_core::{
     ErrorContext, Nla, NlaBuffer, NlasIterator, Parseable, NLA_TYPE_MASK,
 };
 
-use crate::bytes::append_u32;
+use crate::{bytes::append_u32, Nl80211Attr};
 
 const NL80211_WOWLAN_TRIG_ANY: u16 = 1;
 const NL80211_WOWLAN_TRIG_DISCONNECT: u16 = 2;
@@ -54,7 +54,7 @@ const NL80211_WOWLAN_TRIG_TCP_CONNECTION: u16 = 14;
 // const NL80211_WOWLAN_TRIG_WAKEUP_TCP_CONNLOST: u16 = 16;
 // const NL80211_WOWLAN_TRIG_WAKEUP_TCP_NOMORETOKENS: u16 = 17;
 const NL80211_WOWLAN_TRIG_NET_DETECT: u16 = 18;
-// const NL80211_WOWLAN_TRIG_NET_DETECT_RESULTS: u16 = 19;
+const NL80211_WOWLAN_TRIG_NET_DETECT_RESULTS: u16 = 19;
 // const NL80211_WOWLAN_TRIG_UNPROTECTED_DEAUTH_DISASSOC: u16 = 20;
 
 /// WoWLAN trigger of `NL80211_ATTR_WOWLAN_TRIGGERS`.
@@ -95,6 +95,16 @@ pub enum Nl80211WowlanTrigger {
     /// Wake up when rfkill is released (on devices that have rfkill in the
     /// device).
     RfkillRelease,
+    /// Wake up when a configured network is detected. Holds the same
+    /// attributes as `NL80211_CMD_START_SCHED_SCAN`, specifying how the scan
+    /// is performed (e.g. the interval, the channels to scan and the initial
+    /// delay) as well as the scan results which trigger a wakeup (i.e. the
+    /// match sets).
+    NetDetect(Vec<Nl80211Attr>),
+    /// For wakeup reporting only, the networks whose detection caused the
+    /// wakeup. Empty when this information is not available, more than one
+    /// element means that more than one match occurred.
+    NetDetectResults(Vec<Nl80211WowlanNetDetectMatch>),
     Other(DefaultNla),
 }
 
@@ -111,6 +121,8 @@ impl Nla for Nl80211WowlanTrigger {
             Self::EapIdentRequest => NL80211_WOWLAN_TRIG_EAP_IDENT_REQUEST,
             Self::FourWayHandshake => NL80211_WOWLAN_TRIG_4WAY_HANDSHAKE,
             Self::RfkillRelease => NL80211_WOWLAN_TRIG_RFKILL_RELEASE,
+            Self::NetDetect(_) => NL80211_WOWLAN_TRIG_NET_DETECT,
+            Self::NetDetectResults(_) => NL80211_WOWLAN_TRIG_NET_DETECT_RESULTS,
             Self::Other(attr) => attr.kind(),
         }
     }
@@ -131,6 +143,11 @@ impl Nla for Nl80211WowlanTrigger {
             Self::PktPatternIndex(d) => {
                 append_u32(out, *d);
                 Ok(())
+            }
+            Self::NetDetect(v) => v.as_slice().emit_nested(out),
+            // Like the kernel, number the matches from 0.
+            Self::NetDetectResults(v) => {
+                emit_indexed(out, v.iter().map(|m| m.0.as_slice()), 0)
             }
             Self::Other(attr) => attr.emit_value(out),
         }
@@ -162,6 +179,15 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211WowlanTrigger {
             NL80211_WOWLAN_TRIG_EAP_IDENT_REQUEST => Self::EapIdentRequest,
             NL80211_WOWLAN_TRIG_4WAY_HANDSHAKE => Self::FourWayHandshake,
             NL80211_WOWLAN_TRIG_RFKILL_RELEASE => Self::RfkillRelease,
+            NL80211_WOWLAN_TRIG_NET_DETECT => Self::NetDetect(
+                Vec::parse(buf)
+                    .context("invalid NL80211_WOWLAN_TRIG_NET_DETECT")?,
+            ),
+            NL80211_WOWLAN_TRIG_NET_DETECT_RESULTS => {
+                Self::NetDetectResults(Vec::parse(buf).context(
+                    "invalid NL80211_WOWLAN_TRIG_NET_DETECT_RESULTS",
+                )?)
+            }
             _ => Self::Other(
                 DefaultNla::parse(buf)
                     .context("invalid NL80211_ATTR_WOWLAN_TRIGGERS NLA")?,
@@ -273,6 +299,21 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211PacketPatternAttr {
                     .context("invalid NL80211_PKTPAT NLA (unknown kind)")?,
             ),
         })
+    }
+}
+
+/// Network detection which caused a wakeup, an element of
+/// [Nl80211WowlanTrigger::NetDetectResults].
+///
+/// Holds an optional [Nl80211Attr::Ssid] and an optional
+/// [Nl80211Attr::ScanFrequencies], at least one of them. More than one
+/// frequency means that the match occurred on more than one channel.
+#[derive(Debug, PartialEq, Eq, Clone, Default)]
+pub struct Nl80211WowlanNetDetectMatch(pub Vec<Nl80211Attr>);
+
+impl<'a> Parseable<NlaBuffer<'a>> for Nl80211WowlanNetDetectMatch {
+    fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
+        Ok(Self(Vec::parse(buf).context("invalid net-detect match")?))
     }
 }
 
