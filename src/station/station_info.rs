@@ -321,9 +321,8 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211StaInfo {
                     .into(),
             ),
             NL80211_STA_INFO_SIGNAL => Self::Signal(
-                parse_u8(payload)
-                    .context("Invalid NL80211_STA_INFO_SIGNAL value")?
-                    as i8,
+                parse_i8(payload)
+                    .context("Invalid NL80211_STA_INFO_SIGNAL value")?,
             ),
             NL80211_STA_INFO_TX_BITRATE => Self::TxBitrate(
                 Vec::parse(payload)
@@ -346,9 +345,8 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211StaInfo {
                     .context("Invalid NL80211_STA_INFO_TX_FAILED value")?,
             ),
             NL80211_STA_INFO_SIGNAL_AVG => Self::SignalAvg(
-                parse_u8(payload)
-                    .context("Invalid NL80211_STA_INFO_SIGNAL_AVG value")?
-                    as i8,
+                parse_i8(payload)
+                    .context("Invalid NL80211_STA_INFO_SIGNAL_AVG value")?,
             ),
             NL80211_STA_INFO_RX_BITRATE => Self::RxBitrate(
                 Vec::parse(payload)
@@ -434,9 +432,9 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211StaInfo {
                     .context("Invalid NL80211_STA_INFO_BEACON_RX value")?,
             ),
             NL80211_STA_INFO_BEACON_SIGNAL_AVG => {
-                Self::BeaconSignalAvg(parse_u8(payload).context(
+                Self::BeaconSignalAvg(parse_i8(payload).context(
                     "Invalid NL80211_STA_INFO_BEACON_SIGNAL_AVG value",
-                )? as i8)
+                )?)
             }
             NL80211_STA_INFO_TID_STATS => Self::TidStats(
                 Vec::<Nl80211TidStatsEntry>::parse(buf)
@@ -447,9 +445,8 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211StaInfo {
                     .context("Invalid NL80211_STA_INFO_RX_DURATION value")?,
             ),
             NL80211_STA_INFO_ACK_SIGNAL => Self::AckSignal(
-                parse_u8(payload)
-                    .context("Invalid NL80211_STA_INFO_ACK_SIGNAL value")?
-                    as i8,
+                parse_i8(payload)
+                    .context("Invalid NL80211_STA_INFO_ACK_SIGNAL value")?,
             ),
             NL80211_STA_INFO_ACK_SIGNAL_AVG => Self::AckSignalAvg(
                 parse_i8(payload)
