@@ -8,9 +8,9 @@
 use netlink_packet_core::{EthernetProtocol, Nla, NlasIterator, Parseable};
 
 use crate::{
-    Ieee80211ElementVhtCap, Ieee80211VhtCapInfo, Ieee80211VhtMcsInfo,
-    Nl80211AclPolicy, Nl80211Attr, Nl80211AuthType, Nl80211Command,
-    Nl80211HiddenSsid, Nl80211InterfaceType, Nl80211Ssid,
+    Ieee80211CapabilityInfo, Ieee80211ElementVhtCap, Ieee80211VhtCapInfo,
+    Ieee80211VhtMcsInfo, Nl80211AclPolicy, Nl80211Attr, Nl80211AuthType,
+    Nl80211Command, Nl80211HiddenSsid, Nl80211InterfaceType, Nl80211Ssid,
     Nl80211StationFlagUpdate, Nl80211StationFlags,
 };
 
@@ -278,7 +278,9 @@ fn test_captured_new_station_request() {
     assert!(attrs.contains(&Nl80211Attr::StaSupportedRates(vec![
         0x02, 0x04, 0x0b, 0x16
     ])));
-    assert!(attrs.contains(&Nl80211Attr::StaCapability(0)));
+    assert!(attrs.contains(&Nl80211Attr::StaCapability(
+        Ieee80211CapabilityInfo::empty()
+    )));
     let update = Nl80211StationFlagUpdate {
         mask: Nl80211StationFlags::Authenticated
             | Nl80211StationFlags::Associated,
@@ -313,7 +315,10 @@ fn test_captured_set_station_request() {
     assert!(attrs.contains(&Nl80211Attr::Mac(mac)));
     assert!(attrs.contains(&Nl80211Attr::StaAid(1)));
     assert!(attrs.contains(&Nl80211Attr::StaListenInterval(5)));
-    assert!(attrs.contains(&Nl80211Attr::StaCapability(0x0420)));
+    assert!(attrs.contains(&Nl80211Attr::StaCapability(
+        Ieee80211CapabilityInfo::ShortPreamble
+            | Ieee80211CapabilityInfo::ShortSlotTime
+    )));
     assert!(attrs.contains(&Nl80211Attr::StaSupportedRates(rates.clone())));
     let flags = Nl80211StationFlags::ShortPreamble
         | Nl80211StationFlags::Authenticated
@@ -371,6 +376,25 @@ fn test_captured_set_station_vht_request() {
         },
     };
     assert!(attrs.contains(&Nl80211Attr::VhtCap(vht_cap)));
+    assert!(attrs.contains(&Nl80211Attr::StaCapability(
+        Ieee80211CapabilityInfo::Privacy
+    )));
+}
+
+// NL80211_ATTR_STA_CAPABILITY of the SET_STATION hostapd 2.12 sent for a
+// WPA2-PSK station associated to a BSS with radio measurement enabled,
+// captured on an `nlmon` interface on mac80211_hwsim radios of Linux 7.3.
+#[test]
+fn test_captured_sta_capability() {
+    let raw = vec![0x06, 0x00, 0xab, 0x00, 0x30, 0x14, 0x00, 0x00];
+    let expected = Nl80211Attr::StaCapability(
+        Ieee80211CapabilityInfo::Privacy
+            | Ieee80211CapabilityInfo::ShortPreamble
+            | Ieee80211CapabilityInfo::ShortSlotTime
+            | Ieee80211CapabilityInfo::RadioMeasurement,
+    );
+    assert_eq!(parse_attrs(&raw), vec![expected.clone()]);
+    assert_eq!(emit(&expected), raw);
 }
 
 // SET_INTERFACE of the same capture: hostapd turns the mac80211_hwsim

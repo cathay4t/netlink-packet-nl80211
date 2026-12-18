@@ -40,20 +40,21 @@ use crate::{
     mac::ETH_ALEN,
     scan::{NestedIndexedNlaList, Nla80211ScanFreqNlas, Nla80211ScanSsidNlas},
     wiphy::Nl80211Commands,
-    Ieee80211AkmSuite, Ieee80211CipherSuite, Ieee80211ElementVhtCap,
-    Ieee80211ExtendedCapability, Ieee80211HtCapabilityMask,
-    Ieee80211ReasonCode, Ieee80211StatusCode, Nl80211ApSettingsFlags,
-    Nl80211AuthType, Nl80211Band, Nl80211BandTypes, Nl80211BssInfo,
-    Nl80211ChannelWidth, Nl80211Command, Nl80211CqmAttr, Nl80211ExtFeature,
-    Nl80211ExtFeatures, Nl80211ExternalAuthAction, Nl80211Features,
-    Nl80211HiddenSsid, Nl80211HtWiphyChannelType, Nl80211IfTypeExtCapa,
-    Nl80211IfTypeExtCapas, Nl80211IfaceComb, Nl80211IfaceFrameType,
-    Nl80211InterfaceType, Nl80211InterfaceTypes, Nl80211KeyAttr,
-    Nl80211MloLink, Nl80211ProbeRespOffloadSupport, Nl80211RekeyData,
-    Nl80211ScanFlags, Nl80211SchedScanMatch, Nl80211SchedScanPlan, Nl80211Ssid,
-    Nl80211StationFlagUpdate, Nl80211StationFlags, Nl80211StationInfo,
-    Nl80211SurveyInfo, Nl80211TimeoutReason, Nl80211TransmitQueueStat,
-    Nl80211UseMfp, Nl80211WowlanTriggersSupport, Nl80211WpaVersions,
+    Ieee80211AkmSuite, Ieee80211CapabilityInfo, Ieee80211CipherSuite,
+    Ieee80211ElementVhtCap, Ieee80211ExtendedCapability,
+    Ieee80211HtCapabilityMask, Ieee80211ReasonCode, Ieee80211StatusCode,
+    Nl80211ApSettingsFlags, Nl80211AuthType, Nl80211Band, Nl80211BandTypes,
+    Nl80211BssInfo, Nl80211ChannelWidth, Nl80211Command, Nl80211CqmAttr,
+    Nl80211ExtFeature, Nl80211ExtFeatures, Nl80211ExternalAuthAction,
+    Nl80211Features, Nl80211HiddenSsid, Nl80211HtWiphyChannelType,
+    Nl80211IfTypeExtCapa, Nl80211IfTypeExtCapas, Nl80211IfaceComb,
+    Nl80211IfaceFrameType, Nl80211InterfaceType, Nl80211InterfaceTypes,
+    Nl80211KeyAttr, Nl80211MloLink, Nl80211ProbeRespOffloadSupport,
+    Nl80211RekeyData, Nl80211ScanFlags, Nl80211SchedScanMatch,
+    Nl80211SchedScanPlan, Nl80211Ssid, Nl80211StationFlagUpdate,
+    Nl80211StationFlags, Nl80211StationInfo, Nl80211SurveyInfo,
+    Nl80211TimeoutReason, Nl80211TransmitQueueStat, Nl80211UseMfp,
+    Nl80211WowlanTriggersSupport, Nl80211WpaVersions,
 };
 
 fn parse_cipher_suites(
@@ -904,8 +905,10 @@ pub enum Nl80211Attr {
     StaSupportedRates(Vec<u8>),
     /// Station flags mask/set (`NL80211_ATTR_STA_FLAGS2`).
     StaFlags2(Nl80211StationFlagUpdate),
-    /// Station capabilities (`NL80211_ATTR_STA_CAPABILITY`).
-    StaCapability(u16),
+    /// Capability Information field of the station
+    /// (`NL80211_ATTR_STA_CAPABILITY`), as carried by its (Re)Association
+    /// Request frame.
+    StaCapability(Ieee80211CapabilityInfo),
     /// Station extended capabilities (`NL80211_ATTR_STA_EXT_CAPABILITY`).
     StaExtCapability(Vec<u8>),
     /// Station supported channels (`NL80211_ATTR_STA_SUPPORTED_CHANNELS`).
@@ -1464,8 +1467,8 @@ impl Nla for Nl80211Attr {
             | Self::ProbeResp(b) => out.extend_from_slice(b),
             Self::StaAid(d)
             | Self::StaListenInterval(d)
-            | Self::StaCapability(d)
             | Self::InactivityTimeout(d) => append_u16(out, *d),
+            Self::StaCapability(d) => append_u16(out, d.bits()),
             Self::StaFlags2(d) => {
                 out.extend_from_slice(&d.mask.bits().to_ne_bytes());
                 out.extend_from_slice(&d.set.bits().to_ne_bytes());
@@ -1830,7 +1833,9 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 let err_msg = format!(
                     "Invalid NL80211_ATTR_STA_CAPABILITY value {payload:?}"
                 );
-                Self::StaCapability(parse_u16(payload).context(err_msg)?)
+                Self::StaCapability(
+                    Ieee80211CapabilityInfo::parse(payload).context(err_msg)?,
+                )
             }
             NL80211_ATTR_STA_EXT_CAPABILITY => {
                 Self::StaExtCapability(payload.to_vec())
