@@ -92,9 +92,9 @@ bitflags::bitflags! {
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Nl80211ScanFlags {
     fn parse(buf: &T) -> Result<Self, DecodeError> {
         let buf: &[u8] = buf.as_ref();
-        Ok(Self::from_bits_retain(parse_u32(buf).context(format!(
-            "Invalid Nl80211ScanFlags payload {buf:?}"
-        ))?))
+        Ok(Self::from_bits_retain(
+            parse_u32(buf).context("Invalid Nl80211ScanFlags payload")?,
+        ))
     }
 }
 

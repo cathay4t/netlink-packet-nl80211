@@ -32,9 +32,10 @@ bitflags::bitflags! {
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211CapabilityInfo {
     fn parse(buf: &T) -> Result<Self, DecodeError> {
         let buf = buf.as_ref();
-        Ok(Self::from_bits_retain(parse_u16(buf).context(format!(
-            "Invalid Ieee80211CapabilityInfo payload {buf:?}"
-        ))?))
+        Ok(Self::from_bits_retain(
+            parse_u16(buf)
+                .context("Invalid Ieee80211CapabilityInfo payload")?,
+        ))
     }
 }
 

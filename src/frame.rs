@@ -195,10 +195,8 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211IftypeFrameType {
             // NL80211_ATTR_TX_FRAME_TYPES.
             if nla.kind_bare() == NL80211_ATTR_FRAME_TYPE {
                 attributes.push(Ieee80211FrameType::from(
-                    parse_u16(nla.value()).context(format!(
-                        "Invalid NL80211_ATTR_FRAME_TYPE {:?}",
-                        nla.value()
-                    ))?,
+                    parse_u16(nla.value())
+                        .context("Invalid NL80211_ATTR_FRAME_TYPE value")?,
                 ));
             }
         }

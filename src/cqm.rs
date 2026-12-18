@@ -130,33 +130,25 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211CqmAttr {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
         Ok(match buf.kind_bare() {
-            NL80211_ATTR_CQM_RSSI_THOLD => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_CQM_RSSI_THOLD value {payload:?}"
-                );
-                Self::RssiThold(parse_i32(payload).context(err_msg)?)
-            }
-            NL80211_ATTR_CQM_RSSI_HYST => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_CQM_RSSI_HYST value {payload:?}"
-                );
-                Self::RssiHyst(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_ATTR_CQM_RSSI_THRESHOLD_EVENT => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_CQM_RSSI_THRESHOLD_EVENT value \
-                     {payload:?}"
-                );
-                Self::RssiThresholdEvent(
-                    parse_u32(payload).context(err_msg)?.into(),
-                )
-            }
-            NL80211_ATTR_CQM_RSSI_LEVEL => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_CQM_RSSI_LEVEL value {payload:?}"
-                );
-                Self::RssiLevel(parse_i32(payload).context(err_msg)?)
-            }
+            NL80211_ATTR_CQM_RSSI_THOLD => Self::RssiThold(
+                parse_i32(payload)
+                    .context("Invalid NL80211_ATTR_CQM_RSSI_THOLD value")?,
+            ),
+            NL80211_ATTR_CQM_RSSI_HYST => Self::RssiHyst(
+                parse_u32(payload)
+                    .context("Invalid NL80211_ATTR_CQM_RSSI_HYST value")?,
+            ),
+            NL80211_ATTR_CQM_RSSI_THRESHOLD_EVENT => Self::RssiThresholdEvent(
+                parse_u32(payload)
+                    .context(
+                        "Invalid NL80211_ATTR_CQM_RSSI_THRESHOLD_EVENT value",
+                    )?
+                    .into(),
+            ),
+            NL80211_ATTR_CQM_RSSI_LEVEL => Self::RssiLevel(
+                parse_i32(payload)
+                    .context("Invalid NL80211_ATTR_CQM_RSSI_LEVEL value")?,
+            ),
             _ => Self::Other(
                 DefaultNla::parse(buf).context("invalid NLA (unknown kind)")?,
             ),

@@ -61,11 +61,10 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211RekeyData {
             NL80211_REKEY_DATA_KEK => Self::Kek(payload.to_vec()),
             NL80211_REKEY_DATA_KCK => Self::Kck(payload.to_vec()),
             NL80211_REKEY_DATA_REPLAY_CTR => Self::ReplayCtr(payload.to_vec()),
-            NL80211_REKEY_DATA_AKM => {
-                let err_msg =
-                    format!("Invalid NL80211_REKEY_DATA_AKM {payload:?}");
-                Self::Akm(parse_u32(payload).context(err_msg)?)
-            }
+            NL80211_REKEY_DATA_AKM => Self::Akm(
+                parse_u32(payload)
+                    .context("Invalid NL80211_REKEY_DATA_AKM value")?,
+            ),
             _ => Self::Other(DefaultNla::parse(buf)?),
         })
     }

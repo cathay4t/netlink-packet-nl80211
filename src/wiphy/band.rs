@@ -152,9 +152,9 @@ impl Nl80211BandTypes {
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Nl80211BandTypes {
     fn parse(buf: &T) -> Result<Self, DecodeError> {
         let buf: &[u8] = buf.as_ref();
-        Ok(Self::from_bits_retain(parse_u32(buf).context(format!(
-            "Invalid Nl80211BandTypes payload {buf:?}"
-        ))?))
+        Ok(Self::from_bits_retain(
+            parse_u32(buf).context("Invalid Nl80211BandTypes payload")?,
+        ))
     }
 }
 
@@ -263,11 +263,10 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211BandAttr {
                 Vec::parse(payload)
                     .context("Invalid NL80211_BAND_ATTR_FREQS")?,
             ),
-            NL80211_BAND_ATTR_RATES => {
-                Self::Rates(Vec::parse(payload).with_context(|| {
-                    format!("Invalid NL80211_BAND_ATTR_RATES value {payload:?}")
-                })?)
-            }
+            NL80211_BAND_ATTR_RATES => Self::Rates(
+                Vec::parse(payload)
+                    .context("Invalid NL80211_BAND_ATTR_RATES")?,
+            ),
             NL80211_BAND_ATTR_HT_MCS_SET => {
                 Self::HtMcsSet(Ieee80211HtMcsInfo::parse(payload)?)
             }
@@ -275,18 +274,14 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211BandAttr {
                 Self::HtCapa(Ieee80211HtCaps::parse(payload)?)
             }
             NL80211_BAND_ATTR_HT_AMPDU_FACTOR => {
-                let err_msg = format!(
-                    "Invalid NL80211_BAND_ATTR_HT_AMPDU_FACTOR value \
-                     {payload:?}"
-                );
-                Self::HtAmpduFactor(parse_u8(payload).context(err_msg)?)
+                Self::HtAmpduFactor(parse_u8(payload).context(
+                    "Invalid NL80211_BAND_ATTR_HT_AMPDU_FACTOR value",
+                )?)
             }
             NL80211_BAND_ATTR_HT_AMPDU_DENSITY => {
-                let err_msg = format!(
-                    "Invalid NL80211_BAND_ATTR_HT_AMPDU_DENSITY value \
-                     {payload:?}"
-                );
-                Self::HtAmpduDensity(parse_u8(payload).context(err_msg)?)
+                Self::HtAmpduDensity(parse_u8(payload).context(
+                    "Invalid NL80211_BAND_ATTR_HT_AMPDU_DENSITY value",
+                )?)
             }
             NL80211_BAND_ATTR_VHT_MCS_SET => {
                 Self::VhtMcsSet(Ieee80211VhtMcsInfo::parse(payload)?)
@@ -298,18 +293,14 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211BandAttr {
                 Vec::parse(payload)
                     .context("Invalid NL80211_BAND_ATTR_IFTYPE_DATA")?,
             ),
-            NL80211_BAND_ATTR_EDMG_CHANNELS => {
-                let err_msg = format!(
-                    "Invalid NL80211_BAND_ATTR_EDMG_CHANNELS value {payload:?}"
-                );
-                Self::EdmgChannels(parse_u8(payload).context(err_msg)?)
-            }
+            NL80211_BAND_ATTR_EDMG_CHANNELS => Self::EdmgChannels(
+                parse_u8(payload)
+                    .context("Invalid NL80211_BAND_ATTR_EDMG_CHANNELS value")?,
+            ),
             NL80211_BAND_ATTR_EDMG_BW_CONFIG => {
-                let err_msg = format!(
-                    "Invalid NL80211_BAND_ATTR_EDMG_BW_CONFIG value \
-                     {payload:?}"
-                );
-                Self::EdmgBwConfig(parse_u8(payload).context(err_msg)?)
+                Self::EdmgBwConfig(parse_u8(payload).context(
+                    "Invalid NL80211_BAND_ATTR_EDMG_BW_CONFIG value",
+                )?)
             }
             _ => Self::Other(
                 DefaultNla::parse(buf).context("invalid NLA (unknown kind)")?,
@@ -733,63 +724,51 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211FrequencyAttr {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
         Ok(match buf.kind_bare() {
-            NL80211_FREQUENCY_ATTR_FREQ => {
-                Self::Freq(parse_u32(payload).context(format!(
-                    "Invalid NL80211_FREQUENCY_ATTR_FREQ value: {payload:?}"
-                ))?)
-            }
+            NL80211_FREQUENCY_ATTR_FREQ => Self::Freq(
+                parse_u32(payload)
+                    .context("Invalid NL80211_FREQUENCY_ATTR_FREQ value")?,
+            ),
             NL80211_FREQUENCY_ATTR_DISABLED => Self::Disabled,
             NL80211_FREQUENCY_ATTR_NO_IR => Self::NoIr,
             __NL80211_FREQUENCY_ATTR_NO_IBSS => Self::NoIbss,
             NL80211_FREQUENCY_ATTR_RADAR => Self::Radar,
             NL80211_FREQUENCY_ATTR_MAX_TX_POWER => {
-                Self::MaxTxPower(parse_u32(payload).context(format!(
-                    "Invalid NL80211_FREQUENCY_ATTR_MAX_TX_POWER value: \
-                     {payload:?}"
-                ))?)
+                Self::MaxTxPower(parse_u32(payload).context(
+                    "Invalid NL80211_FREQUENCY_ATTR_MAX_TX_POWER value",
+                )?)
             }
             NL80211_FREQUENCY_ATTR_DFS_STATE => Self::DfsState(
                 parse_u32(payload)
-                    .context(format!(
-                        "Invalid NL80211_FREQUENCY_ATTR_MAX_TX_POWER value: \
-                         {payload:?}"
-                    ))?
+                    .context("Invalid NL80211_FREQUENCY_ATTR_DFS_STATE value")?
                     .into(),
             ),
 
-            NL80211_FREQUENCY_ATTR_DFS_TIME => {
-                Self::DfsTime(parse_u32(payload).context(format!(
-                    "Invalid NL80211_FREQUENCY_ATTR_DFS_TIME value: \
-                     {payload:?}"
-                ))?)
-            }
+            NL80211_FREQUENCY_ATTR_DFS_TIME => Self::DfsTime(
+                parse_u32(payload)
+                    .context("Invalid NL80211_FREQUENCY_ATTR_DFS_TIME value")?,
+            ),
             NL80211_FREQUENCY_ATTR_NO_HT40_MINUS => Self::NoHt40Minus,
             NL80211_FREQUENCY_ATTR_NO_HT40_PLUS => Self::NoHt40Plus,
             NL80211_FREQUENCY_ATTR_NO_80MHZ => Self::No80Mhz,
             NL80211_FREQUENCY_ATTR_NO_160MHZ => Self::No160Mhz,
             NL80211_FREQUENCY_ATTR_DFS_CAC_TIME => {
-                Self::DfsCacTime(parse_u32(payload).context(format!(
-                    "Invalid NL80211_FREQUENCY_ATTR_DFS_CAC_TIME value: \
-                     {payload:?}"
-                ))?)
+                Self::DfsCacTime(parse_u32(payload).context(
+                    "Invalid NL80211_FREQUENCY_ATTR_DFS_CAC_TIME value",
+                )?)
             }
             NL80211_FREQUENCY_ATTR_INDOOR_ONLY => Self::IndoorOnly,
             NL80211_FREQUENCY_ATTR_IR_CONCURRENT => Self::IrConcurrent,
             NL80211_FREQUENCY_ATTR_NO_20MHZ => Self::No20Mhz,
             NL80211_FREQUENCY_ATTR_NO_10MHZ => Self::No10Mhz,
-            NL80211_FREQUENCY_ATTR_WMM => {
-                Self::Wmm(Vec::parse(payload).with_context(|| {
-                    format!(
-                        "Invalid NL80211_FREQUENCY_ATTR_WMM value {payload:?}"
-                    )
-                })?)
-            }
+            NL80211_FREQUENCY_ATTR_WMM => Self::Wmm(
+                Vec::parse(payload)
+                    .context("Invalid NL80211_FREQUENCY_ATTR_WMM")?,
+            ),
             NL80211_FREQUENCY_ATTR_NO_HE => Self::NoHe,
-            NL80211_FREQUENCY_ATTR_OFFSET => {
-                Self::Offset(parse_u32(payload).context(format!(
-                    "Invalid NL80211_FREQUENCY_ATTR_OFFSET value {payload:?}"
-                ))?)
-            }
+            NL80211_FREQUENCY_ATTR_OFFSET => Self::Offset(
+                parse_u32(payload)
+                    .context("Invalid NL80211_FREQUENCY_ATTR_OFFSET value")?,
+            ),
             NL80211_FREQUENCY_ATTR_1MHZ => Self::Allow1Mhz,
             NL80211_FREQUENCY_ATTR_2MHZ => Self::Allow2Mhz,
             NL80211_FREQUENCY_ATTR_4MHZ => Self::Allow4Mhz,
@@ -856,11 +835,10 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211BitrateAttr {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
         Ok(match buf.kind_bare() {
-            NL80211_BITRATE_ATTR_RATE => {
-                Self::Rate(parse_u32(payload).context(format!(
-                    "Invalid NL80211_BITRATE_ATTR_RATE value {payload:?}"
-                ))?)
-            }
+            NL80211_BITRATE_ATTR_RATE => Self::Rate(
+                parse_u32(payload)
+                    .context("Invalid NL80211_BITRATE_ATTR_RATE value")?,
+            ),
             NL80211_BITRATE_ATTR_2GHZ_SHORTPREAMBLE => {
                 Self::Support2GhzShortpreamble
             }
@@ -964,18 +942,22 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211WmmRule {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
         Ok(match buf.kind_bare() {
-            NL80211_WMMR_CW_MIN => Self::CwMin(parse_u16(payload).context(
-                format!("Invalid NL80211_WMMR_CW_MIN value {payload:?}"),
-            )?),
-            NL80211_WMMR_CW_MAX => Self::CwMax(parse_u16(payload).context(
-                format!("Invalid NL80211_WMMR_CW_MAX value {payload:?}"),
-            )?),
-            NL80211_WMMR_AIFSN => Self::Aifsn(parse_u8(payload).context(
-                format!("Invalid NL80211_WMMR_AIFSN value {payload:?}"),
-            )?),
-            NL80211_WMMR_TXOP => Self::Txop(parse_u16(payload).context(
-                format!("Invalid NL80211_WMMR_CW_MAX value {payload:?}"),
-            )?),
+            NL80211_WMMR_CW_MIN => Self::CwMin(
+                parse_u16(payload)
+                    .context("Invalid NL80211_WMMR_CW_MIN value")?,
+            ),
+            NL80211_WMMR_CW_MAX => Self::CwMax(
+                parse_u16(payload)
+                    .context("Invalid NL80211_WMMR_CW_MAX value")?,
+            ),
+            NL80211_WMMR_AIFSN => Self::Aifsn(
+                parse_u8(payload)
+                    .context("Invalid NL80211_WMMR_AIFSN value")?,
+            ),
+            NL80211_WMMR_TXOP => Self::Txop(
+                parse_u16(payload)
+                    .context("Invalid NL80211_WMMR_TXOP value")?,
+            ),
             _ => Self::Other(
                 DefaultNla::parse(buf).context("invalid NLA (unknown kind)")?,
             ),

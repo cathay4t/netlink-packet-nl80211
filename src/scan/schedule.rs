@@ -84,11 +84,9 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211SchedScanMatchAttr {
                 Self::Ssid(Nl80211Ssid::from(payload))
             }
             NL80211_SCHED_SCAN_MATCH_ATTR_RSSI => {
-                let err_msg = format!(
-                    "Invalid NL80211_SCHED_SCAN_MATCH_ATTR_RSSI value \
-                     {payload:?}"
-                );
-                Self::Rssi(parse_i32(payload).context(err_msg)?)
+                Self::Rssi(parse_i32(payload).context(
+                    "Invalid NL80211_SCHED_SCAN_MATCH_ATTR_RSSI value",
+                )?)
             }
             NL80211_SCHED_SCAN_MATCH_ATTR_BSSID => {
                 if payload.len() < ETH_ALEN {
@@ -164,18 +162,14 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211SchedScanPlanAttr {
         let payload = buf.value();
         Ok(match buf.kind_bare() {
             NL80211_SCHED_SCAN_PLAN_INTERVAL => {
-                let err_msg = format!(
-                    "Invalid NL80211_SCHED_SCAN_PLAN_INTERVAL value \
-                     {payload:?}"
-                );
-                Self::Interval(parse_u32(payload).context(err_msg)?)
+                Self::Interval(parse_u32(payload).context(
+                    "Invalid NL80211_SCHED_SCAN_PLAN_INTERVAL value",
+                )?)
             }
             NL80211_SCHED_SCAN_PLAN_ITERATIONS => {
-                let err_msg = format!(
-                    "Invalid NL80211_SCHED_SCAN_PLAN_ITERATIONS value \
-                     {payload:?}"
-                );
-                Self::Iterations(parse_u32(payload).context(err_msg)?)
+                Self::Iterations(parse_u32(payload).context(
+                    "Invalid NL80211_SCHED_SCAN_PLAN_ITERATIONS value",
+                )?)
             }
             _ => Self::Other(
                 DefaultNla::parse(buf).context("invalid NLA (unknown kind)")?,

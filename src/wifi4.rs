@@ -663,8 +663,7 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211HtAselCaps {
     fn parse(buf: &T) -> Result<Self, DecodeError> {
         let buf: &[u8] = buf.as_ref();
         Ok(Self::from_bits_retain(
-            parse_u8(buf)
-                .context(format!("Invalid Ieee80211HtAselCaps {buf:?}"))?,
+            parse_u8(buf).context("Invalid Ieee80211HtAselCaps payload")?,
         ))
     }
 }

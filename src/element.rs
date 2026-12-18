@@ -281,11 +281,9 @@ impl Ieee80211Element {
                     .map(|d| Ieee80211RateAndSelector::from(*d))
                     .collect(),
             ),
-            ELEMENT_ID_CHANNEL => {
-                Self::Channel(parse_u8(body).context(format!(
-                    "Invalid DSSS(channel) element {body:?}"
-                ))?)
-            }
+            ELEMENT_ID_CHANNEL => Self::Channel(
+                parse_u8(body).context("Invalid DSSS(channel) element")?,
+            ),
             ELEMENT_ID_COUNTRY => {
                 Self::Country(Ieee80211ElementCountry::parse(body)?)
             }
@@ -1257,9 +1255,10 @@ impl Ieee80211RsnCapabilities {
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211RsnCapabilities {
     fn parse(buf: &T) -> Result<Self, DecodeError> {
         let raw = buf.as_ref();
-        Ok(Self::from_bits_retain(parse_u16_le(raw).context(
-            format!("Invalid Ieee80211RsnCapabilities payload {raw:?}"),
-        )?))
+        Ok(Self::from_bits_retain(
+            parse_u16_le(raw)
+                .context("Invalid Ieee80211RsnCapabilities payload")?,
+        ))
     }
 }
 

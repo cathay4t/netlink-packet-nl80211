@@ -186,22 +186,21 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211KeyAttr {
         Ok(match buf.kind_bare() {
             NL80211_KEY_DATA => Self::Data(payload.to_vec()),
             NL80211_KEY_SEQ => Self::Seq(payload.to_vec()),
-            NL80211_KEY_IDX => {
-                let err_msg = format!("Invalid NL80211_KEY_IDX {payload:?}");
-                Self::Idx(parse_u8(payload).context(err_msg)?)
-            }
-            NL80211_KEY_MODE => {
-                let err_msg = format!("Invalid NL80211_KEY_MODE {payload:?}");
-                Self::Mode(parse_u8(payload).context(err_msg)?)
-            }
-            NL80211_KEY_CIPHER => {
-                let err_msg = format!("Invalid NL80211_KEY_CIPHER {payload:?}");
-                Self::Cipher(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_KEY_TYPE => {
-                let err_msg = format!("Invalid NL80211_KEY_TYPE {payload:?}");
-                Self::Type(parse_u32(payload).context(err_msg)?.into())
-            }
+            NL80211_KEY_IDX => Self::Idx(
+                parse_u8(payload).context("Invalid NL80211_KEY_IDX value")?,
+            ),
+            NL80211_KEY_MODE => Self::Mode(
+                parse_u8(payload).context("Invalid NL80211_KEY_MODE value")?,
+            ),
+            NL80211_KEY_CIPHER => Self::Cipher(
+                parse_u32(payload)
+                    .context("Invalid NL80211_KEY_CIPHER value")?,
+            ),
+            NL80211_KEY_TYPE => Self::Type(
+                parse_u32(payload)
+                    .context("Invalid NL80211_KEY_TYPE value")?
+                    .into(),
+            ),
             NL80211_KEY_DEFAULT => Self::Default,
             NL80211_KEY_DEFAULT_MGMT => Self::DefaultMgmt,
             NL80211_KEY_DEFAULT_BEACON => Self::DefaultBeacon,

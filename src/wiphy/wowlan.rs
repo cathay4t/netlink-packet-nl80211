@@ -475,11 +475,10 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211WowlanTriggerSupport {
             NL80211_WOWLAN_TRIG_PKT_PATTERN => {
                 Self::PktPattern(Nl80211PatternSupport::parse(payload)?)
             }
-            NL80211_WOWLAN_TRIG_NET_DETECT => {
-                Self::NetDetect(parse_u32(payload).context(format!(
-                    "Invalid NL80211_WOWLAN_TRIG_NET_DETECT {payload:?}"
-                ))?)
-            }
+            NL80211_WOWLAN_TRIG_NET_DETECT => Self::NetDetect(
+                parse_u32(payload)
+                    .context("Invalid NL80211_WOWLAN_TRIG_NET_DETECT value")?,
+            ),
             NL80211_WOWLAN_TRIG_TCP_CONNECTION => Self::TcpConnection(
                 Vec::parse(buf)
                     .context("invalid NL80211_WOWLAN_TRIG_TCP_CONNECTION")?,

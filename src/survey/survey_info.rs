@@ -106,56 +106,40 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211SurveyInfo {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
         Ok(match buf.kind_bare() {
-            NL80211_SURVEY_INFO_FREQUENCY => {
-                let err_msg = format!(
-                    "Invalid NL80211_SURVEY_INFO_FREQUENCY value {payload:?}"
-                );
-                Self::Frequency(parse_u32(payload).context(err_msg)?)
-            }
+            NL80211_SURVEY_INFO_FREQUENCY => Self::Frequency(
+                parse_u32(payload)
+                    .context("Invalid NL80211_SURVEY_INFO_FREQUENCY value")?,
+            ),
             NL80211_SURVEY_INFO_NOISE => {
-                let err_msg = format!(
-                    "Invalid NL80211_SURVEY_INFO_NOISE value {payload:?}"
-                );
                 // In kernel level, this is treated as a u8, but `iw` and the
                 // real word treat this as a two's complement
                 // 8bit singed integer.
-                Self::Noise(parse_i8(payload).context(err_msg)?)
+                Self::Noise(
+                    parse_i8(payload)
+                        .context("Invalid NL80211_SURVEY_INFO_NOISE value")?,
+                )
             }
-            NL80211_SURVEY_INFO_TIME => {
-                let err_msg = format!(
-                    "Invalid {} value {payload:?}",
-                    stringify!(NL80211_SURVEY_INFO_TIME),
-                );
-                Self::ActiveTime(parse_u64(payload).context(err_msg)?)
-            }
-            NL80211_SURVEY_INFO_TIME_BUSY => {
-                let err_msg = format!(
-                    "Invalid {} value {payload:?}",
-                    stringify!(NL80211_SURVEY_INFO_TIME_BUSY),
-                );
-                Self::BusyTime(parse_u64(payload).context(err_msg)?)
-            }
+            NL80211_SURVEY_INFO_TIME => Self::ActiveTime(
+                parse_u64(payload)
+                    .context("Invalid NL80211_SURVEY_INFO_TIME value")?,
+            ),
+            NL80211_SURVEY_INFO_TIME_BUSY => Self::BusyTime(
+                parse_u64(payload)
+                    .context("Invalid NL80211_SURVEY_INFO_TIME_BUSY value")?,
+            ),
             NL80211_SURVEY_INFO_TIME_EXT_BUSY => {
-                let err_msg = format!(
-                    "Invalid {} value {payload:?}",
-                    stringify!(NL80211_SURVEY_INFO_TIME_EXT_BUSY),
-                );
-                Self::ExtensionBusyTime(parse_u64(payload).context(err_msg)?)
+                Self::ExtensionBusyTime(parse_u64(payload).context(
+                    "Invalid NL80211_SURVEY_INFO_TIME_EXT_BUSY value",
+                )?)
             }
-            NL80211_SURVEY_INFO_TIME_RX => {
-                let err_msg = format!(
-                    "Invalid {} value {payload:?}",
-                    stringify!(NL80211_SURVEY_INFO_TIME_RX),
-                );
-                Self::TimeRx(parse_u64(payload).context(err_msg)?)
-            }
-            NL80211_SURVEY_INFO_TIME_TX => {
-                let err_msg = format!(
-                    "Invalid {} value {payload:?}",
-                    stringify!(NL80211_SURVEY_INFO_TIME_TX),
-                );
-                Self::TimeTx(parse_u64(payload).context(err_msg)?)
-            }
+            NL80211_SURVEY_INFO_TIME_RX => Self::TimeRx(
+                parse_u64(payload)
+                    .context("Invalid NL80211_SURVEY_INFO_TIME_RX value")?,
+            ),
+            NL80211_SURVEY_INFO_TIME_TX => Self::TimeTx(
+                parse_u64(payload)
+                    .context("Invalid NL80211_SURVEY_INFO_TIME_TX value")?,
+            ),
             _ => Self::Other(
                 DefaultNla::parse(buf).context("invalid NLA (unknown kind)")?,
             ),

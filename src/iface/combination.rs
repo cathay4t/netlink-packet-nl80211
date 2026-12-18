@@ -105,36 +105,29 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211IfaceCombAttr {
                 Vec::<Nl80211IfaceLimit>::parse(buf)
                     .context("Invalid NL80211_IFACE_COMB_LIMITS value")?,
             ),
-            NL80211_IFACE_COMB_MAXNUM => {
-                Self::Maxnum(parse_u32(payload).context(format!(
-                    "Invalid NL80211_IFACE_COMB_MAXNUM {payload:?}"
-                ))?)
-            }
+            NL80211_IFACE_COMB_MAXNUM => Self::Maxnum(
+                parse_u32(payload)
+                    .context("Invalid NL80211_IFACE_COMB_MAXNUM value")?,
+            ),
             NL80211_IFACE_COMB_STA_AP_BI_MATCH => Self::StaApBiMatch,
-            NL80211_IFACE_COMB_NUM_CHANNELS => {
-                Self::NumChannels(parse_u32(payload).context(format!(
-                    "Invalid NL80211_IFACE_COMB_NUM_CHANNELS {payload:?}"
-                ))?)
-            }
+            NL80211_IFACE_COMB_NUM_CHANNELS => Self::NumChannels(
+                parse_u32(payload)
+                    .context("Invalid NL80211_IFACE_COMB_NUM_CHANNELS value")?,
+            ),
             NL80211_IFACE_COMB_RADAR_DETECT_WIDTHS => {
-                Self::RadarDetectWidths(parse_u32(payload).context(format!(
-                    "Invalid NL80211_IFACE_COMB_RADAR_DETECT_WIDTHS \
-                     {payload:?}"
-                ))?)
+                Self::RadarDetectWidths(parse_u32(payload).context(
+                    "Invalid NL80211_IFACE_COMB_RADAR_DETECT_WIDTHS value",
+                )?)
             }
             NL80211_IFACE_COMB_RADAR_DETECT_REGIONS => {
                 Self::RadarDetectRegions(parse_u32(payload).context(
-                    format!(
-                        "Invalid NL80211_IFACE_COMB_RADAR_DETECT_REGIONS \
-                         {payload:?}"
-                    ),
+                    "Invalid NL80211_IFACE_COMB_RADAR_DETECT_REGIONS value",
                 )?)
             }
-            NL80211_IFACE_COMB_BI_MIN_GCD => {
-                Self::BiMinGcd(parse_u32(payload).context(format!(
-                    "Invalid NL80211_IFACE_COMB_BI_MIN_GCD {payload:?}"
-                ))?)
-            }
+            NL80211_IFACE_COMB_BI_MIN_GCD => Self::BiMinGcd(
+                parse_u32(payload)
+                    .context("Invalid NL80211_IFACE_COMB_BI_MIN_GCD value")?,
+            ),
             _ => Self::Other(
                 DefaultNla::parse(buf).context("invalid NLA (unknown kind)")?,
             ),
@@ -212,9 +205,10 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211IfaceLimitAttr {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
         Ok(match buf.kind_bare() {
-            NL80211_IFACE_LIMIT_MAX => Self::Max(parse_u32(payload).context(
-                format!("Invalid NL80211_IFACE_LIMIT_MAX {payload:?}"),
-            )?),
+            NL80211_IFACE_LIMIT_MAX => Self::Max(
+                parse_u32(payload)
+                    .context("Invalid NL80211_IFACE_LIMIT_MAX value")?,
+            ),
             NL80211_IFACE_LIMIT_TYPES => Self::Iftypes(
                 Vec::parse(payload)
                     .context("Invalid NL80211_IFACE_LIMIT_TYPES")?,
