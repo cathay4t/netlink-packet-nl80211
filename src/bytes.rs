@@ -1,28 +1,16 @@
 // SPDX-License-Identifier: MIT
 
 use netlink_packet_core::{
-    DecodeError, EmitSink, EmitWriter, Emitable, EncodeError, Nla,
+    append_u32, DecodeError, EmitSink, EmitWriter, Emitable, EncodeError, Nla,
     NlasIterator, NLA_TYPE_MASK,
 };
-
-pub(crate) fn append_u16<S: EmitSink + ?Sized>(out: &mut S, value: u16) {
-    out.append_bytes(&value.to_ne_bytes());
-}
 
 pub(crate) fn append_u16_le<S: EmitSink + ?Sized>(out: &mut S, value: u16) {
     out.append_bytes(&value.to_le_bytes());
 }
 
-pub(crate) fn append_u32<S: EmitSink + ?Sized>(out: &mut S, value: u32) {
-    out.append_bytes(&value.to_ne_bytes());
-}
-
 pub(crate) fn append_u32_le<S: EmitSink + ?Sized>(out: &mut S, value: u32) {
     out.append_bytes(&value.to_le_bytes());
-}
-
-pub(crate) fn append_u32_be<S: EmitSink + ?Sized>(out: &mut S, value: u32) {
-    out.append_bytes(&value.to_be_bytes());
 }
 
 /// The `pos` is index from bit 0.

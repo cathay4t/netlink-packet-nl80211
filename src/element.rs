@@ -3,14 +3,14 @@
 use std::mem::{offset_of, size_of};
 
 use netlink_packet_core::{
-    append_bytes, append_u8, parse_u8, DecodeError, EmitWriter, Emitable,
-    EncodeError, EncodeErrorKind, ErrorContext, Parseable,
+    append_bytes, append_u32_be, append_u8, parse_u8, DecodeError, EmitWriter,
+    Emitable, EncodeError, EncodeErrorKind, ErrorContext, Parseable,
     ParseableParametrized,
 };
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
 use crate::{
-    bytes::{append_u16_le, append_u32_be, parse_u16_le},
+    bytes::{append_u16_le, parse_u16_le},
     Ieee80211ElementFastBssTransition, Ieee80211ElementHeCap,
     Ieee80211ElementHtCap, Ieee80211ElementMobilityDomain,
     Ieee80211ElementNeighborReport, Ieee80211ElementVhtCap, Nl80211Ssid,

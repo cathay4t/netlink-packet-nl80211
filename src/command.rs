@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-use netlink_packet_core::{EmitWriter, EncodeError};
+use netlink_packet_core::{append_u32, EmitWriter, EncodeError};
 
-use crate::bytes::{append_u32, IndexedEntry};
+use crate::bytes::IndexedEntry;
 
 const NL80211_CMD_GET_WIPHY: u8 = 1;
 const NL80211_CMD_SET_WIPHY: u8 = 2;

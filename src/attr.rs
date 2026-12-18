@@ -1421,9 +1421,7 @@ impl Nla for Nl80211Attr {
                 s.as_slice().emit_nested(out)?
             }
             Self::SoftwareIftypes(s) => s.as_slice().emit_nested(out)?,
-            Self::FeatureFlags(d) => {
-                out.extend_from_slice(&d.bits().to_ne_bytes())
-            }
+            Self::FeatureFlags(d) => append_u32(out, d.bits()),
             Self::ExtFeatures(s) => {
                 Nl80211ExtFeatures::from(s).emit_nested(out)?
             }

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 
 use netlink_packet_core::{
-    append_bytes, parse_u32, DecodeError, DefaultNla, EmitWriter, Emitable,
-    EncodeError, ErrorContext, Nla, NlaBuffer, Parseable,
+    append_bytes, append_u32, parse_u32, DecodeError, DefaultNla, EmitWriter,
+    Emitable, EncodeError, ErrorContext, Nla, NlaBuffer, Parseable,
 };
 
-use crate::{bytes::append_u32, Nl80211Iftype};
+use crate::Nl80211Iftype;
 
 const NL80211_IFACE_COMB_LIMITS: u16 = 1;
 const NL80211_IFACE_COMB_MAXNUM: u16 = 2;

@@ -32,12 +32,12 @@
 use std::net::Ipv4Addr;
 
 use netlink_packet_core::{
-    parse_u16, parse_u32, DecodeError, DefaultNla, EmitWriter, Emitable,
-    EncodeError, ErrorContext, Nla, NlaBuffer, Parseable,
+    append_u16, append_u32, parse_u16, parse_u32, DecodeError, DefaultNla,
+    EmitWriter, Emitable, EncodeError, ErrorContext, Nla, NlaBuffer, Parseable,
 };
 
 use crate::{
-    bytes::{append_u16, append_u32, emit_indexed_array, parse_array},
+    bytes::{emit_indexed_array, parse_array},
     mac::ETH_ALEN,
     Nl80211Attr,
 };

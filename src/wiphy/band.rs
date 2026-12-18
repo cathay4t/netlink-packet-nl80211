@@ -30,18 +30,17 @@
  */
 
 use netlink_packet_core::{
-    append_bytes, append_u8, parse_i8, parse_u16, parse_u32, parse_u8,
-    DecodeError, DefaultNla, EmitWriter, Emitable, EncodeError, ErrorContext,
-    Nla, NlaBuffer, Parseable,
+    append_bytes, append_u16, append_u32, append_u8, parse_i8, parse_u16,
+    parse_u32, parse_u8, DecodeError, DefaultNla, EmitWriter, Emitable,
+    EncodeError, ErrorContext, Nla, NlaBuffer, Parseable,
 };
 
 use crate::{
-    bytes::{append_u16, append_u32, emit_indexed_array},
-    Ieee80211EhtMacCapInfo, Ieee80211EhtMcsNssSupp, Ieee80211EhtPhyCapInfo,
-    Ieee80211EhtPpeThres, Ieee80211He6GhzCapa, Ieee80211HeMacCapInfo,
-    Ieee80211HeMcsNssSupp, Ieee80211HePhyCapInfo, Ieee80211HePpeThreshold,
-    Ieee80211HtCaps, Ieee80211HtMcsInfo, Ieee80211VhtCapInfo,
-    Ieee80211VhtMcsInfo, Nl80211Iftype,
+    bytes::emit_indexed_array, Ieee80211EhtMacCapInfo, Ieee80211EhtMcsNssSupp,
+    Ieee80211EhtPhyCapInfo, Ieee80211EhtPpeThres, Ieee80211He6GhzCapa,
+    Ieee80211HeMacCapInfo, Ieee80211HeMcsNssSupp, Ieee80211HePhyCapInfo,
+    Ieee80211HePpeThreshold, Ieee80211HtCaps, Ieee80211HtMcsInfo,
+    Ieee80211VhtCapInfo, Ieee80211VhtMcsInfo, Nl80211Iftype,
 };
 
 #[derive(Debug, PartialEq, Eq, Clone)]
