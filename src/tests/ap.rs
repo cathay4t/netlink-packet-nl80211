@@ -10,8 +10,8 @@ use netlink_packet_core::{EthernetProtocol, Nla, NlasIterator, Parseable};
 use crate::{
     Ieee80211ElementVhtCap, Ieee80211VhtCapInfo, Ieee80211VhtMcsInfo,
     Nl80211AclPolicy, Nl80211Attr, Nl80211AuthType, Nl80211Command,
-    Nl80211InterfaceType, Nl80211Ssid, Nl80211StationFlagUpdate,
-    Nl80211StationFlags,
+    Nl80211HiddenSsid, Nl80211InterfaceType, Nl80211Ssid,
+    Nl80211StationFlagUpdate, Nl80211StationFlags,
 };
 
 fn emit(attr: &Nl80211Attr) -> Vec<u8> {
@@ -99,7 +99,9 @@ fn test_captured_start_ap_request() {
     assert!(attrs.contains(&Nl80211Attr::Ssid(Nl80211Ssid::from(
         b"Test-WIFI".as_slice()
     ))));
-    assert!(attrs.contains(&Nl80211Attr::HiddenSsid(0)));
+    assert!(
+        attrs.contains(&Nl80211Attr::HiddenSsid(Nl80211HiddenSsid::NotInUse))
+    );
     assert!(attrs.contains(&Nl80211Attr::AuthType(Nl80211AuthType::OpenSystem)));
     assert!(attrs.contains(&Nl80211Attr::ControlPort));
     assert!(attrs
@@ -114,6 +116,27 @@ fn test_captured_start_ap_request() {
     assert_eq!(60, beacon_head.len());
     assert_eq!(23, beacon_tail.len());
     assert_eq!(10, ie.len());
+}
+
+// The NL80211_ATTR_SSID and NL80211_ATTR_HIDDEN_SSID of the
+// NL80211_CMD_START_AP request hostapd 2.12 sent for
+// `ignore_broadcast_ssid=1`, captured on an `nlmon` interface on
+// mac80211_hwsim radios of Linux 7.3: the Beacon frames carry an empty
+// SSID element instead of "nlcap-hidden".
+#[test]
+fn test_captured_start_ap_hidden_ssid() {
+    let raw = vec![
+        0x10, 0x00, 0x34, 0x00, 0x6e, 0x6c, 0x63, 0x61, 0x70, 0x2d, 0x68, 0x69,
+        0x64, 0x64, 0x65, 0x6e, 0x08, 0x00, 0x7e, 0x00, 0x01, 0x00, 0x00, 0x00,
+    ];
+    assert_eq!(
+        parse_attrs(&raw),
+        vec![
+            Nl80211Attr::Ssid(Nl80211Ssid::from("nlcap-hidden")),
+            Nl80211Attr::HiddenSsid(Nl80211HiddenSsid::ZeroLen),
+        ]
+    );
+    assert_parse_emit_roundtrip(&raw);
 }
 
 #[test]

@@ -124,7 +124,7 @@ pub use self::{
         Nl80211SchedScanMatch, Nl80211SchedScanMatchAttr, Nl80211SchedScanPlan,
         Nl80211SchedScanPlanAttr,
     },
-    ssid::Nl80211Ssid,
+    ssid::{Nl80211HiddenSsid, Nl80211Ssid},
     station::{
         Nl80211EhtGi, Nl80211EhtRuAllocation, Nl80211HeGi,
         Nl80211HeRuAllocation, Nl80211MeshPowerMode, Nl80211PeerLinkState,

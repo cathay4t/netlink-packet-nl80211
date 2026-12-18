@@ -56,3 +56,48 @@ impl From<Nl80211Ssid> for Vec<u8> {
         value.0
     }
 }
+
+const NL80211_HIDDEN_SSID_NOT_IN_USE: u32 = 0;
+const NL80211_HIDDEN_SSID_ZERO_LEN: u32 = 1;
+const NL80211_HIDDEN_SSID_ZERO_CONTENTS: u32 = 2;
+
+/// How an access point hides its SSID in its Beacon frames
+/// (`enum nl80211_hidden_ssid`).
+#[derive(Debug, PartialEq, Eq, Clone, Copy, Default)]
+#[non_exhaustive]
+pub enum Nl80211HiddenSsid {
+    /// The SSID is not hidden.
+    #[default]
+    NotInUse,
+    /// The SSID element is empty.
+    ZeroLen,
+    /// The SSID element keeps the length of the SSID, with every octet
+    /// zeroed.
+    ZeroContents,
+    /// Any other value.
+    Other(u32),
+}
+
+impl From<u32> for Nl80211HiddenSsid {
+    fn from(d: u32) -> Self {
+        match d {
+            NL80211_HIDDEN_SSID_NOT_IN_USE => Self::NotInUse,
+            NL80211_HIDDEN_SSID_ZERO_LEN => Self::ZeroLen,
+            NL80211_HIDDEN_SSID_ZERO_CONTENTS => Self::ZeroContents,
+            _ => Self::Other(d),
+        }
+    }
+}
+
+impl From<Nl80211HiddenSsid> for u32 {
+    fn from(v: Nl80211HiddenSsid) -> u32 {
+        match v {
+            Nl80211HiddenSsid::NotInUse => NL80211_HIDDEN_SSID_NOT_IN_USE,
+            Nl80211HiddenSsid::ZeroLen => NL80211_HIDDEN_SSID_ZERO_LEN,
+            Nl80211HiddenSsid::ZeroContents => {
+                NL80211_HIDDEN_SSID_ZERO_CONTENTS
+            }
+            Nl80211HiddenSsid::Other(d) => d,
+        }
+    }
+}
