@@ -646,7 +646,8 @@ pub enum Nl80211FrequencyAttr {
     /// 10 MHz operation is not allowed on this channel in current regulatory
     /// domain.
     No10Mhz,
-    /// this channel has WMM limitations.
+    /// WMM limitations of this channel, one entry per access category in
+    /// the order voice, video, best effort and background.
     Wmm(Vec<Vec<Nl80211WmmRule>>),
     /// HE operation is not allowed on this channel in current regulatory
     /// domain.
