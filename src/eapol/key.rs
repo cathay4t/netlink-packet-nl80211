@@ -3,7 +3,7 @@
 use std::mem::size_of;
 
 use netlink_packet_core::{
-    DecodeError, EmitWriter, Emitable, EncodeError, Parseable,
+    DecodeError, EmitWriter, Emitable, EncodeError, EncodeErrorKind, Parseable,
     ParseableParametrized,
 };
 use zerocopy::{
@@ -28,15 +28,101 @@ const KEY_MIC_LEN_16: usize = 16;
 const KEY_MIC_LENS: [usize; 3] = [KEY_MIC_LEN_16, 24, 32];
 const KEY_DATA_LENGTH_LEN: usize = size_of::<u16>();
 
-// Key Information bit positions (16-bit field, big-endian on the wire)
-const KEY_INFO_DESC_TYPE_MASK: u16 = 0x0007;
-const KEY_INFO_PAIRWISE: u16 = 0x0008;
-const KEY_INFO_INSTALL: u16 = 0x0040;
-const KEY_INFO_ACK: u16 = 0x0080;
-const KEY_INFO_MIC: u16 = 0x0100;
-const KEY_INFO_SECURE: u16 = 0x0200;
-const KEY_INFO_REQUEST: u16 = 0x0800;
-const KEY_INFO_ENCRYPTED_DATA: u16 = 0x1000;
+/// Key Descriptor Version subfield of the Key Information field.
+const KEY_INFO_DESCRIPTOR_VERSION_MASK: u16 = 0b111;
+const KEY_DESCRIPTOR_VERSION_AKM_DEFINED: u8 = 0;
+const KEY_DESCRIPTOR_VERSION_HMAC_MD5_ARC4: u8 = 1;
+const KEY_DESCRIPTOR_VERSION_HMAC_SHA1_AES_KEY_WRAP: u8 = 2;
+const KEY_DESCRIPTOR_VERSION_AES_CMAC_AES_KEY_WRAP: u8 = 3;
+
+/// Key Descriptor Version subfield, bits B0 to B2, of the Key Information
+/// field of an EAPOL-Key PDU (IEEE 802.11-2024 12.7.2): the MIC and key
+/// wrap algorithms of the PDU.
+#[derive(Debug, Default, PartialEq, Eq, Clone, Copy)]
+#[non_exhaustive]
+pub enum Ieee80211EapolKeyDescriptorVersion {
+    /// 0: the algorithms IEEE 802.11-2024 Table 12-11 gives for the
+    /// negotiated AKM, such as SAE.
+    #[default]
+    AkmDefined,
+    /// 1: ARC4 encryption with HMAC-MD5, for AKM 00-0F-AC:1 or 00-0F-AC:2
+    /// with the TKIP pairwise cipher. Deprecated.
+    HmacMd5Arc4,
+    /// 2: NIST AES key wrap with HMAC-SHA-1-128, for AKM 00-0F-AC:1 or
+    /// 00-0F-AC:2 with a pairwise or group cipher other than TKIP.
+    HmacSha1AesKeyWrap,
+    /// 3: NIST AES key wrap with AES-128-CMAC, for AKMs 00-0F-AC:3 to
+    /// 00-0F-AC:6.
+    AesCmacAesKeyWrap,
+    /// A reserved value.
+    Other(u8),
+}
+
+impl From<u8> for Ieee80211EapolKeyDescriptorVersion {
+    fn from(d: u8) -> Self {
+        match d {
+            KEY_DESCRIPTOR_VERSION_AKM_DEFINED => Self::AkmDefined,
+            KEY_DESCRIPTOR_VERSION_HMAC_MD5_ARC4 => Self::HmacMd5Arc4,
+            KEY_DESCRIPTOR_VERSION_HMAC_SHA1_AES_KEY_WRAP => {
+                Self::HmacSha1AesKeyWrap
+            }
+            KEY_DESCRIPTOR_VERSION_AES_CMAC_AES_KEY_WRAP => {
+                Self::AesCmacAesKeyWrap
+            }
+            _ => Self::Other(d),
+        }
+    }
+}
+
+impl From<Ieee80211EapolKeyDescriptorVersion> for u8 {
+    fn from(v: Ieee80211EapolKeyDescriptorVersion) -> u8 {
+        match v {
+            Ieee80211EapolKeyDescriptorVersion::AkmDefined => {
+                KEY_DESCRIPTOR_VERSION_AKM_DEFINED
+            }
+            Ieee80211EapolKeyDescriptorVersion::HmacMd5Arc4 => {
+                KEY_DESCRIPTOR_VERSION_HMAC_MD5_ARC4
+            }
+            Ieee80211EapolKeyDescriptorVersion::HmacSha1AesKeyWrap => {
+                KEY_DESCRIPTOR_VERSION_HMAC_SHA1_AES_KEY_WRAP
+            }
+            Ieee80211EapolKeyDescriptorVersion::AesCmacAesKeyWrap => {
+                KEY_DESCRIPTOR_VERSION_AES_CMAC_AES_KEY_WRAP
+            }
+            Ieee80211EapolKeyDescriptorVersion::Other(d) => d,
+        }
+    }
+}
+
+bitflags::bitflags! {
+    /// The flag subfields, bits B3 to B15, of the Key Information field of
+    /// an EAPOL-Key PDU (IEEE 802.11-2024 12.7.2, Figure 12-36), at their
+    /// position in that field.
+    #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+    #[non_exhaustive]
+    pub struct Ieee80211EapolKeyInfoFlags: u16 {
+        /// Key Type (B3): set for Pairwise, in the PDUs of a 4-way
+        /// handshake deriving a PTK, clear for Group.
+        const Pairwise = 1 << 3;
+        /// Install (B6): with Key Type Pairwise, the temporal key derived
+        /// from the PDU is to be configured into the MAC.
+        const Install = 1 << 6;
+        /// Key Ack (B7): set in the PDUs of the Authenticator.
+        const KeyAck = 1 << 7;
+        /// Key MIC Present (B8): the Key MIC field holds a MIC.
+        const KeyMicPresent = 1 << 8;
+        /// Secure (B9): the Authenticator and the Supplicant share a PTKSA.
+        const Secure = 1 << 9;
+        /// Error (B10): the Supplicant reports a TKIP MIC failure.
+        const Error = 1 << 10;
+        /// Request (B11): the Supplicant requests a 4-way or group key
+        /// handshake, or reports a TKIP MIC failure.
+        const Request = 1 << 11;
+        /// Encrypted Key Data (B12): the Key Data field is encrypted.
+        const EncryptedKeyData = 1 << 12;
+        const _ = !KEY_INFO_DESCRIPTOR_VERSION_MASK;
+    }
+}
 
 /// The fixed-size fields of the IEEE 802.11 Key Descriptor, from the
 /// Descriptor Type field to the Reserved field.
@@ -70,17 +156,20 @@ const EAPOL_KEY_LEN: usize = size_of::<Ieee80211EapolKeyBuffer>();
 /// unlike the received octets, it has no padding after the Packet Body
 /// field.
 ///
-/// The Key Data field is kept as sent: once decrypted when the Encrypted Key
-/// Data bit of the Key Information field is set, it parses as
-/// [`Ieee80211KeyData`](crate::Ieee80211KeyData).
+/// The Key Data field is kept as sent: once decrypted when
+/// [`key_info`](Self::key_info) has
+/// [`EncryptedKeyData`](Ieee80211EapolKeyInfoFlags::EncryptedKeyData) set,
+/// it parses as [`Ieee80211KeyData`](crate::Ieee80211KeyData).
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Ieee80211EapolKeyFrame {
     /// Protocol Version field of the EAPOL header: 1 for IEEE 802.1X-2001,
     /// 2 for IEEE 802.1X-2004, 3 for IEEE 802.1X-2010 and later.
     pub protocol_version: u8,
-    /// Key Information field.
-    pub key_info: u16,
+    /// Key Descriptor Version subfield of the Key Information field.
+    pub descriptor_version: Ieee80211EapolKeyDescriptorVersion,
+    /// The other subfields of the Key Information field.
+    pub key_info: Ieee80211EapolKeyInfoFlags,
     /// Key Length field: the length in octets of the temporal key.
     pub key_length: u16,
     /// Key Replay Counter field.
@@ -96,8 +185,9 @@ pub struct Ieee80211EapolKeyFrame {
     pub reserved: [u8; KEY_RESERVED_LEN],
     /// Key MIC field, whose size depends on the negotiated AKM.
     pub key_mic: Vec<u8>,
-    /// Key Data field, encrypted when the Encrypted Key Data bit of the Key
-    /// Information field is set.
+    /// Key Data field, encrypted when [`key_info`](Self::key_info) has
+    /// [`EncryptedKeyData`](Ieee80211EapolKeyInfoFlags::EncryptedKeyData)
+    /// set.
     pub key_data: Vec<u8>,
 }
 
@@ -105,7 +195,8 @@ impl Default for Ieee80211EapolKeyFrame {
     fn default() -> Self {
         Self {
             protocol_version: EAPOL_PROTOCOL_VERSION_2,
-            key_info: 0,
+            descriptor_version: Ieee80211EapolKeyDescriptorVersion::default(),
+            key_info: Ieee80211EapolKeyInfoFlags::empty(),
             key_length: 0,
             replay_counter: 0,
             key_nonce: [0; KEY_NONCE_LEN],
@@ -161,9 +252,15 @@ impl Ieee80211EapolKeyFrame {
                     ))
                 })?,
         };
+        let key_info = key.key_info.get();
         Ok(Self {
             protocol_version: header.protocol_version,
-            key_info: key.key_info.get(),
+            descriptor_version: Ieee80211EapolKeyDescriptorVersion::from(
+                (key_info & KEY_INFO_DESCRIPTOR_VERSION_MASK) as u8,
+            ),
+            key_info: Ieee80211EapolKeyInfoFlags::from_bits_retain(
+                key_info & !KEY_INFO_DESCRIPTOR_VERSION_MASK,
+            ),
             key_length: key.key_length.get(),
             replay_counter: key.replay_counter.get(),
             key_nonce: key.key_nonce,
@@ -175,61 +272,29 @@ impl Ieee80211EapolKeyFrame {
         })
     }
 
-    pub fn is_pairwise(&self) -> bool {
-        self.key_info & KEY_INFO_PAIRWISE != 0
-    }
-
-    pub fn has_ack(&self) -> bool {
-        self.key_info & KEY_INFO_ACK != 0
-    }
-
-    pub fn has_mic(&self) -> bool {
-        self.key_info & KEY_INFO_MIC != 0
-    }
-
-    pub fn is_secure(&self) -> bool {
-        self.key_info & KEY_INFO_SECURE != 0
-    }
-
-    /// The Request bit: the AP asks the supplicant to initiate a
-    /// handshake. Supplicants drop these frames (both wpa_supplicant and
-    /// iwd do); shuli never starts a handshake on its own either.
-    pub fn is_request(&self) -> bool {
-        self.key_info & KEY_INFO_REQUEST != 0
-    }
-
-    pub fn is_encrypted_data(&self) -> bool {
-        self.key_info & KEY_INFO_ENCRYPTED_DATA != 0
-    }
-
-    /// Key Descriptor Version (bits 0-2 of Key Information): 0 = AKM-defined,
-    /// 2 = HMAC-SHA1 MIC, 3 = AES-128-CMAC MIC. The supplicant echoes the
-    /// version negotiated by the AP's Message 1.
-    pub fn desc_version(&self) -> u16 {
-        self.key_info & KEY_INFO_DESC_TYPE_MASK
-    }
-
-    /// Format the Key Information field for logs, e.g. `desc=3 pairwise mic
-    /// secure`.
-    pub fn fmt_key_info(&self) -> String {
-        let key_info = self.key_info;
-        let desc = key_info & KEY_INFO_DESC_TYPE_MASK;
-        let mut s = format!("desc={desc}");
-        for (bit, name) in [
-            (KEY_INFO_PAIRWISE, "pairwise"),
-            (KEY_INFO_INSTALL, "install"),
-            (KEY_INFO_ACK, "ack"),
-            (KEY_INFO_MIC, "mic"),
-            (KEY_INFO_SECURE, "secure"),
-            (KEY_INFO_REQUEST, "request"),
-            (KEY_INFO_ENCRYPTED_DATA, "enc-data"),
-        ] {
-            if key_info & bit != 0 {
-                s.push(' ');
-                s.push_str(name);
-            }
+    /// The Key Information field.
+    fn key_information(&self) -> Result<u16, EncodeError> {
+        let version = u16::from(u8::from(self.descriptor_version));
+        if version & !KEY_INFO_DESCRIPTOR_VERSION_MASK != 0 {
+            return Err(EncodeError::new(
+                EncodeErrorKind::InvalidValue,
+                format!(
+                    "Key Descriptor Version {version} does not fit in the \
+                     3-bit Key Descriptor Version subfield"
+                ),
+            ));
         }
-        s
+        let flags = self.key_info.bits();
+        if flags & KEY_INFO_DESCRIPTOR_VERSION_MASK != 0 {
+            return Err(EncodeError::new(
+                EncodeErrorKind::InvalidValue,
+                format!(
+                    "Key Information flags {flags:#06x} overlap the Key \
+                     Descriptor Version subfield"
+                ),
+            ));
+        }
+        Ok(version | flags)
     }
 }
 
@@ -294,6 +359,7 @@ impl<T: AsRef<[u8]> + ?Sized> ParseableParametrized<T, usize>
 
 impl Emitable for Ieee80211EapolKeyFrame {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        let key_info = self.key_information()?;
         let key_data_length =
             u16::try_from(self.key_data.len()).map_err(|_| {
                 EncodeError::too_large(format!(
@@ -312,7 +378,7 @@ impl Emitable for Ieee80211EapolKeyFrame {
         )?;
         let key = Ieee80211EapolKeyBuffer {
             descriptor_type: KEY_DESCRIPTOR_TYPE_IEEE80211,
-            key_info: U16::new(self.key_info),
+            key_info: U16::new(key_info),
             key_length: U16::new(self.key_length),
             replay_counter: U64::new(self.replay_counter),
             key_nonce: self.key_nonce,

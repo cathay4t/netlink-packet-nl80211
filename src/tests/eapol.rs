@@ -8,8 +8,10 @@
 use netlink_packet_core::{Emitable, Parseable, ParseableParametrized};
 
 use crate::{
-    Ieee80211EapolEapFrame, Ieee80211EapolFrame, Ieee80211EapolKeyFrame,
-    Ieee80211Element, Ieee80211KeyData, Ieee80211KeyDataElement,
+    Ieee80211EapolEapFrame, Ieee80211EapolFrame,
+    Ieee80211EapolKeyDescriptorVersion, Ieee80211EapolKeyFrame,
+    Ieee80211EapolKeyInfoFlags, Ieee80211Element, Ieee80211KeyData,
+    Ieee80211KeyDataElement,
 };
 
 fn emit(frame: &impl Emitable) -> Vec<u8> {
@@ -37,7 +39,10 @@ fn test_parse_eapol_key_message_2() {
     ];
     let mut expected = Ieee80211EapolKeyFrame::new();
     expected.protocol_version = 1;
-    expected.key_info = 0x010a;
+    expected.descriptor_version =
+        Ieee80211EapolKeyDescriptorVersion::HmacSha1AesKeyWrap;
+    expected.key_info = Ieee80211EapolKeyInfoFlags::Pairwise
+        | Ieee80211EapolKeyInfoFlags::KeyMicPresent;
     expected.replay_counter = 1;
     expected.key_nonce = raw[17..49].try_into().unwrap();
     expected.key_mic = raw[81..97].to_vec();
@@ -76,7 +81,14 @@ fn test_parse_eapol_key_message_3() {
         0x65, 0x72, 0x7c, 0xb1, 0xc4, 0x6e, 0xfa, 0x8d, 0x19, 0x47, 0xef,
     ];
     let mut expected = Ieee80211EapolKeyFrame::new();
-    expected.key_info = 0x13ca;
+    expected.descriptor_version =
+        Ieee80211EapolKeyDescriptorVersion::HmacSha1AesKeyWrap;
+    expected.key_info = Ieee80211EapolKeyInfoFlags::Pairwise
+        | Ieee80211EapolKeyInfoFlags::Install
+        | Ieee80211EapolKeyInfoFlags::KeyAck
+        | Ieee80211EapolKeyInfoFlags::KeyMicPresent
+        | Ieee80211EapolKeyInfoFlags::Secure
+        | Ieee80211EapolKeyInfoFlags::EncryptedKeyData;
     expected.key_length = 16;
     expected.replay_counter = 2;
     expected.key_nonce = raw[17..49].try_into().unwrap();
@@ -102,7 +114,11 @@ fn test_parse_eapol_key_message_4() {
     ];
     let mut expected = Ieee80211EapolKeyFrame::new();
     expected.protocol_version = 1;
-    expected.key_info = 0x030a;
+    expected.descriptor_version =
+        Ieee80211EapolKeyDescriptorVersion::HmacSha1AesKeyWrap;
+    expected.key_info = Ieee80211EapolKeyInfoFlags::Pairwise
+        | Ieee80211EapolKeyInfoFlags::KeyMicPresent
+        | Ieee80211EapolKeyInfoFlags::Secure;
     expected.replay_counter = 2;
     expected.key_mic = raw[81..97].to_vec();
     let mut frame = Ieee80211EapolKeyFrame::parse(&raw).unwrap();
@@ -147,7 +163,10 @@ fn test_parse_eapol_key_24_octet_mic() {
     ];
     let mut expected = Ieee80211EapolKeyFrame::new();
     expected.protocol_version = 1;
-    expected.key_info = 0x0108;
+    expected.descriptor_version =
+        Ieee80211EapolKeyDescriptorVersion::AkmDefined;
+    expected.key_info = Ieee80211EapolKeyInfoFlags::Pairwise
+        | Ieee80211EapolKeyInfoFlags::KeyMicPresent;
     expected.replay_counter = 1;
     expected.key_nonce = raw[17..49].try_into().unwrap();
     expected.key_mic = raw[81..105].to_vec();
@@ -184,7 +203,11 @@ fn test_parse_eapol_key_32_octet_mic() {
     ];
     let mut expected = Ieee80211EapolKeyFrame::new();
     expected.protocol_version = 1;
-    expected.key_info = 0x0308;
+    expected.descriptor_version =
+        Ieee80211EapolKeyDescriptorVersion::AkmDefined;
+    expected.key_info = Ieee80211EapolKeyInfoFlags::Pairwise
+        | Ieee80211EapolKeyInfoFlags::KeyMicPresent
+        | Ieee80211EapolKeyInfoFlags::Secure;
     expected.replay_counter = 2;
     expected.key_mic = raw[81..113].to_vec();
     assert_eq!(Ieee80211EapolKeyFrame::parse(&raw).unwrap(), expected);
@@ -194,6 +217,46 @@ fn test_parse_eapol_key_32_octet_mic() {
     );
     assert_eq!(emit(&expected), raw);
     assert!(Ieee80211EapolKeyFrame::parse_with_param(&raw, 24).is_err());
+}
+
+// Message 1 of the 4-way handshake of the FT initial mobility domain
+// association of an FT-PSK STA, whose Key Descriptor Version is 3: the
+// ANonce, without a Key MIC.
+#[test]
+fn test_parse_eapol_key_ft_message_1() {
+    let raw = vec![
+        0x02, 0x03, 0x00, 0x5f, 0x02, 0x00, 0x8b, 0x00, 0x10, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x01, 0x8a, 0x64, 0x9a, 0x9b, 0xcc, 0xed, 0x1d,
+        0x70, 0x1f, 0x93, 0x6a, 0x7f, 0x3f, 0x2d, 0xe2, 0xe6, 0x56, 0xfc, 0xec,
+        0x25, 0x3f, 0x9e, 0x00, 0x2c, 0xcf, 0x5e, 0xe4, 0x62, 0xf1, 0x59, 0x5f,
+        0xe8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00,
+    ];
+    let mut expected = Ieee80211EapolKeyFrame::new();
+    expected.descriptor_version =
+        Ieee80211EapolKeyDescriptorVersion::AesCmacAesKeyWrap;
+    expected.key_info = Ieee80211EapolKeyInfoFlags::Pairwise
+        | Ieee80211EapolKeyInfoFlags::KeyAck;
+    expected.key_length = 16;
+    expected.replay_counter = 1;
+    expected.key_nonce = raw[17..49].try_into().unwrap();
+    assert_eq!(Ieee80211EapolKeyFrame::parse(&raw).unwrap(), expected);
+    assert_eq!(emit(&expected), raw);
+
+    // Reserved bits are kept, but no flag may take a Key Descriptor Version
+    // bit.
+    let mut frame = expected.clone();
+    frame.key_info |= Ieee80211EapolKeyInfoFlags::from_bits_retain(1 << 13);
+    assert_eq!(Ieee80211EapolKeyFrame::parse(&emit(&frame)).unwrap(), frame);
+    let mut frame = expected.clone();
+    frame.key_info |= Ieee80211EapolKeyInfoFlags::from_bits_retain(1);
+    assert!(frame.emit(&mut Vec::new()).is_err());
+    let mut frame = expected;
+    frame.descriptor_version = Ieee80211EapolKeyDescriptorVersion::Other(8);
+    assert!(frame.emit(&mut Vec::new()).is_err());
 }
 
 // The EAP-Request/Identity of the internal EAP server of hostapd, which

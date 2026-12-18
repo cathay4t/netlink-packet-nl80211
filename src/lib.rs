@@ -62,9 +62,11 @@ pub use self::{
     },
     cqm::{Nl80211CqmAttr, Nl80211CqmRssiThresholdEvent},
     eapol::{
-        Ieee80211EapolEapFrame, Ieee80211EapolFrame, Ieee80211EapolKeyFrame,
-        Ieee80211GtkKde, Ieee80211KeyData, Ieee80211KeyDataElement,
-        Ieee80211MgmtKeyKde, Ieee80211Oci, Ieee80211TransitionDisable,
+        Ieee80211EapolEapFrame, Ieee80211EapolFrame,
+        Ieee80211EapolKeyDescriptorVersion, Ieee80211EapolKeyFrame,
+        Ieee80211EapolKeyInfoFlags, Ieee80211GtkKde, Ieee80211KeyData,
+        Ieee80211KeyDataElement, Ieee80211MgmtKeyKde, Ieee80211Oci,
+        Ieee80211TransitionDisable,
     },
     element::{
         Ieee80211AkmSuite, Ieee80211CipherSuite, Ieee80211Element,

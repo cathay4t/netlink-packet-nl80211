@@ -15,6 +15,9 @@ pub use self::{
         Ieee80211GtkKde, Ieee80211KeyData, Ieee80211KeyDataElement,
         Ieee80211MgmtKeyKde, Ieee80211Oci, Ieee80211TransitionDisable,
     },
-    key::Ieee80211EapolKeyFrame,
+    key::{
+        Ieee80211EapolKeyDescriptorVersion, Ieee80211EapolKeyFrame,
+        Ieee80211EapolKeyInfoFlags,
+    },
     main::Ieee80211EapolFrame,
 };
