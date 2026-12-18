@@ -1264,7 +1264,7 @@ impl Nla for Nl80211Attr {
             Self::ProbeResp(_) => NL80211_ATTR_PROBE_RESP,
             Self::InactivityTimeout(_) => NL80211_ATTR_INACTIVITY_TIMEOUT,
             Self::ApSettingsFlags(_) => NL80211_ATTR_AP_SETTINGS_FLAGS,
-            Self::StationInfo(_) => NL80211_ATTR_STA_INFO,
+            Self::StationInfo(_) => NL80211_ATTR_STA_INFO | NLA_F_NESTED,
             Self::SurveyInfo(_) => NL80211_ATTR_SURVEY_INFO,
             Self::SurveyRadioStats => NL80211_ATTR_SURVEY_RADIO_STATS,
             Self::TxqStats(_) => NL80211_ATTR_TXQ_STATS,

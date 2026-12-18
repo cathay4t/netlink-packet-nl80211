@@ -6,7 +6,7 @@ use netlink_packet_core::{
     append_bytes, append_i64, append_u16, append_u32, append_u64, append_u8,
     parse_u16, parse_u32, parse_u64, parse_u8, DecodeError, DefaultNla,
     EmitWriter, Emitable, EncodeError, ErrorContext, Nla, NlaBuffer,
-    NlasIterator, Parseable,
+    NlasIterator, Parseable, NLA_F_NESTED,
 };
 
 use super::Nl80211RateInfo;
@@ -188,7 +188,9 @@ impl Nla for Nl80211StationInfo {
             Nl80211StationInfo::PeerLinkState(_) => {
                 NL80211_STA_INFO_PLINK_STATE
             }
-            Nl80211StationInfo::BssParam(_) => NL80211_STA_INFO_BSS_PARAM,
+            Nl80211StationInfo::BssParam(_) => {
+                NL80211_STA_INFO_BSS_PARAM | NLA_F_NESTED
+            }
             Nl80211StationInfo::ConnectedTime(_) => {
                 NL80211_STA_INFO_CONNECTED_TIME
             }

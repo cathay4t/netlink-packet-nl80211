@@ -26,6 +26,7 @@ mod roaming;
 mod rrm;
 mod scan;
 mod ssid;
+mod station;
 mod wifi4;
 mod wiphy;
 mod wnm;
