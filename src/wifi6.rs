@@ -3,8 +3,7 @@
 // Hold WIFI6 (802.11ax) specific data types.
 
 use netlink_packet_core::{
-    append_bytes, append_u8, DecodeError, EmitWriter, Emitable, EncodeError,
-    Parseable,
+    append_bytes, DecodeError, EmitWriter, Emitable, EncodeError, Parseable,
 };
 
 use crate::bytes::{append_u16_le, get_bit, get_bits_as_u8, parse_array};
@@ -359,9 +358,9 @@ impl Emitable for Ieee80211He6GhzCapa {
     }
 }
 
-const ELEMENT_ID_EXTENSION_HE_CAP: u8 = 35;
-
-/// IEEE 802-11 2024: 9.4.2.247 HE Capabilities element
+/// HE Capabilities element, IEEE 802.11-2024 9.4.2.247, without its Element
+/// ID, Length and Element ID Extension fields: the layout of
+/// `NL80211_ATTR_HE_CAPABILITY`.
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub struct Ieee80211ElementHeCap {
     /// HE MAC Capabilities Info
@@ -375,9 +374,9 @@ pub struct Ieee80211ElementHeCap {
 }
 
 impl Ieee80211ElementHeCap {
-    // Valid size is from 22 to 55 (including the optional PPE Thresholds
+    // Valid size is from 21 to 54 (including the optional PPE Thresholds
     // field, which is at most 25 octets).
-    pub const LENGTH: usize = 22;
+    pub const LENGTH: usize = 21;
 
     /// Length of the Supported HE-MCS And NSS Set field in octets, derived
     /// from the Supported Channel Width Set subfield (802.11-2024
@@ -401,8 +400,7 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211ElementHeCap {
             )
             .into());
         }
-        // first byte is extension id 35
-        let mut offset = 1usize;
+        let mut offset = 0usize;
         let mac_caps = Ieee80211HeMacCapInfo::parse(&buf[offset..])?;
         offset += Ieee80211HeMacCapInfo::LENGTH;
 
@@ -439,7 +437,6 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211ElementHeCap {
 
 impl Emitable for Ieee80211ElementHeCap {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
-        append_u8(out, ELEMENT_ID_EXTENSION_HE_CAP);
         self.mac_caps.emit_nested(out)?;
         self.phy_caps.emit_nested(out)?;
 

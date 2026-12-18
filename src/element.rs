@@ -315,9 +315,9 @@ impl Ieee80211Element {
                 Self::VhtCapability(Ieee80211ElementVhtCap::parse(body)?)
             }
             ELEMENT_ID_EXTENSION => match header.element_id_ext(body) {
-                Some(ELEMENT_ID_EXTENSION_HE_CAP) => {
-                    Self::HeCapability(Ieee80211ElementHeCap::parse(body)?)
-                }
+                Some(ELEMENT_ID_EXTENSION_HE_CAP) => Self::HeCapability(
+                    Ieee80211ElementHeCap::parse(&body[1..])?,
+                ),
                 _ => Self::Other(ELEMENT_ID_EXTENSION, body.to_vec()),
             },
             element_id => Self::Other(element_id, body.to_vec()),
@@ -363,7 +363,10 @@ impl Emitable for Ieee80211Element {
             Self::Vendor(v) => append_bytes(out, v.as_slice()),
             Self::HtCapability(v) => v.emit_nested(out)?,
             Self::VhtCapability(v) => v.emit_nested(out)?,
-            Self::HeCapability(v) => v.emit_nested(out)?,
+            Self::HeCapability(v) => {
+                append_u8(out, ELEMENT_ID_EXTENSION_HE_CAP);
+                v.emit_nested(out)?
+            }
             Self::Other(_, data) => append_bytes(out, data.as_slice()),
         }
         let length = out.len() - start - Ieee80211ElementBuffer::LEN;

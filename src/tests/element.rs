@@ -512,12 +512,21 @@ fn test_psk_association_ht_he_ies() {
     );
     assert!(Ieee80211ElementHtCap::parse(&raw[58..83]).is_err());
 
+    // Ieee80211ElementHeCap leaves out the Element ID Extension field that
+    // starts the body of the HE Capabilities element.
+    assert_eq!(
+        Ieee80211Element::HeCapability(
+            Ieee80211ElementHeCap::parse(&raw[99..120]).unwrap()
+        ),
+        expected.0[7]
+    );
+
     // Once its HE PHY Capabilities Information field announces 160 MHz or
     // 80+80 MHz, the HE Capabilities element misses the HE-MCS maps of that
     // channel width.
     for bit in [3, 4] {
-        let mut he_cap = raw[98..120].to_vec();
-        he_cap[7] |= 1 << bit;
+        let mut he_cap = raw[99..120].to_vec();
+        he_cap[6] |= 1 << bit;
         assert!(Ieee80211ElementHeCap::parse(&he_cap).is_err());
     }
 }
