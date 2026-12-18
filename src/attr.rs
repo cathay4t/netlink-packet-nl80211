@@ -858,7 +858,7 @@ pub enum Nl80211Attr {
     IfIndex(u32),
     IfName(String),
     Iftype(Nl80211Iftype),
-    IfTypeExtCap(Vec<Nl80211IftypeExtCapa>),
+    IftypeExtCapa(Vec<Nl80211IftypeExtCapa>),
     Mac([u8; ETH_ALEN]),
     MacMask([u8; ETH_ALEN]),
     MacAddrs(Vec<[u8; ETH_ALEN]>),
@@ -1025,10 +1025,10 @@ pub enum Nl80211Attr {
     MaxNumSchedScanPlans(u32),
     MaxScanPlanInterval(u32),
     MaxScanPlanIterations(u32),
-    ExtCap(Ieee80211ExtendedCapability),
-    ExtCapMask(Ieee80211ExtendedCapability),
-    VhtCap(Ieee80211ElementVhtCap),
-    VhtCapMask(Ieee80211ElementVhtCap),
+    ExtCapa(Ieee80211ExtendedCapability),
+    ExtCapaMask(Ieee80211ExtendedCapability),
+    VhtCapability(Ieee80211ElementVhtCap),
+    VhtCapabilityMask(Ieee80211ElementVhtCap),
     MaxCsaCounters(u8),
     WiphySelfManagedReg,
     SchedScanMaxReqs(u32),
@@ -1103,9 +1103,9 @@ pub enum Nl80211Attr {
     /// are enabled.
     WpaVersions(Nl80211WpaVersions),
     /// Unicast (pairwise) cipher suites used for the connection.
-    CiphersPairwise(Vec<Ieee80211CipherSuite>),
+    CipherSuitesPairwise(Vec<Ieee80211CipherSuite>),
     /// Group (broadcast/multicast) cipher suite used for the connection.
-    CipherGroup(Ieee80211CipherSuite),
+    CipherSuiteGroup(Ieee80211CipherSuite),
     /// Authentication and Key Management (AKM) suites used for the connection,
     /// e.g. SAE for WPA3-Personal.
     AkmSuites(Vec<Ieee80211AkmSuite>),
@@ -1329,14 +1329,14 @@ impl Nla for Nl80211Attr {
             Self::MaxScanPlanIterations(_) => {
                 NL80211_ATTR_MAX_SCAN_PLAN_ITERATIONS
             }
-            Self::ExtCap(_) => NL80211_ATTR_EXT_CAPA,
-            Self::ExtCapMask(_) => NL80211_ATTR_EXT_CAPA_MASK,
-            Self::VhtCap(_) => NL80211_ATTR_VHT_CAPABILITY,
-            Self::VhtCapMask(_) => NL80211_ATTR_VHT_CAPABILITY_MASK,
+            Self::ExtCapa(_) => NL80211_ATTR_EXT_CAPA,
+            Self::ExtCapaMask(_) => NL80211_ATTR_EXT_CAPA_MASK,
+            Self::VhtCapability(_) => NL80211_ATTR_VHT_CAPABILITY,
+            Self::VhtCapabilityMask(_) => NL80211_ATTR_VHT_CAPABILITY_MASK,
             Self::MaxCsaCounters(_) => NL80211_ATTR_MAX_CSA_COUNTERS,
             Self::WiphySelfManagedReg => NL80211_ATTR_WIPHY_SELF_MANAGED_REG,
             Self::SchedScanMaxReqs(_) => NL80211_ATTR_SCHED_SCAN_MAX_REQS,
-            Self::IfTypeExtCap(_) => NL80211_ATTR_IFTYPE_EXT_CAPA,
+            Self::IftypeExtCapa(_) => NL80211_ATTR_IFTYPE_EXT_CAPA,
             Self::EmlCapability(_) => NL80211_ATTR_EML_CAPABILITY,
             Self::MldCapaAndOps(_) => NL80211_ATTR_MLD_CAPA_AND_OPS,
             Self::Bands(_) => NL80211_ATTR_BANDS,
@@ -1367,8 +1367,10 @@ impl Nla for Nl80211Attr {
             Self::DisconnectedByAp => NL80211_ATTR_DISCONNECTED_BY_AP,
             Self::Privacy => NL80211_ATTR_PRIVACY,
             Self::WpaVersions(_) => NL80211_ATTR_WPA_VERSIONS,
-            Self::CiphersPairwise(_) => NL80211_ATTR_CIPHER_SUITES_PAIRWISE,
-            Self::CipherGroup(_) => NL80211_ATTR_CIPHER_SUITE_GROUP,
+            Self::CipherSuitesPairwise(_) => {
+                NL80211_ATTR_CIPHER_SUITES_PAIRWISE
+            }
+            Self::CipherSuiteGroup(_) => NL80211_ATTR_CIPHER_SUITE_GROUP,
             Self::AkmSuites(_) => NL80211_ATTR_AKM_SUITES,
             Self::Ie(_) => NL80211_ATTR_IE,
             Self::ReqIe(_) => NL80211_ATTR_REQ_IE,
@@ -1534,12 +1536,12 @@ impl Nla for Nl80211Attr {
             Self::HtCapabilityMask(s) => s.emit_nested(out)?,
             Self::TxFrameTypes(s) => s.as_slice().emit_nested(out)?,
             Self::RxFrameTypes(s) => s.as_slice().emit_nested(out)?,
-            Self::ExtCap(v) => v.emit_nested(out)?,
-            Self::ExtCapMask(v) => v.emit_nested(out)?,
-            Self::VhtCap(v) => v.emit_nested(out)?,
-            Self::VhtCapMask(v) => v.emit_nested(out)?,
+            Self::ExtCapa(v) => v.emit_nested(out)?,
+            Self::ExtCapaMask(v) => v.emit_nested(out)?,
+            Self::VhtCapability(v) => v.emit_nested(out)?,
+            Self::VhtCapabilityMask(v) => v.emit_nested(out)?,
             Self::MaxCsaCounters(v) => out.push(*v),
-            Self::IfTypeExtCap(s) => {
+            Self::IftypeExtCapa(s) => {
                 Nl80211IftypeExtCapas::from(s).as_slice().emit_nested(out)?
             }
             Self::EmlCapability(d)
@@ -1581,12 +1583,12 @@ impl Nla for Nl80211Attr {
             | Self::SocketOwner
             | Self::ControlPortNoEncrypt
             | Self::TimedOut => (),
-            Self::CiphersPairwise(suits) => {
+            Self::CipherSuitesPairwise(suits) => {
                 for c in suits.iter() {
                     append_u32(out, u32::from(*c));
                 }
             }
-            Self::CipherGroup(c) => append_u32(out, u32::from(*c)),
+            Self::CipherSuiteGroup(c) => append_u32(out, u32::from(*c)),
             Self::AkmSuites(suits) => {
                 for a in suits.iter() {
                     append_u32(out, u32::from(*a));
@@ -2200,16 +2202,16 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 )?)
             }
             NL80211_ATTR_EXT_CAPA => {
-                Self::ExtCap(Ieee80211ExtendedCapability::parse(payload)?)
+                Self::ExtCapa(Ieee80211ExtendedCapability::parse(payload)?)
             }
             NL80211_ATTR_EXT_CAPA_MASK => {
-                Self::ExtCapMask(Ieee80211ExtendedCapability::parse(payload)?)
+                Self::ExtCapaMask(Ieee80211ExtendedCapability::parse(payload)?)
             }
             NL80211_ATTR_VHT_CAPABILITY => {
-                Self::VhtCap(Ieee80211ElementVhtCap::parse(payload)?)
+                Self::VhtCapability(Ieee80211ElementVhtCap::parse(payload)?)
             }
             NL80211_ATTR_VHT_CAPABILITY_MASK => {
-                Self::VhtCapMask(Ieee80211ElementVhtCap::parse(payload)?)
+                Self::VhtCapabilityMask(Ieee80211ElementVhtCap::parse(payload)?)
             }
             NL80211_ATTR_MAX_CSA_COUNTERS => {
                 Self::MaxCsaCounters(parse_u8(payload).context(format!(
@@ -2223,7 +2225,7 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 ))?)
             }
             NL80211_ATTR_IFTYPE_EXT_CAPA => {
-                Self::IfTypeExtCap(Nl80211IftypeExtCapas::parse(buf)?.into())
+                Self::IftypeExtCapa(Nl80211IftypeExtCapas::parse(buf)?.into())
             }
             NL80211_ATTR_EML_CAPABILITY => {
                 Self::EmlCapability(parse_u16(payload).context(format!(
@@ -2355,7 +2357,7 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 ))
             }
             NL80211_ATTR_CIPHER_SUITES_PAIRWISE => {
-                Self::CiphersPairwise(parse_cipher_suites(payload)?)
+                Self::CipherSuitesPairwise(parse_cipher_suites(payload)?)
             }
             NL80211_ATTR_CIPHER_SUITE_GROUP => {
                 if payload.len() != 4 {
@@ -2366,7 +2368,7 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                     )
                     .into());
                 }
-                Self::CipherGroup(Ieee80211CipherSuite::from(
+                Self::CipherSuiteGroup(Ieee80211CipherSuite::from(
                     u32::from_ne_bytes(payload.try_into().unwrap()),
                 ))
             }

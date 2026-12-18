@@ -437,7 +437,7 @@ fn test_captured_set_station_vht_request() {
             tx_highest: 0,
         },
     };
-    assert!(attrs.contains(&Nl80211Attr::VhtCap(vht_cap)));
+    assert!(attrs.contains(&Nl80211Attr::VhtCapability(vht_cap)));
     assert!(attrs.contains(&Nl80211Attr::StaCapability(
         Ieee80211CapabilityInfo::Privacy
     )));

@@ -86,7 +86,7 @@ fn test_captured_wiphy_vht_capability_mask() {
         0x10, 0x00, 0xb0, 0x00, 0xf0, 0x1f, 0x80, 0x33, 0xff, 0xff, 0x00, 0x00,
         0xff, 0xff, 0x00, 0x00,
     ];
-    let expected = Nl80211Attr::VhtCapMask(Ieee80211ElementVhtCap {
+    let expected = Nl80211Attr::VhtCapabilityMask(Ieee80211ElementVhtCap {
         caps: Ieee80211VhtCapInfo::Rxldpc
             | Ieee80211VhtCapInfo::ShortGi80
             | Ieee80211VhtCapInfo::ShortGi160
@@ -188,8 +188,8 @@ fn test_captured_wiphy_ext_capa() {
         0x04, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0x40,
     ]);
     let expected = vec![
-        Nl80211Attr::ExtCap(ext_capa.clone()),
-        Nl80211Attr::ExtCapMask(ext_capa),
+        Nl80211Attr::ExtCapa(ext_capa.clone()),
+        Nl80211Attr::ExtCapaMask(ext_capa),
     ];
     let attrs: Vec<Nl80211Attr> = NlasIterator::new(&raw)
         .unwrap()
@@ -218,12 +218,12 @@ fn test_captured_wiphy_iftype_ext_capa() {
     let ext_capa = Ieee80211ExtendedCapability(vec![
         0x04, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0xc0, 0x01, 0x40,
     ]);
-    let expected = Nl80211Attr::IfTypeExtCap(vec![Nl80211IftypeExtCapa {
+    let expected = Nl80211Attr::IftypeExtCapa(vec![Nl80211IftypeExtCapa {
         index: 0,
         attributes: vec![
             Nl80211Attr::Iftype(Nl80211Iftype::Ap),
-            Nl80211Attr::ExtCap(ext_capa.clone()),
-            Nl80211Attr::ExtCapMask(ext_capa),
+            Nl80211Attr::ExtCapa(ext_capa.clone()),
+            Nl80211Attr::ExtCapaMask(ext_capa),
             Nl80211Attr::EmlCapability(0x81),
             Nl80211Attr::MldCapaAndOps(0x2e),
         ],

@@ -58,7 +58,7 @@ fn test_captured_wpa_versions() {
 fn test_captured_ciphers_pairwise() {
     let raw = vec![0x08, 0x00, 0x49, 0x00, 0x04, 0xac, 0x0f, 0x00];
     let expected =
-        Nl80211Attr::CiphersPairwise(vec![Ieee80211CipherSuite::Ccmp128]);
+        Nl80211Attr::CipherSuitesPairwise(vec![Ieee80211CipherSuite::Ccmp128]);
     assert_eq!(
         expected,
         Nl80211Attr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap()
@@ -72,7 +72,7 @@ fn test_captured_ciphers_pairwise() {
 #[test]
 fn test_captured_cipher_group() {
     let raw = vec![0x08, 0x00, 0x4a, 0x00, 0x04, 0xac, 0x0f, 0x00];
-    let expected = Nl80211Attr::CipherGroup(Ieee80211CipherSuite::Ccmp128);
+    let expected = Nl80211Attr::CipherSuiteGroup(Ieee80211CipherSuite::Ccmp128);
     assert_eq!(
         expected,
         Nl80211Attr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap()
@@ -378,12 +378,12 @@ fn test_captured_fullmac_connect_sae_ext_key_request() {
         .contains(&Nl80211Attr::WpaVersions(Nl80211WpaVersions::Wpa3)));
     assert!(message
         .attributes
-        .contains(&Nl80211Attr::CiphersPairwise(vec![
+        .contains(&Nl80211Attr::CipherSuitesPairwise(vec![
             Ieee80211CipherSuite::Ccmp128
         ],)));
-    assert!(message
-        .attributes
-        .contains(&Nl80211Attr::CipherGroup(Ieee80211CipherSuite::Ccmp128,)));
+    assert!(message.attributes.contains(&Nl80211Attr::CipherSuiteGroup(
+        Ieee80211CipherSuite::Ccmp128,
+    )));
     assert!(message.attributes.contains(&Nl80211Attr::AkmSuites(vec![
         Ieee80211AkmSuite::SaeGroupDependentHash,
     ])));
