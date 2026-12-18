@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 
-use netlink_packet_core::{DecodeError, EmitSink};
+use netlink_packet_core::{
+    DecodeError, EmitSink, EmitWriter, Emitable, EncodeError, Nla,
+    NLA_TYPE_MASK,
+};
 
 pub(crate) fn append_u16<S: EmitSink + ?Sized>(out: &mut S, value: u16) {
     out.append_bytes(&value.to_ne_bytes());
@@ -67,4 +70,56 @@ pub(crate) fn parse_array<const N: usize>(
         format!("Invalid {field}, expecting {N} octets, but got {payload:?}")
             .into()
     })
+}
+
+/// Value of an entry of an indexed array, see [`emit_indexed_array`].
+pub(crate) trait IndexedEntry {
+    fn emit_entry(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError>;
+}
+
+impl<T: Nla> IndexedEntry for [T] {
+    fn emit_entry(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        self.emit_nested(out)
+    }
+}
+
+struct IndexedNla<'a, V: ?Sized> {
+    kind: u16,
+    value: &'a V,
+}
+
+impl<V: IndexedEntry + ?Sized> Nla for IndexedNla<'_, V> {
+    fn kind(&self) -> u16 {
+        self.kind
+    }
+
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        self.value.emit_entry(out)
+    }
+}
+
+/// Emits `entries` as an indexed array: each entry is an attribute whose
+/// type is its position in the array, counted from `first`, ORed with
+/// `flags`.
+pub(crate) fn emit_indexed_array<'a, V: IndexedEntry + ?Sized + 'a>(
+    out: &mut EmitWriter<'_>,
+    entries: impl IntoIterator<Item = &'a V>,
+    first: u16,
+    flags: u16,
+) -> Result<(), EncodeError> {
+    for (i, value) in entries.into_iter().enumerate() {
+        let index = u16::try_from(i)
+            .ok()
+            .and_then(|i| i.checked_add(first))
+            .filter(|i| *i <= NLA_TYPE_MASK)
+            .ok_or_else(|| {
+                EncodeError::too_large("too many entries in an indexed array")
+            })?;
+        IndexedNla {
+            kind: index | flags,
+            value,
+        }
+        .emit_nested(out)?;
+    }
+    Ok(())
 }

@@ -32,11 +32,11 @@
 use netlink_packet_core::{
     append_bytes, append_u8, parse_u16, parse_u32, parse_u8, DecodeError,
     DefaultNla, EmitWriter, Emitable, EncodeError, ErrorContext, Nla,
-    NlaBuffer, NlasIterator, Parseable, ParseableParametrized,
+    NlaBuffer, NlasIterator, Parseable,
 };
 
 use crate::{
-    bytes::{append_u16, append_u32},
+    bytes::{append_u16, append_u32, emit_indexed_array},
     Ieee80211EhtMacCapInfo, Ieee80211EhtMcsNssSupp, Ieee80211EhtPhyCapInfo,
     Ieee80211EhtPpeThres, Ieee80211He6GhzCapa, Ieee80211HeMacCapInfo,
     Ieee80211HeMcsNssSupp, Ieee80211HePhyCapInfo, Ieee80211HePpeThreshold,
@@ -240,8 +240,9 @@ impl Nla for Nl80211BandAttr {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
             Self::Freqs(d) => d.as_slice().emit_nested(out),
+            // Like the kernel, number the rates from 0.
             Self::Rates(s) => {
-                Nl80211RateAttrsList::from(s).as_slice().emit_nested(out)
+                emit_indexed_array(out, s.iter().map(Vec::as_slice), 0, 0)
             }
             Self::HtMcsSet(d) => d.emit_nested(out),
             Self::HtCapa(d) => d.emit_nested(out),
@@ -279,18 +280,9 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211BandAttr {
                 Self::Freqs(nlas)
             }
             NL80211_BAND_ATTR_RATES => {
-                let err_msg = format!(
-                    "Invalid NL80211_BAND_ATTR_RATES value {payload:?}"
-                );
-                let mut nlas = Vec::new();
-                for (index, nla) in NlasIterator::new(payload)?.enumerate() {
-                    nlas.push(
-                        Nl80211RateAttrs::parse_with_param(&nla, index as u16)
-                            .context(err_msg.clone())?
-                            .attributes,
-                    );
-                }
-                Self::Rates(nlas)
+                Self::Rates(Vec::parse(payload).with_context(|| {
+                    format!("Invalid NL80211_BAND_ATTR_RATES value {payload:?}")
+                })?)
             }
             NL80211_BAND_ATTR_HT_MCS_SET => {
                 Self::HtMcsSet(Ieee80211HtMcsInfo::parse(payload)?)
@@ -773,8 +765,9 @@ impl Nla for Nl80211FrequencyAttr {
                 append_u32(out, *d);
                 Ok(())
             }
+            // Like the kernel, number the access categories from 0.
             Self::Wmm(v) => {
-                Nl80211WmmRuleAttrsList::from(v).as_slice().emit_nested(out)
+                emit_indexed_array(out, v.iter().map(Vec::as_slice), 0, 0)
             }
             Self::Other(attr) => attr.emit_value(out),
         }
@@ -830,21 +823,11 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211FrequencyAttr {
             NL80211_FREQUENCY_ATTR_NO_20MHZ => Self::No20Mhz,
             NL80211_FREQUENCY_ATTR_NO_10MHZ => Self::No10Mhz,
             NL80211_FREQUENCY_ATTR_WMM => {
-                let err_msg = format!(
-                    "Invalid NL80211_FREQUENCY_ATTR_WMM value {payload:?}"
-                );
-                let mut nlas = Vec::new();
-                for (index, nla) in NlasIterator::new(payload)?.enumerate() {
-                    nlas.push(
-                        Nl80211WmmRuleAttrs::parse_with_param(
-                            &nla,
-                            index as u16,
-                        )
-                        .context(err_msg.clone())?
-                        .attributes,
-                    );
-                }
-                Self::Wmm(nlas)
+                Self::Wmm(Vec::parse(payload).with_context(|| {
+                    format!(
+                        "Invalid NL80211_FREQUENCY_ATTR_WMM value {payload:?}"
+                    )
+                })?)
             }
             NL80211_FREQUENCY_ATTR_NO_HE => Self::NoHe,
             NL80211_FREQUENCY_ATTR_OFFSET => {
@@ -875,69 +858,6 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211FrequencyAttr {
                 DefaultNla::parse(buf).context("invalid NLA (unknown kind)")?,
             ),
         })
-    }
-}
-
-#[derive(Debug, PartialEq, Eq, Clone)]
-struct Nl80211RateAttrsList(Vec<Nl80211RateAttrs>);
-
-impl std::ops::Deref for Nl80211RateAttrsList {
-    type Target = Vec<Nl80211RateAttrs>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-
-impl From<&Vec<Vec<Nl80211BitrateAttr>>> for Nl80211RateAttrsList {
-    fn from(attributes: &Vec<Vec<Nl80211BitrateAttr>>) -> Self {
-        Self(
-            attributes
-                .iter()
-                .cloned()
-                .enumerate()
-                .map(|(index, attributes)| Nl80211RateAttrs {
-                    index: index as u16,
-                    attributes,
-                })
-                .collect(),
-        )
-    }
-}
-
-// `NL80211_BAND_ATTR_RATES` is a two levels array.
-// The second level is using index as NLA kind.
-#[derive(Debug, PartialEq, Eq, Clone)]
-struct Nl80211RateAttrs {
-    index: u16,
-    attributes: Vec<Nl80211BitrateAttr>,
-}
-
-impl Nla for Nl80211RateAttrs {
-    fn kind(&self) -> u16 {
-        self.index
-    }
-
-    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
-        self.attributes.as_slice().emit_nested(out)
-    }
-}
-
-impl<'a> ParseableParametrized<NlaBuffer<'a>, u16> for Nl80211RateAttrs {
-    fn parse_with_param(
-        buf: &NlaBuffer<'a>,
-        index: u16,
-    ) -> Result<Self, DecodeError> {
-        let payload = buf.value();
-        let err_msg =
-            format!("Invalid NL80211_BAND_ATTR_RATES value {payload:?}");
-        let mut attributes = Vec::new();
-        for nla in NlasIterator::new(payload)? {
-            attributes.push(
-                Nl80211BitrateAttr::parse(&nla).context(err_msg.clone())?,
-            );
-        }
-        Ok(Self { index, attributes })
     }
 }
 
@@ -1035,68 +955,6 @@ impl From<Nl80211DfsState> for u32 {
             Nl80211DfsState::Available => NL80211_DFS_AVAILABLE,
             Nl80211DfsState::Other(d) => d,
         }
-    }
-}
-
-#[derive(Debug, PartialEq, Eq, Clone)]
-struct Nl80211WmmRuleAttrsList(Vec<Nl80211WmmRuleAttrs>);
-
-impl std::ops::Deref for Nl80211WmmRuleAttrsList {
-    type Target = Vec<Nl80211WmmRuleAttrs>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-
-impl From<&Vec<Vec<Nl80211WmmRule>>> for Nl80211WmmRuleAttrsList {
-    fn from(attributes: &Vec<Vec<Nl80211WmmRule>>) -> Self {
-        Self(
-            attributes
-                .iter()
-                .cloned()
-                .enumerate()
-                .map(|(index, attributes)| Nl80211WmmRuleAttrs {
-                    index: index as u16,
-                    attributes,
-                })
-                .collect(),
-        )
-    }
-}
-
-// `NL80211_FREQUENCY_ATTR_WMM` is a two levels array.
-// The second level is using index as NLA kind.
-#[derive(Debug, PartialEq, Eq, Clone)]
-struct Nl80211WmmRuleAttrs {
-    index: u16,
-    attributes: Vec<Nl80211WmmRule>,
-}
-
-impl Nla for Nl80211WmmRuleAttrs {
-    fn kind(&self) -> u16 {
-        self.index
-    }
-
-    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
-        self.attributes.as_slice().emit_nested(out)
-    }
-}
-
-impl<'a> ParseableParametrized<NlaBuffer<'a>, u16> for Nl80211WmmRuleAttrs {
-    fn parse_with_param(
-        buf: &NlaBuffer<'a>,
-        index: u16,
-    ) -> Result<Self, DecodeError> {
-        let payload = buf.value();
-        let err_msg =
-            format!("Invalid NL80211_FREQUENCY_ATTR_WMM value {payload:?}");
-        let mut attributes = Vec::new();
-        for nla in NlasIterator::new(payload)? {
-            attributes
-                .push(Nl80211WmmRule::parse(&nla).context(err_msg.clone())?);
-        }
-        Ok(Self { index, attributes })
     }
 }
 

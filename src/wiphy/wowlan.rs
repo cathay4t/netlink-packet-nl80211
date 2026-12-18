@@ -33,11 +33,11 @@ use std::net::Ipv4Addr;
 
 use netlink_packet_core::{
     parse_u16, parse_u32, DecodeError, DefaultNla, EmitWriter, Emitable,
-    EncodeError, ErrorContext, Nla, NlaBuffer, Parseable, NLA_TYPE_MASK,
+    EncodeError, ErrorContext, Nla, NlaBuffer, Parseable,
 };
 
 use crate::{
-    bytes::{append_u16, append_u32, parse_array},
+    bytes::{append_u16, append_u32, emit_indexed_array, parse_array},
     mac::ETH_ALEN,
     Nl80211Attr,
 };
@@ -203,7 +203,7 @@ impl Nla for Nl80211WowlanTrigger {
             | Self::UnprotectedDeauthDisassoc => Ok(()),
             // Like the kernel, number the patterns from 1.
             Self::PktPattern(v) => {
-                emit_indexed(out, v.iter().map(|p| p.0.as_slice()), 1)
+                emit_indexed_array(out, v.iter().map(|p| p.0.as_slice()), 1, 0)
             }
             Self::PktPatternIndex(d)
             | Self::WakeupPkt80211Len(d)
@@ -219,7 +219,7 @@ impl Nla for Nl80211WowlanTrigger {
             Self::NetDetect(v) => v.as_slice().emit_nested(out),
             // Like the kernel, number the matches from 0.
             Self::NetDetectResults(v) => {
-                emit_indexed(out, v.iter().map(|m| m.0.as_slice()), 0)
+                emit_indexed_array(out, v.iter().map(|m| m.0.as_slice()), 0, 0)
             }
             Self::Other(attr) => attr.emit_value(out),
         }
@@ -294,43 +294,6 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211WowlanTrigger {
             ),
         })
     }
-}
-
-// An element of a nested array: a nested attribute numbered by its position
-// in the array. Like the kernel, emit it without NLA_F_NESTED.
-struct IndexedNla<'a, T> {
-    index: u16,
-    attrs: &'a [T],
-}
-
-impl<T: Nla> Nla for IndexedNla<'_, T> {
-    fn kind(&self) -> u16 {
-        self.index
-    }
-
-    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
-        self.attrs.emit_nested(out)
-    }
-}
-
-// Emits a nested array, numbering its elements from `first`. The kernel
-// ignores these numbers when parsing.
-fn emit_indexed<'a, T: Nla + 'a>(
-    out: &mut EmitWriter<'_>,
-    elements: impl Iterator<Item = &'a [T]>,
-    first: u16,
-) -> Result<(), EncodeError> {
-    for (i, attrs) in elements.enumerate() {
-        let index = u16::try_from(i)
-            .ok()
-            .and_then(|i| i.checked_add(first))
-            .filter(|i| *i <= NLA_TYPE_MASK)
-            .ok_or_else(|| {
-                EncodeError::too_large("too many elements in a nested array")
-            })?;
-        IndexedNla { index, attrs }.emit_nested(out)?;
-    }
-    Ok(())
 }
 
 const NL80211_PKTPAT_MASK: u16 = 1;

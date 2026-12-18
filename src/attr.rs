@@ -37,8 +37,9 @@ use netlink_packet_core::{
 };
 
 use crate::{
+    bytes::emit_indexed_array,
     mac::ETH_ALEN,
-    scan::{NestedIndexedNlaList, Nla80211ScanFreqNlas, Nla80211ScanSsidNlas},
+    scan::{Nla80211ScanFreqNlas, Nla80211ScanSsidNlas},
     wiphy::Nl80211Commands,
     Ieee80211AkmSuite, Ieee80211CapabilityInfo, Ieee80211CipherSuite,
     Ieee80211ElementHeCap, Ieee80211ElementHtCap, Ieee80211ElementVhtCap,
@@ -367,56 +368,10 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211RegRuleAttr {
     }
 }
 
-struct Nl80211RegRuleNla {
-    index: u16,
-    attrs: Vec<Nl80211RegRuleAttr>,
-}
-
-impl Nla for Nl80211RegRuleNla {
-    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
-        self.attrs.as_slice().emit_nested(out)
+impl<'a> Parseable<NlaBuffer<'a>> for Nl80211RegRule {
+    fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
+        Ok(Self(Vec::parse(buf).context("Invalid regulatory rule")?))
     }
-
-    fn kind(&self) -> u16 {
-        self.index
-    }
-}
-
-struct Nl80211RegRulesNlas(Vec<Nl80211RegRuleNla>);
-
-impl std::ops::Deref for Nl80211RegRulesNlas {
-    type Target = Vec<Nl80211RegRuleNla>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-
-impl From<&Vec<Nl80211RegRule>> for Nl80211RegRulesNlas {
-    fn from(rules: &Vec<Nl80211RegRule>) -> Self {
-        Self(
-            rules
-                .iter()
-                .enumerate()
-                .map(|(index, rule)| Nl80211RegRuleNla {
-                    index: index as u16,
-                    attrs: rule.0.clone(),
-                })
-                .collect(),
-        )
-    }
-}
-
-fn parse_reg_rules(payload: &[u8]) -> Result<Vec<Nl80211RegRule>, DecodeError> {
-    let mut rules = Vec::new();
-    for rule in NlasIterator::new(payload)? {
-        let mut attrs = Vec::new();
-        for attr in NlasIterator::new(rule.value())? {
-            attrs.push(Nl80211RegRuleAttr::parse(&attr)?);
-        }
-        rules.push(Nl80211RegRule(attrs));
-    }
-    Ok(rules)
 }
 
 // const NL80211_ATTR_UNSPEC:u16 = 0;
@@ -1445,9 +1400,13 @@ impl Nla for Nl80211Attr {
                 out.extend_from_slice(country);
                 out.push(0);
             }
-            Self::RegRules(rules) => Nl80211RegRulesNlas::from(rules)
-                .as_slice()
-                .emit_nested(out)?,
+            // Like the kernel, number the rules from 0.
+            Self::RegRules(rules) => emit_indexed_array(
+                out,
+                rules.iter().map(|r| r.0.as_slice()),
+                0,
+                0,
+            )?,
             Self::RadarEvent(event) => append_u32(out, (*event).into()),
             Self::IfName(s) | Self::WiphyName(s) => {
                 out.extend_from_slice(s.as_bytes());
@@ -1560,16 +1519,22 @@ impl Nla for Nl80211Attr {
             Self::ScanFrequencies(v) => {
                 Nla80211ScanFreqNlas::from(v).as_slice().emit_nested(out)?
             }
-            Self::SchedScanMatch(v) => {
-                NestedIndexedNlaList::new(v.iter().map(|m| m.0.as_slice()))
-                    .as_slice()
-                    .emit_nested(out)?
-            }
-            Self::SchedScanPlans(v) => {
-                NestedIndexedNlaList::new(v.iter().map(|p| p.0.as_slice()))
-                    .as_slice()
-                    .emit_nested(out)?
-            }
+            // The kernel ignores the entry numbers. Like wpa_supplicant,
+            // number match sets and scan plans from 1 and flag them as
+            // nested. The kernel (net-detect in NL80211_CMD_GET_WOWLAN)
+            // and iw number match sets from 0.
+            Self::SchedScanMatch(v) => emit_indexed_array(
+                out,
+                v.iter().map(|m| m.0.as_slice()),
+                1,
+                NLA_F_NESTED,
+            )?,
+            Self::SchedScanPlans(v) => emit_indexed_array(
+                out,
+                v.iter().map(|p| p.0.as_slice()),
+                1,
+                NLA_F_NESTED,
+            )?,
             Self::VendorData(v) => out.extend_from_slice(v),
             Self::AuthType(d) => append_u32(out, u32::from(*d)),
             Self::TimeoutReason(d) => append_u32(out, u32::from(*d)),
@@ -1715,7 +1680,10 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 };
                 Self::RegAlpha2(country)
             }
-            NL80211_ATTR_REG_RULES => Self::RegRules(parse_reg_rules(payload)?),
+            NL80211_ATTR_REG_RULES => Self::RegRules(
+                Vec::parse(payload)
+                    .context("Invalid NL80211_ATTR_REG_RULES")?,
+            ),
             NL80211_ATTR_RADAR_EVENT => {
                 let err_msg = format!(
                     "Invalid NL80211_ATTR_RADAR_EVENT value {payload:?}"

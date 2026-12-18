@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: MIT
 
-use std::ops::Deref;
-
 use netlink_packet_core::{
     append_bytes, append_i32, append_u32, parse_i32, parse_u32, DecodeError,
     DefaultNla, EmitWriter, EncodeError, ErrorContext, Nla, NlaBuffer,
-    NlasIterator, Parseable, NLA_F_NESTED,
+    NlasIterator, Parseable,
 };
 
 use crate::{mac::ETH_ALEN, Nl80211Ssid};
@@ -26,61 +24,6 @@ const NL80211_SCHED_SCAN_MATCH_ATTR_BSSID: u16 = 5;
 /// the parser. Emission numbers match sets from 1, with `NLA_F_NESTED`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Nl80211SchedScanMatch(pub Vec<Nl80211SchedScanMatchAttr>);
-
-// A two-layer nested NLA: a list of attributes wrapped in a nested attribute
-// whose type is the entry number. The kernel ignores that number when
-// parsing `NL80211_ATTR_SCHED_SCAN_MATCH`/`NL80211_ATTR_SCHED_SCAN_PLANS`.
-// Senders number match sets differently: the kernel (net-detect in
-// `NL80211_CMD_GET_WOWLAN`) and iw from 0, wpa_supplicant from 1 (0 is its
-// RSSI-only default match set). All of them number scan plans from 1.
-pub(crate) struct NestedIndexedNla<T> {
-    index: u16,
-    attrs: Vec<T>,
-}
-
-/// An attribute of a nested list, i.e. one element of a match set or of a
-/// scan plan.
-pub(crate) trait NestedAttr: Nla {}
-
-impl<T: NestedAttr> Nla for NestedIndexedNla<T> {
-    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
-        for attr in &self.attrs {
-            attr.emit_nested(out)?;
-        }
-        Ok(())
-    }
-
-    fn kind(&self) -> u16 {
-        NLA_F_NESTED | self.index
-    }
-}
-
-pub(crate) struct NestedIndexedNlaList<T>(Vec<NestedIndexedNla<T>>);
-
-impl<T> Deref for NestedIndexedNlaList<T> {
-    type Target = Vec<NestedIndexedNla<T>>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-
-impl<T: Clone> NestedIndexedNlaList<T> {
-    pub(crate) fn new<'a>(entries: impl Iterator<Item = &'a [T]>) -> Self
-    where
-        T: 'a,
-    {
-        Self(
-            entries
-                .enumerate()
-                .map(|(i, attrs)| NestedIndexedNla {
-                    index: i as u16 + 1,
-                    attrs: attrs.to_vec(),
-                })
-                .collect(),
-        )
-    }
-}
 
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211SchedScanMatch {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
@@ -134,8 +77,6 @@ impl Nla for Nl80211SchedScanMatchAttr {
         }
     }
 }
-
-impl NestedAttr for Nl80211SchedScanMatchAttr {}
 
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211SchedScanMatchAttr {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
@@ -221,8 +162,6 @@ impl Nla for Nl80211SchedScanPlanAttr {
         }
     }
 }
-
-impl NestedAttr for Nl80211SchedScanPlanAttr {}
 
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211SchedScanPlanAttr {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
