@@ -23,7 +23,7 @@ use super::{
 use crate::Ieee80211MgmtHeader;
 
 /// A parsed IEEE 802.11 Action management frame (IEEE Std 802.11-2024
-/// §9.3.3.2).
+/// §9.3.3.13, Table 9-73).
 ///
 /// Each modelled category/action pair is a typed variant carrying the full
 /// 24-byte MAC header together with the parsed Action body. Unknown pairs
