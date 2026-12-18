@@ -653,7 +653,7 @@ pub enum Nl80211FrequencyInfo {
     /// Client connection to VLP AP not allowed using this channel
     No6GhzVlpClient,
     /// Client connection to AFC AP not allowed using this channel
-    No6GhzAfcclient,
+    No6GhzAfcClient,
     /// This channel can be used in monitor mode despite other (regulatory)
     /// restrictions, even if the channel is otherwise completely disabled.
     CanMonitor,
@@ -694,7 +694,7 @@ impl Nla for Nl80211FrequencyInfo {
             Self::Psd(_) => NL80211_FREQUENCY_ATTR_PSD,
             Self::DfsConcurrent => NL80211_FREQUENCY_ATTR_DFS_CONCURRENT,
             Self::No6GhzVlpClient => NL80211_FREQUENCY_ATTR_NO_6GHZ_VLP_CLIENT,
-            Self::No6GhzAfcclient => NL80211_FREQUENCY_ATTR_NO_6GHZ_AFC_CLIENT,
+            Self::No6GhzAfcClient => NL80211_FREQUENCY_ATTR_NO_6GHZ_AFC_CLIENT,
             Self::CanMonitor => NL80211_FREQUENCY_ATTR_CAN_MONITOR,
             Self::Other(attr) => attr.kind(),
         }
@@ -735,7 +735,7 @@ impl Nla for Nl80211FrequencyInfo {
             | Self::NoEht
             | Self::DfsConcurrent
             | Self::No6GhzVlpClient
-            | Self::No6GhzAfcclient
+            | Self::No6GhzAfcClient
             | Self::CanMonitor => Ok(()),
             Self::Psd(d) => {
                 append_u8(out, *d as u8);
@@ -841,7 +841,7 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211FrequencyInfo {
             }
             NL80211_FREQUENCY_ATTR_DFS_CONCURRENT => Self::DfsConcurrent,
             NL80211_FREQUENCY_ATTR_NO_6GHZ_VLP_CLIENT => Self::No6GhzVlpClient,
-            NL80211_FREQUENCY_ATTR_NO_6GHZ_AFC_CLIENT => Self::No6GhzAfcclient,
+            NL80211_FREQUENCY_ATTR_NO_6GHZ_AFC_CLIENT => Self::No6GhzAfcClient,
             NL80211_FREQUENCY_ATTR_CAN_MONITOR => Self::CanMonitor,
             _ => Self::Other(
                 DefaultNla::parse(buf).context("invalid NLA (unknown kind)")?,
