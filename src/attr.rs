@@ -739,8 +739,7 @@ const NL80211_ATTR_AP_SETTINGS_FLAGS: u16 = 309;
 const NL80211_ATTR_EHT_CAPABILITY: u16 = 310;
 // const NL80211_ATTR_DISABLE_EHT:u16 = 311;
 const NL80211_ATTR_MLO_LINKS: u16 = 312;
-// Covered in mlo.rs
-// const NL80211_ATTR_MLO_LINK_ID: u16 = 313;
+const NL80211_ATTR_MLO_LINK_ID: u16 = 313;
 const NL80211_ATTR_MLD_ADDR: u16 = 314;
 // const NL80211_ATTR_MLO_SUPPORT:u16 = 315;
 const NL80211_ATTR_MAX_NUM_AKM_SUITES: u16 = 316;
@@ -954,6 +953,9 @@ pub enum Nl80211Attr {
     TxqMemoryLimit(u32),
     TxqQuantum(u32),
     MloLinks(Vec<Nl80211MloLink>),
+    /// Link of a multi-link device a command operates on
+    /// (`NL80211_ATTR_MLO_LINK_ID`).
+    MloLinkId(u8),
     /// MLD address, e.g. the AP MLD address of `NL80211_CMD_AUTHENTICATE`,
     /// `NL80211_CMD_ASSOCIATE` and `NL80211_CMD_EXTERNAL_AUTH`, or the MLD
     /// address of the peer in station commands and events. A
@@ -1272,6 +1274,7 @@ impl Nla for Nl80211Attr {
             Self::TxqMemoryLimit(_) => NL80211_ATTR_TXQ_MEMORY_LIMIT,
             Self::TxqQuantum(_) => NL80211_ATTR_TXQ_QUANTUM,
             Self::MloLinks(_) => NL80211_ATTR_MLO_LINKS,
+            Self::MloLinkId(_) => NL80211_ATTR_MLO_LINK_ID,
             Self::MldAddr(_) => NL80211_ATTR_MLD_ADDR,
             Self::WiphyRetryShort(_) => NL80211_ATTR_WIPHY_RETRY_SHORT,
             Self::WiphyRetryLong(_) => NL80211_ATTR_WIPHY_RETRY_LONG,
@@ -1509,7 +1512,8 @@ impl Nla for Nl80211Attr {
             | Self::MaxNumSchedScanSsids(d)
             | Self::MaxMatchSets(d)
             | Self::MaxNumPmkids(d)
-            | Self::PmkReauthThreshold(d) => out.push(*d),
+            | Self::PmkReauthThreshold(d)
+            | Self::MloLinkId(d) => out.push(*d),
             Self::CipherSuites(suits) => {
                 for c in suits.iter() {
                     append_u32(out, u32::from(*c));
@@ -1953,6 +1957,13 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                     );
                 }
                 Self::MloLinks(links)
+            }
+            NL80211_ATTR_MLO_LINK_ID => {
+                Self::MloLinkId(parse_u8(payload).with_context(|| {
+                    format!(
+                        "Invalid NL80211_ATTR_MLO_LINK_ID value {payload:?}"
+                    )
+                })?)
             }
             NL80211_ATTR_MLD_ADDR => {
                 Self::MldAddr(payload.try_into().map_err(|_| {
