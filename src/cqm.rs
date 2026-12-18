@@ -31,8 +31,7 @@
 
 use netlink_packet_core::{
     append_i32, append_u32, parse_i32, parse_u32, DecodeError, DefaultNla,
-    EmitWriter, EncodeError, ErrorContext, Nla, NlaBuffer, NlasIterator,
-    Parseable,
+    EmitWriter, EncodeError, ErrorContext, Nla, NlaBuffer, Parseable,
 };
 
 // NL80211_ATTR_CQM nested sub-attribute ids (enum nl80211_attr_cqm).
@@ -162,17 +161,5 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211CqmAttr {
                 DefaultNla::parse(buf).context("invalid NLA (unknown kind)")?,
             ),
         })
-    }
-}
-
-impl Nl80211CqmAttr {
-    pub(crate) fn parse_list(
-        payload: &[u8],
-    ) -> Result<Vec<Nl80211CqmAttr>, DecodeError> {
-        let mut attrs = Vec::new();
-        for nla in NlasIterator::new(payload)? {
-            attrs.push(Nl80211CqmAttr::parse(&nla)?);
-        }
-        Ok(attrs)
     }
 }

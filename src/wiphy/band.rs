@@ -32,7 +32,7 @@
 use netlink_packet_core::{
     append_bytes, append_u8, parse_u16, parse_u32, parse_u8, DecodeError,
     DefaultNla, EmitWriter, Emitable, EncodeError, ErrorContext, Nla,
-    NlaBuffer, NlasIterator, Parseable,
+    NlaBuffer, Parseable,
 };
 
 use crate::{
@@ -72,17 +72,10 @@ impl Nla for Nl80211Band {
 
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Band {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
-        let band_type = Nl80211BandType::from(buf.kind_bare());
-        let payload = buf.value();
-        let mut nlas = Vec::new();
-        for nla in NlasIterator::new(payload)? {
-            let err_msg =
-                format!("Invalid NL80211_ATTR_WIPHY_BANDS value {nla:?}");
-            nlas.push(Nl80211BandAttr::parse(&nla).context(err_msg)?);
-        }
         Ok(Self {
-            kind: band_type,
-            attributes: nlas,
+            kind: Nl80211BandType::from(buf.kind_bare()),
+            attributes: Vec::parse(buf)
+                .context("Invalid NL80211_ATTR_WIPHY_BANDS entry")?,
         })
     }
 }
@@ -266,19 +259,10 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211BandAttr {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
         Ok(match buf.kind_bare() {
-            NL80211_BAND_ATTR_FREQS => {
-                let err_msg = format!(
-                    "Invalid NL80211_BAND_ATTR_FREQS value {payload:?}"
-                );
-                let mut nlas = Vec::new();
-                for nla in NlasIterator::new(payload)? {
-                    nlas.push(
-                        Nl80211Frequency::parse(&nla)
-                            .context(err_msg.clone())?,
-                    );
-                }
-                Self::Freqs(nlas)
-            }
+            NL80211_BAND_ATTR_FREQS => Self::Freqs(
+                Vec::parse(payload)
+                    .context("Invalid NL80211_BAND_ATTR_FREQS")?,
+            ),
             NL80211_BAND_ATTR_RATES => {
                 Self::Rates(Vec::parse(payload).with_context(|| {
                     format!("Invalid NL80211_BAND_ATTR_RATES value {payload:?}")
@@ -310,19 +294,10 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211BandAttr {
             NL80211_BAND_ATTR_VHT_CAPA => {
                 Self::VhtCapa(Ieee80211VhtCapInfo::parse(payload)?)
             }
-            NL80211_BAND_ATTR_IFTYPE_DATA => {
-                let err_msg = format!(
-                    "Invalid NL80211_BAND_ATTR_IFTYPE_DATA value {payload:?}"
-                );
-                let mut nlas = Vec::new();
-                for nla in NlasIterator::new(payload)? {
-                    nlas.push(
-                        Nl80211BandIftypeData::parse(&nla)
-                            .context(err_msg.clone())?,
-                    );
-                }
-                Self::IftypeData(nlas)
-            }
+            NL80211_BAND_ATTR_IFTYPE_DATA => Self::IftypeData(
+                Vec::parse(payload)
+                    .context("Invalid NL80211_BAND_ATTR_IFTYPE_DATA")?,
+            ),
             NL80211_BAND_ATTR_EDMG_CHANNELS => {
                 let err_msg = format!(
                     "Invalid NL80211_BAND_ATTR_EDMG_CHANNELS value {payload:?}"
@@ -400,17 +375,9 @@ impl Nla for Nl80211BandIftypeData {
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211BandIftypeData {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let index = buf.kind_bare();
-        let payload = buf.value();
-        let err_msg = format!(
-            "Invalid NL80211_BAND_ATTR_IFTYPE_DATA entry {index} value \
-             {payload:?}"
-        );
-        let mut attributes = Vec::new();
-        for nla in NlasIterator::new(payload).context(err_msg.clone())? {
-            attributes.push(
-                Nl80211BandIftypeAttr::parse(&nla).context(err_msg.clone())?,
-            );
-        }
+        let attributes = Vec::parse(buf).with_context(|| {
+            format!("Invalid NL80211_BAND_ATTR_IFTYPE_DATA entry {index}")
+        })?;
         Ok(Self { index, attributes })
     }
 }
@@ -525,17 +492,10 @@ impl Nla for Nl80211Frequency {
 
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Frequency {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
-        let index = buf.kind_bare();
-        let payload = buf.value();
-        let mut nlas = Vec::new();
-        for nla in NlasIterator::new(payload)? {
-            let err_msg =
-                format!("Invalid NL80211_BAND_ATTR_FREQS value {nla:?}");
-            nlas.push(Nl80211FrequencyAttr::parse(&nla).context(err_msg)?);
-        }
         Ok(Self {
-            index,
-            attributes: nlas,
+            index: buf.kind_bare(),
+            attributes: Vec::parse(buf)
+                .context("Invalid NL80211_BAND_ATTR_FREQS entry")?,
         })
     }
 }

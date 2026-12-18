@@ -2,8 +2,8 @@
 
 use netlink_packet_core::{
     append_u32, append_u64, parse_u32, parse_u64, DecodeError, DefaultNla,
-    EmitWriter, Emitable, EncodeError, ErrorContext, Nla, NlaBuffer,
-    NlasIterator, Parseable, NLA_F_NESTED,
+    EmitWriter, Emitable, EncodeError, ErrorContext, Nla, NlaBuffer, Parseable,
+    NLA_F_NESTED,
 };
 
 #[cfg(doc)]
@@ -134,19 +134,10 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211TidStats {
                 );
                 Self::TxMsduFailed(parse_u64(payload).context(err_msg)?)
             }
-            NL80211_TID_STATS_TXQ_STATS => {
-                let err_msg = format!(
-                    "Invalid NL80211_TID_STATS_TXQ_STATS value {payload:?}"
-                );
-                let mut nlas = Vec::new();
-                for nla in NlasIterator::new(payload)? {
-                    nlas.push(
-                        Nl80211TxqStats::parse(&nla)
-                            .context(err_msg.clone())?,
-                    );
-                }
-                Self::TxqStats(nlas)
-            }
+            NL80211_TID_STATS_TXQ_STATS => Self::TxqStats(
+                Vec::parse(payload)
+                    .context("Invalid NL80211_TID_STATS_TXQ_STATS")?,
+            ),
             _ => Self::Other(
                 DefaultNla::parse(buf).context("invalid NLA (unknown kind)")?,
             ),

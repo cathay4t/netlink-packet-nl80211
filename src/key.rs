@@ -3,7 +3,7 @@
 use netlink_packet_core::{
     append_bytes, append_u32, append_u8, parse_u32, parse_u8, DecodeError,
     DefaultNla, EmitWriter, Emitable, EncodeError, ErrorContext, Nla,
-    NlaBuffer, NlasIterator, Parseable,
+    NlaBuffer, Parseable,
 };
 
 const NL80211_KEYTYPE_GROUP: u32 = 0;
@@ -205,21 +205,10 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211KeyAttr {
             NL80211_KEY_DEFAULT => Self::Default,
             NL80211_KEY_DEFAULT_MGMT => Self::DefaultMgmt,
             NL80211_KEY_DEFAULT_BEACON => Self::DefaultBeacon,
-            NL80211_KEY_DEFAULT_TYPES => {
-                let err_msg = format!(
-                    "Invalid NL80211_KEY_DEFAULT_TYPES value {payload:?}"
-                );
-                let mut types = Vec::new();
-                for nla in
-                    NlasIterator::new(payload).context(err_msg.clone())?
-                {
-                    types.push(
-                        Nl80211KeyDefaultType::parse(&nla)
-                            .context(err_msg.clone())?,
-                    );
-                }
-                Self::DefaultTypes(types)
-            }
+            NL80211_KEY_DEFAULT_TYPES => Self::DefaultTypes(
+                Vec::parse(payload)
+                    .context("Invalid NL80211_KEY_DEFAULT_TYPES")?,
+            ),
             _ => Self::Other(DefaultNla::parse(buf)?),
         })
     }

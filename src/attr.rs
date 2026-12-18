@@ -33,7 +33,7 @@ use netlink_packet_core::{
     append_u16, append_u32, append_u64, parse_i8, parse_mac, parse_string,
     parse_u16, parse_u32, parse_u64, parse_u8, DecodeError, DefaultNla,
     EmitWriter, Emitable, EncodeError, ErrorContext, EthernetProtocol, Nla,
-    NlaBuffer, NlasIterator, Parseable, NLA_F_NESTED,
+    NlaBuffer, Parseable, NLA_F_NESTED,
 };
 
 use crate::{
@@ -1622,13 +1622,9 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 );
                 Self::Generation(parse_u32(payload).context(err_msg)?)
             }
-            NL80211_ATTR_BSS => {
-                let mut nlas = Vec::new();
-                for nla in NlasIterator::new(payload)? {
-                    nlas.push(Nl80211BssInfo::parse(&nla)?);
-                }
-                Self::Bss(nlas)
-            }
+            NL80211_ATTR_BSS => Self::Bss(
+                Vec::parse(payload).context("Invalid NL80211_ATTR_BSS")?,
+            ),
             NL80211_ATTR_4ADDR => {
                 let err_msg =
                     format!("Invalid NL80211_ATTR_4ADDR value {payload:?}");
@@ -1789,43 +1785,18 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 ))
             }
             NL80211_ATTR_CONTROL_PORT => Self::ControlPort,
-            NL80211_ATTR_STA_INFO => {
-                let err_msg =
-                    format!("Invalid NL80211_ATTR_STA_INFO value {payload:?}");
-                let mut nlas = Vec::new();
-                for nla in NlasIterator::new(payload)? {
-                    nlas.push(
-                        Nl80211StaInfo::parse(&nla).context(err_msg.clone())?,
-                    );
-                }
-                Self::StaInfo(nlas)
-            }
-            NL80211_ATTR_SURVEY_INFO => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_SURVEY_INFO value {payload:?}"
-                );
-                let mut nlas = Vec::new();
-                for nla in NlasIterator::new(payload)? {
-                    nlas.push(
-                        Nl80211SurveyInfo::parse(&nla)
-                            .context(err_msg.clone())?,
-                    );
-                }
-                Self::SurveyInfo(nlas)
-            }
+            NL80211_ATTR_STA_INFO => Self::StaInfo(
+                Vec::parse(payload).context("Invalid NL80211_ATTR_STA_INFO")?,
+            ),
+            NL80211_ATTR_SURVEY_INFO => Self::SurveyInfo(
+                Vec::parse(payload)
+                    .context("Invalid NL80211_ATTR_SURVEY_INFO")?,
+            ),
             NL80211_ATTR_SURVEY_RADIO_STATS => Self::SurveyRadioStats,
-            NL80211_ATTR_TXQ_STATS => {
-                let err_msg =
-                    format!("Invalid NL80211_ATTR_TXQ_STATS value {payload:?}");
-                let mut nlas = Vec::new();
-                for nla in NlasIterator::new(payload)? {
-                    nlas.push(
-                        Nl80211TxqStats::parse(&nla)
-                            .context(err_msg.clone())?,
-                    );
-                }
-                Self::TxqStats(nlas)
-            }
+            NL80211_ATTR_TXQ_STATS => Self::TxqStats(
+                Vec::parse(payload)
+                    .context("Invalid NL80211_ATTR_TXQ_STATS")?,
+            ),
             NL80211_ATTR_TXQ_LIMIT => {
                 Self::TxqLimit(parse_u32(payload).context(format!(
                     "Invalid NL80211_ATTR_TXQ_LIMIT {payload:?}"
@@ -1999,13 +1970,10 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 Vec::parse(payload)
                     .context("Invalid NL80211_ATTR_SUPPORTED_IFTYPES")?,
             ),
-            NL80211_ATTR_WIPHY_BANDS => {
-                let mut nlas = Vec::new();
-                for nla in NlasIterator::new(payload)? {
-                    nlas.push(Nl80211Band::parse(&nla)?);
-                }
-                Self::WiphyBands(nlas)
-            }
+            NL80211_ATTR_WIPHY_BANDS => Self::WiphyBands(
+                Vec::parse(payload)
+                    .context("Invalid NL80211_ATTR_WIPHY_BANDS")?,
+            ),
             NL80211_ATTR_SPLIT_WIPHY_DUMP => Self::SplitWiphyDump,
             NL80211_ATTR_SUPPORTED_COMMANDS => Self::SupportedCommands(
                 parse_indexed_array(payload, |v| {
@@ -2023,11 +1991,9 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 )
             }
             NL80211_ATTR_WOWLAN_TRIGGERS_SUPPORTED => {
-                let mut nlas = Vec::new();
-                for nla in NlasIterator::new(payload)? {
-                    nlas.push(Nl80211WowlanTriggerSupport::parse(&nla)?);
-                }
-                Self::WowlanTriggersSupported(nlas)
+                Self::WowlanTriggersSupported(Vec::parse(payload).context(
+                    "Invalid NL80211_ATTR_WOWLAN_TRIGGERS_SUPPORTED",
+                )?)
             }
             NL80211_ATTR_WOWLAN_TRIGGERS => Self::WowlanTriggers(
                 Vec::parse(buf)
@@ -2054,20 +2020,14 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
             NL80211_ATTR_HT_CAPABILITY_MASK => Self::HtCapabilityMask(
                 Ieee80211HtCapabilityMask::parse(payload)?,
             ),
-            NL80211_ATTR_RX_FRAME_TYPES => {
-                let mut nlas = Vec::new();
-                for nla in NlasIterator::new(payload)? {
-                    nlas.push(Nl80211IftypeFrameType::parse(&nla)?);
-                }
-                Self::RxFrameTypes(nlas)
-            }
-            NL80211_ATTR_TX_FRAME_TYPES => {
-                let mut nlas = Vec::new();
-                for nla in NlasIterator::new(payload)? {
-                    nlas.push(Nl80211IftypeFrameType::parse(&nla)?);
-                }
-                Self::TxFrameTypes(nlas)
-            }
+            NL80211_ATTR_RX_FRAME_TYPES => Self::RxFrameTypes(
+                Vec::parse(payload)
+                    .context("Invalid NL80211_ATTR_RX_FRAME_TYPES")?,
+            ),
+            NL80211_ATTR_TX_FRAME_TYPES => Self::TxFrameTypes(
+                Vec::parse(payload)
+                    .context("Invalid NL80211_ATTR_TX_FRAME_TYPES")?,
+            ),
             NL80211_ATTR_MAX_NUM_SCHED_SCAN_PLANS => {
                 Self::MaxNumSchedScanPlans(parse_u32(payload).context(
                     format!(
@@ -2175,20 +2135,14 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 parse_indexed_array(payload, parse_u32)
                     .context("Invalid NL80211_ATTR_SCAN_FREQUENCIES")?,
             ),
-            NL80211_ATTR_SCHED_SCAN_MATCH => {
-                let mut nlas = Vec::new();
-                for nla in NlasIterator::new(payload)? {
-                    nlas.push(Nl80211SchedScanMatch::parse(&nla)?);
-                }
-                Self::SchedScanMatch(nlas)
-            }
-            NL80211_ATTR_SCHED_SCAN_PLANS => {
-                let mut nlas = Vec::new();
-                for nla in NlasIterator::new(payload)? {
-                    nlas.push(Nl80211SchedScanPlan::parse(&nla)?);
-                }
-                Self::SchedScanPlans(nlas)
-            }
+            NL80211_ATTR_SCHED_SCAN_MATCH => Self::SchedScanMatch(
+                Vec::parse(payload)
+                    .context("Invalid NL80211_ATTR_SCHED_SCAN_MATCH")?,
+            ),
+            NL80211_ATTR_SCHED_SCAN_PLANS => Self::SchedScanPlans(
+                Vec::parse(payload)
+                    .context("Invalid NL80211_ATTR_SCHED_SCAN_PLANS")?,
+            ),
             NL80211_ATTR_VENDOR_ID => {
                 Self::VendorId(parse_u32(payload).context(format!(
                     "Invalid NL80211_ATTR_VENDOR_ID {payload:?}"
@@ -2274,30 +2228,13 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
             NL80211_ATTR_FRAME => Self::Frame(payload.to_vec()),
             NL80211_ATTR_FRAME_MATCH => Self::FrameMatch(payload.to_vec()),
             NL80211_ATTR_AUTH_DATA => Self::AuthData(payload.to_vec()),
-            NL80211_ATTR_KEY => {
-                let err_msg =
-                    format!("Invalid NL80211_ATTR_KEY value {payload:?}");
-                let mut nlas = Vec::new();
-                for nla in NlasIterator::new(payload)? {
-                    nlas.push(
-                        Nl80211KeyAttr::parse(&nla).context(err_msg.clone())?,
-                    );
-                }
-                Self::Key(nlas)
-            }
-            NL80211_ATTR_REKEY_DATA => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_REKEY_DATA value {payload:?}"
-                );
-                let mut nlas = Vec::new();
-                for nla in NlasIterator::new(payload)? {
-                    nlas.push(
-                        Nl80211RekeyData::parse(&nla)
-                            .context(err_msg.clone())?,
-                    );
-                }
-                Self::RekeyData(nlas)
-            }
+            NL80211_ATTR_KEY => Self::Key(
+                Vec::parse(payload).context("Invalid NL80211_ATTR_KEY")?,
+            ),
+            NL80211_ATTR_REKEY_DATA => Self::RekeyData(
+                Vec::parse(payload)
+                    .context("Invalid NL80211_ATTR_REKEY_DATA")?,
+            ),
             NL80211_ATTR_FRAME_TYPE => {
                 let err_msg = format!(
                     "Invalid NL80211_ATTR_FRAME_TYPE value {payload:?}"
@@ -2368,11 +2305,9 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
             }
             NL80211_ATTR_SOCKET_OWNER => Self::SocketOwner,
             NL80211_ATTR_CONTROL_PORT_NO_ENCRYPT => Self::ControlPortNoEncrypt,
-            NL80211_ATTR_CQM => {
-                let cqm = Nl80211CqmAttr::parse_list(payload)
-                    .context("Invalid NL80211_ATTR_CQM")?;
-                Self::Cqm(cqm)
-            }
+            NL80211_ATTR_CQM => Self::Cqm(
+                Vec::parse(payload).context("Invalid NL80211_ATTR_CQM")?,
+            ),
             _ => Self::Other(
                 DefaultNla::parse(buf).context("invalid NLA (unknown kind)")?,
             ),

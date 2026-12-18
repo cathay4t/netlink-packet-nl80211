@@ -5,8 +5,8 @@ use std::{convert::TryInto, fmt::Debug};
 use netlink_packet_core::{
     append_bytes, append_i64, append_u16, append_u32, append_u64, append_u8,
     parse_u16, parse_u32, parse_u64, parse_u8, DecodeError, DefaultNla,
-    EmitWriter, Emitable, EncodeError, ErrorContext, Nla, NlaBuffer,
-    NlasIterator, Parseable, NLA_F_NESTED,
+    EmitWriter, Emitable, EncodeError, ErrorContext, Nla, NlaBuffer, Parseable,
+    NLA_F_NESTED,
 };
 
 use super::Nl80211RateInfo;
@@ -339,21 +339,10 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211StaInfo {
                 );
                 Self::Signal(parse_u8(payload).context(err_msg)? as i8)
             }
-            NL80211_STA_INFO_TX_BITRATE => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_TX_BITRATE value {payload:?}"
-                );
-                let mut nlas = Vec::new();
-                for nla in
-                    NlasIterator::new(payload).context(err_msg.clone())?
-                {
-                    nlas.push(
-                        Nl80211RateInfo::parse(&nla)
-                            .context(err_msg.clone())?,
-                    );
-                }
-                Self::TxBitrate(nlas)
-            }
+            NL80211_STA_INFO_TX_BITRATE => Self::TxBitrate(
+                Vec::parse(payload)
+                    .context("Invalid NL80211_STA_INFO_TX_BITRATE")?,
+            ),
             NL80211_STA_INFO_RX_PACKETS => {
                 let err_msg = format!(
                     "Invalid NL80211_STA_INFO_RX_PACKETS value {payload:?}"
@@ -384,36 +373,14 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211StaInfo {
                 );
                 Self::SignalAvg(parse_u8(payload).context(err_msg)? as i8)
             }
-            NL80211_STA_INFO_RX_BITRATE => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_RX_BITRATE value {payload:?}"
-                );
-                let mut nlas = Vec::new();
-                for nla in
-                    NlasIterator::new(payload).context(err_msg.clone())?
-                {
-                    nlas.push(
-                        Nl80211RateInfo::parse(&nla)
-                            .context(err_msg.clone())?,
-                    );
-                }
-                Self::RxBitrate(nlas)
-            }
-            NL80211_STA_INFO_BSS_PARAM => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_BSS_PARAM value {payload:?}"
-                );
-                let mut nlas = Vec::new();
-                for nla in
-                    NlasIterator::new(payload).context(err_msg.clone())?
-                {
-                    nlas.push(
-                        Nl80211StaBssParam::parse(&nla)
-                            .context(err_msg.clone())?,
-                    );
-                }
-                Self::BssParam(nlas)
-            }
+            NL80211_STA_INFO_RX_BITRATE => Self::RxBitrate(
+                Vec::parse(payload)
+                    .context("Invalid NL80211_STA_INFO_RX_BITRATE")?,
+            ),
+            NL80211_STA_INFO_BSS_PARAM => Self::BssParam(
+                Vec::parse(payload)
+                    .context("Invalid NL80211_STA_INFO_BSS_PARAM")?,
+            ),
             NL80211_STA_INFO_CONNECTED_TIME => {
                 let err_msg = format!(
                     "Invalid NL80211_STA_INFO_CONNECTED_TIME value {payload:?}"

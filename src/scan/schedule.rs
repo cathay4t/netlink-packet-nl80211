@@ -3,7 +3,7 @@
 use netlink_packet_core::{
     append_bytes, append_i32, append_u32, parse_i32, parse_u32, DecodeError,
     DefaultNla, EmitWriter, EncodeError, ErrorContext, Nla, NlaBuffer,
-    NlasIterator, Parseable,
+    Parseable,
 };
 
 use crate::{mac::ETH_ALEN, Nl80211Ssid};
@@ -27,12 +27,10 @@ pub struct Nl80211SchedScanMatch(pub Vec<Nl80211SchedScanMatchAttr>);
 
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211SchedScanMatch {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
-        let err = "Invalid NLA for NL80211_SCHED_SCAN_MATCH";
-        let mut attrs = Vec::new();
-        for nla in NlasIterator::new(buf.value()).context(err)? {
-            attrs.push(Nl80211SchedScanMatchAttr::parse(&nla).context(err)?);
-        }
-        Ok(Self(attrs))
+        Ok(Self(
+            Vec::parse(buf)
+                .context("Invalid NLA for NL80211_SCHED_SCAN_MATCH")?,
+        ))
     }
 }
 
@@ -124,12 +122,10 @@ pub struct Nl80211SchedScanPlan(pub Vec<Nl80211SchedScanPlanAttr>);
 
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211SchedScanPlan {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
-        let err = "Invalid NLA for NL80211_SCHED_SCAN_PLANS";
-        let mut attrs = Vec::new();
-        for nla in NlasIterator::new(buf.value()).context(err)? {
-            attrs.push(Nl80211SchedScanPlanAttr::parse(&nla).context(err)?);
-        }
-        Ok(Self(attrs))
+        Ok(Self(
+            Vec::parse(buf)
+                .context("Invalid NLA for NL80211_SCHED_SCAN_PLANS")?,
+        ))
     }
 }
 

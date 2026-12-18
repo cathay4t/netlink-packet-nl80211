@@ -2,7 +2,7 @@
 
 use netlink_packet_core::{
     append_bytes, DecodeError, EmitWriter, Emitable, EncodeError, ErrorContext,
-    Nla, NlaBuffer, NlasIterator, Parseable,
+    Nla, NlaBuffer, Parseable,
 };
 
 use crate::Nl80211Attr;
@@ -54,14 +54,10 @@ impl Nla for Nl80211IftypeExtCapa {
 
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211IftypeExtCapa {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
-        let index = buf.kind_bare();
-        let payload = buf.value();
-        let mut attributes: Vec<Nl80211Attr> = Vec::new();
-        let err_msg =
-            format!("Invalid NL80211_ATTR_IFTYPE_EXT_CAPA {payload:?}");
-        for nla in NlasIterator::new(payload)? {
-            attributes.push(Nl80211Attr::parse(&nla).context(err_msg.clone())?);
-        }
-        Ok(Self { index, attributes })
+        Ok(Self {
+            index: buf.kind_bare(),
+            attributes: Vec::parse(buf)
+                .context("Invalid NL80211_ATTR_IFTYPE_EXT_CAPA entry")?,
+        })
     }
 }
