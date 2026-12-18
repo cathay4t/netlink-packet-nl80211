@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: MIT
 
+use std::net::Ipv4Addr;
+
 use netlink_packet_core::{Nla, NlaBuffer, Parseable};
 
 use crate::{
     Nl80211Attr, Nl80211PacketPattern, Nl80211PacketPatternAttr,
     Nl80211SchedScanMatch, Nl80211SchedScanMatchAttr, Nl80211SchedScanPlan,
     Nl80211SchedScanPlanAttr, Nl80211Ssid, Nl80211WowlanNetDetectMatch,
+    Nl80211WowlanTcpAttr, Nl80211WowlanTcpDataSeq, Nl80211WowlanTcpDataToken,
     Nl80211WowlanTrigger, Nl80211WowlanTriggerPatternSupport,
     Nl80211WowlanTriggersSupport,
 };
@@ -293,6 +296,72 @@ fn test_captured_wowlan_wakeup_reasons() {
     ] {
         assert_roundtrip(&Nl80211Attr::WowlanTriggers(vec![trigger]), &raw);
     }
+}
+
+// NL80211_WOWLAN_TRIG_TCP_CONNECTION of the `NL80211_CMD_GET_WOWLAN` reply
+// after `iw phy <phy> wowlan enable ... tcp <file>` (iw 6.17), the file
+// holding:
+//
+//     source=192.168.100.2:40000
+//     dest=192.168.100.1:5000@02:00:00:00:00:00
+//     data=00:00:00:00:00:00:00:00:de:ad:be:ef
+//     data.interval=10
+//     wake=ca:fe:-:01
+//     data.seq=4,0,1
+//     data.tok=4,4,aa:bb:cc:dd:ee:ff:00:11
+//
+// The wiphy was registered by a test module advertising every WoWLAN
+// trigger, as mac80211_hwsim supports none; captured on an `nlmon` interface
+// on Linux 7.3.
+#[test]
+fn test_captured_get_wowlan_tcp_connection() {
+    let raw = vec![
+        0x7c, 0x00, 0x0e, 0x00, 0x08, 0x00, 0x01, 0x00, 0xc0, 0xa8, 0x64, 0x02,
+        0x08, 0x00, 0x02, 0x00, 0xc0, 0xa8, 0x64, 0x01, 0x0a, 0x00, 0x03, 0x00,
+        0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x06, 0x00, 0x04, 0x00,
+        0x40, 0x9c, 0x00, 0x00, 0x06, 0x00, 0x05, 0x00, 0x88, 0x13, 0x00, 0x00,
+        0x10, 0x00, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0xde, 0xad, 0xbe, 0xef, 0x08, 0x00, 0x09, 0x00, 0x0a, 0x00, 0x00, 0x00,
+        0x08, 0x00, 0x0a, 0x00, 0xca, 0xfe, 0x00, 0x01, 0x05, 0x00, 0x0b, 0x00,
+        0x0b, 0x00, 0x00, 0x00, 0x10, 0x00, 0x07, 0x00, 0x01, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x14, 0x00, 0x08, 0x00,
+        0x04, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0xaa, 0xbb, 0xcc, 0xdd,
+        0xee, 0xff, 0x00, 0x11,
+    ];
+    let expected = Nl80211WowlanTrigger::TcpConnection(vec![
+        Nl80211WowlanTcpAttr::SrcIpv4(Ipv4Addr::new(192, 168, 100, 2)),
+        Nl80211WowlanTcpAttr::DstIpv4(Ipv4Addr::new(192, 168, 100, 1)),
+        Nl80211WowlanTcpAttr::DstMac([0x02, 0x00, 0x00, 0x00, 0x00, 0x00]),
+        Nl80211WowlanTcpAttr::SrcPort(40000),
+        Nl80211WowlanTcpAttr::DstPort(5000),
+        Nl80211WowlanTcpAttr::DataPayload(vec![
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xde, 0xad, 0xbe,
+            0xef,
+        ]),
+        Nl80211WowlanTcpAttr::DataInterval(10),
+        Nl80211WowlanTcpAttr::WakePayload(vec![0xca, 0xfe, 0x00, 0x01]),
+        // The mask skips the third octet.
+        Nl80211WowlanTcpAttr::WakeMask(vec![0x0b]),
+        // A 4-octet sequence number starting from 1 overwrites the first
+        // four zeroes of the payload, and 4-octet tokens the next four.
+        Nl80211WowlanTcpAttr::DataPayloadSeq(Nl80211WowlanTcpDataSeq {
+            start: 1,
+            offset: 0,
+            len: 4,
+        }),
+        Nl80211WowlanTcpAttr::DataPayloadToken(Nl80211WowlanTcpDataToken {
+            offset: 4,
+            len: 4,
+            token_stream: vec![0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff, 0x00, 0x11],
+        }),
+    ]);
+    assert_eq!(
+        expected,
+        Nl80211WowlanTrigger::parse(&NlaBuffer::new(&raw).unwrap()).unwrap()
+    );
+    let mut buf = Vec::new();
+    expected.emit(&mut buf).unwrap();
+    assert_eq!(buf, raw);
 }
 
 // NL80211_ATTR_WOWLAN_TRIGGERS_SUPPORTED of an MT7921U USB adapter, captured
