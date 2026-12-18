@@ -30,9 +30,9 @@
  */
 
 use netlink_packet_core::{
-    append_bytes, append_u8, parse_u16, parse_u32, parse_u8, DecodeError,
-    DefaultNla, EmitWriter, Emitable, EncodeError, ErrorContext, Nla,
-    NlaBuffer, Parseable,
+    append_bytes, append_u8, parse_i8, parse_u16, parse_u32, parse_u8,
+    DecodeError, DefaultNla, EmitWriter, Emitable, EncodeError, ErrorContext,
+    Nla, NlaBuffer, Parseable,
 };
 
 use crate::{
@@ -776,14 +776,10 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211FrequencyAttr {
             NL80211_FREQUENCY_ATTR_16MHZ => Self::Allow16Mhz,
             NL80211_FREQUENCY_ATTR_NO_320MHZ => Self::No320Mhz,
             NL80211_FREQUENCY_ATTR_NO_EHT => Self::NoEht,
-            NL80211_FREQUENCY_ATTR_PSD => {
-                if payload.is_empty() {
-                    return Err(
-                        "Got empty NL80211_FREQUENCY_ATTR_PSD payload".into()
-                    );
-                }
-                Self::Psd(payload[0] as i8)
-            }
+            NL80211_FREQUENCY_ATTR_PSD => Self::Psd(
+                parse_i8(payload)
+                    .context("Invalid NL80211_FREQUENCY_ATTR_PSD value")?,
+            ),
             NL80211_FREQUENCY_ATTR_DFS_CONCURRENT => Self::DfsConcurrent,
             NL80211_FREQUENCY_ATTR_NO_6GHZ_VLP_CLIENT => Self::No6GhzVlpClient,
             NL80211_FREQUENCY_ATTR_NO_6GHZ_AFC_CLIENT => Self::No6GhzAfcClient,

@@ -222,6 +222,44 @@ fn test_captured_wiphy_wmm_rules() {
     assert_eq!(buf, raw);
 }
 
+// NL80211_ATTR_WIPHY_BANDS of the split dump message that carries 6 GHz
+// channel 1, disabled in the world regulatory domain. Only drivers with
+// their own regulatory rules set a power spectral density limit, so a test
+// module gave the channel of the mac80211_hwsim radio one of -1 dBm.
+#[cfg(not(target_endian = "big"))]
+#[test]
+fn test_captured_wiphy_psd() {
+    let raw = vec![
+        0x3c, 0x00, 0x16, 0x00, 0x38, 0x00, 0x03, 0x00, 0x34, 0x00, 0x01, 0x00,
+        0x30, 0x00, 0x00, 0x00, 0x08, 0x00, 0x01, 0x00, 0x43, 0x17, 0x00, 0x00,
+        0x08, 0x00, 0x14, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0x1c, 0x00,
+        0xff, 0x00, 0x00, 0x00, 0x04, 0x00, 0x02, 0x00, 0x04, 0x00, 0x09, 0x00,
+        0x04, 0x00, 0x0a, 0x00, 0x08, 0x00, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00,
+    ];
+    let expected = Nl80211Attr::WiphyBands(vec![Nl80211Band::new(
+        Nl80211BandType::Band6GHz,
+        vec![Nl80211BandAttr::Freqs(vec![Nl80211Frequency::new(
+            0,
+            vec![
+                Nl80211FrequencyAttr::Freq(5955),
+                Nl80211FrequencyAttr::Offset(0),
+                Nl80211FrequencyAttr::Psd(-1),
+                Nl80211FrequencyAttr::Disabled,
+                Nl80211FrequencyAttr::NoHt40Minus,
+                Nl80211FrequencyAttr::NoHt40Plus,
+                Nl80211FrequencyAttr::MaxTxPower(0),
+            ],
+        )])],
+    )]);
+    assert_eq!(
+        Nl80211Attr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap(),
+        expected
+    );
+    let mut buf = Vec::new();
+    expected.emit(&mut buf).unwrap();
+    assert_eq!(buf, raw);
+}
+
 // NL80211_ATTR_BANDS of a mac80211_hwsim radio created with NAN device
 // support: the bands NAN may operate on.
 #[cfg(not(target_endian = "big"))]
