@@ -709,7 +709,7 @@ impl Nla for Nl80211FrequencyInfo {
                 Ok(())
             }
             Self::DfsState(d) => {
-                append_u32(out, u32::from(d));
+                append_u32(out, u32::from(*d));
                 Ok(())
             }
             Self::Disabled
@@ -996,13 +996,13 @@ impl From<u32> for Nl80211DfsState {
     }
 }
 
-impl From<&Nl80211DfsState> for u32 {
-    fn from(v: &Nl80211DfsState) -> Self {
+impl From<Nl80211DfsState> for u32 {
+    fn from(v: Nl80211DfsState) -> Self {
         match v {
             Nl80211DfsState::Usable => NL80211_DFS_USABLE,
             Nl80211DfsState::Unavailable => NL80211_DFS_UNAVAILABLE,
             Nl80211DfsState::Available => NL80211_DFS_AVAILABLE,
-            Nl80211DfsState::Other(d) => *d,
+            Nl80211DfsState::Other(d) => d,
         }
     }
 }

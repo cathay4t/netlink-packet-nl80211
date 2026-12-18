@@ -8,7 +8,9 @@ use netlink_packet_core::{Emitable, Nla, NlaBuffer, NlasIterator, Parseable};
 use crate::{
     Ieee80211ElementVhtCap, Ieee80211ExtendedCapability,
     Ieee80211HtCapabilityMask, Ieee80211VhtCapInfo, Ieee80211VhtMcsInfo,
-    Nl80211Attr, Nl80211BandTypes, Nl80211IfTypeExtCapa, Nl80211InterfaceType,
+    Nl80211Attr, Nl80211Band, Nl80211BandInfo, Nl80211BandType,
+    Nl80211BandTypes, Nl80211DfsState, Nl80211Frequency, Nl80211FrequencyInfo,
+    Nl80211IfTypeExtCapa, Nl80211InterfaceType,
 };
 
 // NL80211_ATTR_MAC_ADDRS of hwsim radio 0: the kernel nests the three
@@ -101,6 +103,48 @@ fn test_captured_wiphy_vht_capability_mask() {
             tx_highest: 0,
         },
     });
+    assert_eq!(
+        Nl80211Attr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap(),
+        expected
+    );
+    let mut buf = Vec::new();
+    expected.emit(&mut buf).unwrap();
+    assert_eq!(buf, raw);
+}
+
+// NL80211_ATTR_WIPHY_BANDS of the split dump message that carries 5 GHz
+// channel 52 of a radio in the world regulatory domain: a radar channel,
+// usable only after a channel availability check of 60 seconds.
+#[cfg(not(target_endian = "big"))]
+#[test]
+fn test_captured_wiphy_dfs_channel() {
+    let raw = vec![
+        0x50, 0x00, 0x16, 0x00, 0x4c, 0x00, 0x01, 0x00, 0x48, 0x00, 0x01, 0x00,
+        0x44, 0x00, 0x04, 0x00, 0x08, 0x00, 0x01, 0x00, 0x8c, 0x14, 0x00, 0x00,
+        0x08, 0x00, 0x14, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0x03, 0x00,
+        0x04, 0x00, 0x04, 0x00, 0x04, 0x00, 0x05, 0x00, 0x08, 0x00, 0x07, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x08, 0x00, 0x08, 0x00, 0x64, 0xe2, 0x00, 0x00,
+        0x08, 0x00, 0x0d, 0x00, 0x60, 0xea, 0x00, 0x00, 0x04, 0x00, 0x1a, 0x00,
+        0x08, 0x00, 0x06, 0x00, 0xd0, 0x07, 0x00, 0x00,
+    ];
+    let expected = Nl80211Attr::WiphyBands(vec![Nl80211Band {
+        kind: Nl80211BandType::Band5GHz,
+        info: vec![Nl80211BandInfo::Freqs(vec![Nl80211Frequency {
+            index: 4,
+            info: vec![
+                Nl80211FrequencyInfo::Freq(5260),
+                Nl80211FrequencyInfo::Offset(0),
+                Nl80211FrequencyInfo::NoIr,
+                Nl80211FrequencyInfo::NoIbss,
+                Nl80211FrequencyInfo::Radar,
+                Nl80211FrequencyInfo::DfsState(Nl80211DfsState::Usable),
+                Nl80211FrequencyInfo::DfsTime(57956),
+                Nl80211FrequencyInfo::DfsCacTime(60000),
+                Nl80211FrequencyInfo::No320Mhz,
+                Nl80211FrequencyInfo::MaxTxPower(2000),
+            ],
+        }])],
+    }]);
     assert_eq!(
         Nl80211Attr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap(),
         expected
