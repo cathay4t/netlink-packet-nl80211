@@ -23,7 +23,8 @@ impl Nla for Nl80211CommandNla {
     }
 }
 
-// NL80211_ATTR_SUPPORTED_COMMANDS is using index as NLA kind.
+// NL80211_ATTR_SUPPORTED_COMMANDS nests each command as a u32 attribute
+// whose type is its position in the list, counting from 1.
 pub(crate) struct Nl80211Commands(Vec<Nl80211CommandNla>);
 
 impl std::ops::Deref for Nl80211Commands {
@@ -39,7 +40,7 @@ impl From<&Vec<Nl80211Command>> for Nl80211Commands {
         let mut nlas = Vec::new();
         for (i, cmd) in cmds.iter().enumerate() {
             let nla = Nl80211CommandNla {
-                index: i as u16,
+                index: (i + 1) as u16,
                 cmd: *cmd,
             };
             nlas.push(nla);
