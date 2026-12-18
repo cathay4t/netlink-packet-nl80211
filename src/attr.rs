@@ -33,7 +33,7 @@ use netlink_packet_core::{
     append_u16, append_u32, append_u64, parse_i8, parse_mac, parse_string,
     parse_u16, parse_u32, parse_u64, parse_u8, DecodeError, DefaultNla,
     EmitWriter, Emitable, EncodeError, ErrorContext, EthernetProtocol, Nla,
-    NlaBuffer, NlasIterator, Parseable, ParseableParametrized, NLA_F_NESTED,
+    NlaBuffer, NlasIterator, Parseable, NLA_F_NESTED,
 };
 
 use crate::{
@@ -2154,16 +2154,11 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
             NL80211_ATTR_EXT_FEATURES => {
                 Self::ExtFeatures(Nl80211ExtFeatures::parse(payload)?.0)
             }
-            NL80211_ATTR_INTERFACE_COMBINATIONS => {
-                let mut nlas = Vec::new();
-                for (index, nla) in NlasIterator::new(payload)?.enumerate() {
-                    nlas.push(Nl80211IfaceComb::parse_with_param(
-                        &nla,
-                        index as u16,
-                    )?);
-                }
-                Self::InterfaceCombinations(nlas)
-            }
+            NL80211_ATTR_INTERFACE_COMBINATIONS => Self::InterfaceCombinations(
+                Vec::<Nl80211IfaceComb>::parse(buf).context(
+                    "Invalid NL80211_ATTR_INTERFACE_COMBINATIONS value",
+                )?,
+            ),
             NL80211_ATTR_HT_CAPABILITY_MASK => Self::HtCapabilityMask(
                 Ieee80211HtCapabilityMask::parse(payload)?,
             ),

@@ -2,8 +2,7 @@
 
 use netlink_packet_core::{
     append_bytes, parse_u32, DecodeError, DefaultNla, EmitWriter, Emitable,
-    EncodeError, ErrorContext, Nla, NlaBuffer, NlasIterator, Parseable,
-    ParseableParametrized,
+    EncodeError, ErrorContext, Nla, NlaBuffer, Parseable,
 };
 
 use crate::{bytes::append_u32, Nl80211Iftype, Nl80211Iftypes};
@@ -19,13 +18,14 @@ const NL80211_IFACE_COMB_BI_MIN_GCD: u16 = 7;
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
 pub struct Nl80211IfaceComb {
+    /// One-based netlink attribute kind for this array entry.
     pub index: u16,
     pub attributes: Vec<Nl80211IfaceCombAttr>,
 }
 
 impl Nla for Nl80211IfaceComb {
     fn kind(&self) -> u16 {
-        self.index + 1
+        self.index
     }
 
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
@@ -33,20 +33,15 @@ impl Nla for Nl80211IfaceComb {
     }
 }
 
-impl<'a> ParseableParametrized<NlaBuffer<'a>, u16> for Nl80211IfaceComb {
-    fn parse_with_param(
-        buf: &NlaBuffer<'a>,
-        index: u16,
-    ) -> Result<Self, DecodeError> {
-        let payload = buf.value();
-        let err_msg = format!(
-            "Invalid NL80211_IFACE_COMB_LIMITS {payload:?} index {index}"
-        );
-        let mut attributes = Vec::new();
-        for nla in NlasIterator::new(payload).context(err_msg.clone())? {
-            attributes.push(Nl80211IfaceCombAttr::parse(&nla)?);
-        }
-        Ok(Self { index, attributes })
+impl<'a> Parseable<NlaBuffer<'a>> for Nl80211IfaceComb {
+    fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
+        let index = buf.kind_bare();
+        Ok(Self {
+            index,
+            attributes: Vec::<Nl80211IfaceCombAttr>::parse(buf).with_context(
+                || format!("Invalid interface combination {index}"),
+            )?,
+        })
     }
 }
 
@@ -100,21 +95,10 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211IfaceCombAttr {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
         Ok(match buf.kind_bare() {
-            NL80211_IFACE_COMB_LIMITS => {
-                let err_msg =
-                    format!("Invalid NL80211_IFACE_COMB_LIMITS {payload:?}");
-                let mut nlas = Vec::new();
-                for (index, nla) in NlasIterator::new(payload)
-                    .context(err_msg.clone())?
-                    .enumerate()
-                {
-                    nlas.push(Nl80211IfaceLimit::parse_with_param(
-                        &nla,
-                        index as u16,
-                    )?);
-                }
-                Self::Limits(nlas)
-            }
+            NL80211_IFACE_COMB_LIMITS => Self::Limits(
+                Vec::<Nl80211IfaceLimit>::parse(buf)
+                    .context("Invalid NL80211_IFACE_COMB_LIMITS value")?,
+            ),
             NL80211_IFACE_COMB_MAXNUM => {
                 Self::Maxnum(parse_u32(payload).context(format!(
                     "Invalid NL80211_IFACE_COMB_MAXNUM {payload:?}"
@@ -155,13 +139,14 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211IfaceCombAttr {
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
 pub struct Nl80211IfaceLimit {
+    /// One-based netlink attribute kind for this array entry.
     pub index: u16,
     pub attributes: Vec<Nl80211IfaceLimitAttr>,
 }
 
 impl Nla for Nl80211IfaceLimit {
     fn kind(&self) -> u16 {
-        self.index + 1
+        self.index
     }
 
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
@@ -169,18 +154,15 @@ impl Nla for Nl80211IfaceLimit {
     }
 }
 
-impl<'a> ParseableParametrized<NlaBuffer<'a>, u16> for Nl80211IfaceLimit {
-    fn parse_with_param(
-        buf: &NlaBuffer<'a>,
-        index: u16,
-    ) -> Result<Self, DecodeError> {
-        let payload = buf.value();
-        let err_msg = format!("Invalid NL80211_IFACE_COMB_LIMITS {payload:?}");
-        let mut attributes = Vec::new();
-        for nla in NlasIterator::new(payload).context(err_msg.clone())? {
-            attributes.push(Nl80211IfaceLimitAttr::parse(&nla)?);
-        }
-        Ok(Self { index, attributes })
+impl<'a> Parseable<NlaBuffer<'a>> for Nl80211IfaceLimit {
+    fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
+        let index = buf.kind_bare();
+        Ok(Self {
+            index,
+            attributes: Vec::<Nl80211IfaceLimitAttr>::parse(buf).with_context(
+                || format!("Invalid interface combination limit {index}"),
+            )?,
+        })
     }
 }
 

@@ -380,12 +380,12 @@ fn test_captured_wiphy_interface_combinations() {
             ],
         };
     let expected = Nl80211Attr::InterfaceCombinations(vec![Nl80211IfaceComb {
-        index: 0,
+        index: 1,
         attributes: vec![
             Nl80211IfaceCombAttr::Limits(vec![
-                limit(0, 1, vec![Nl80211Iftype::Adhoc]),
+                limit(1, 1, vec![Nl80211Iftype::Adhoc]),
                 limit(
-                    1,
+                    2,
                     2048,
                     vec![
                         Nl80211Iftype::Station,
@@ -395,7 +395,7 @@ fn test_captured_wiphy_interface_combinations() {
                         Nl80211Iftype::P2pGo,
                     ],
                 ),
-                limit(2, 1, vec![Nl80211Iftype::P2pDevice]),
+                limit(3, 1, vec![Nl80211Iftype::P2pDevice]),
             ]),
             Nl80211IfaceCombAttr::NumChannels(1),
             Nl80211IfaceCombAttr::Maxnum(2050),
