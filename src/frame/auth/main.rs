@@ -142,9 +142,9 @@ pub enum Ieee80211AuthFrame {
     Other(Ieee80211AuthFrameOther),
 }
 
-/// A parsed Authentication frame with an algorithm that is not modelled by
-/// [`Ieee80211AuthFrame`]. The raw algorithm number is preserved in
-/// [`algorithm`](Self::algorithm).
+/// A parsed or buildable Authentication frame with an algorithm that is not
+/// modelled by [`Ieee80211AuthFrame`]. The raw algorithm number is preserved
+/// in [`algorithm`](Self::algorithm).
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
 pub struct Ieee80211AuthFrameOther {
@@ -161,6 +161,23 @@ pub struct Ieee80211AuthFrameOther {
 }
 
 impl Ieee80211AuthFrameOther {
+    /// Create an Authentication frame of any algorithm.
+    pub fn new(
+        algorithm: Ieee80211AuthAlgorithm,
+        header: Ieee80211MgmtHeader,
+        transaction: u16,
+        status_code: Ieee80211StatusCode,
+        payload: Vec<u8>,
+    ) -> Self {
+        Self {
+            algorithm,
+            header,
+            transaction,
+            status_code,
+            payload,
+        }
+    }
+
     /// Remaining frame body after the fixed fields.
     pub fn body(&self) -> &[u8] {
         &self.payload

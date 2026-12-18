@@ -8,8 +8,9 @@
 use netlink_packet_core::{Emitable, EncodeErrorKind, Parseable};
 
 use crate::{
-    Ieee80211AuthAlgorithm, Ieee80211AuthFrame, Ieee80211AuthFrameSae,
-    Ieee80211FrameTypeMgmt, Ieee80211MgmtHeader, Ieee80211StatusCode,
+    Ieee80211AuthAlgorithm, Ieee80211AuthFrame, Ieee80211AuthFrameOther,
+    Ieee80211AuthFrameSae, Ieee80211FrameTypeMgmt, Ieee80211MgmtHeader,
+    Ieee80211StatusCode,
 };
 
 const AP: [u8; 6] = [0x02, 0x00, 0x00, 0x00, 0x00, 0x00];
@@ -48,6 +49,17 @@ fn test_parse_open_system_auth() {
 
     assert!(Ieee80211AuthFrameSae::parse(&raw).is_err());
     assert!(Ieee80211AuthFrame::parse(&raw[..raw.len() - 1]).is_err());
+
+    // Ieee80211AuthFrameOther takes the frames of any algorithm.
+    let other = Ieee80211AuthFrameOther::new(
+        Ieee80211AuthAlgorithm::OpenSystem,
+        open.header,
+        2,
+        Ieee80211StatusCode::Success,
+        Vec::new(),
+    );
+    assert_eq!(Ieee80211AuthFrameOther::parse(&raw).unwrap(), other);
+    assert_eq!(emit(&other), raw);
 
     assert_eq!(Ieee80211MgmtHeader::parse(&raw).unwrap(), open.header);
     assert_eq!(emit(&open.header), raw[..24]);
