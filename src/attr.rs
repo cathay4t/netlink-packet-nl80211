@@ -1094,7 +1094,6 @@ pub enum Nl80211Attr {
     /// sub-attributes). Used with `NL80211_CMD_SET_CQM` and present in
     /// `NL80211_CMD_NOTIFY_CQM` events.
     Cqm(Vec<Nl80211CqmAttr>),
-    Other(DefaultNla),
     /// 24-bit OUI, or an as yet unused Linux-specific ID.
     ///
     /// See <https://github.com/torvalds/linux/blob/v6.17/include/uapi/linux/nl80211.h#L2329>
@@ -1103,6 +1102,7 @@ pub enum Nl80211Attr {
     VendorSubcmd(u32),
     /// See <https://github.com/torvalds/linux/blob/v6.17/include/uapi/linux/nl80211.h#L2332>
     VendorData(Vec<u8>),
+    Other(DefaultNla),
 }
 
 impl Nla for Nl80211Attr {
