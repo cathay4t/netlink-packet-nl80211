@@ -10,9 +10,9 @@ use netlink_packet_core::{
 };
 
 use super::Nl80211RateInfo;
-use crate::NestedNl80211TidStats;
 #[cfg(doc)]
 use crate::Nl80211Attr;
+use crate::Nl80211TidStatsEntry;
 
 const NL80211_STA_INFO_INACTIVE_TIME: u16 = 1;
 const NL80211_STA_INFO_RX_BYTES: u16 = 2;
@@ -133,11 +133,8 @@ pub enum Nl80211StaInfo {
     BeaconSignalAvg(i8),
     /// Count of times beacon loss was detected
     BeaconLoss(u32),
-    /// This is a nested attribute where each the inner attribute number is the
-    /// TID+1 and the special TID 16 (i.e. value 17) is used for non-QoS
-    /// frames; each one of those is again nested with &enum nl80211_tid_stats
-    /// attributes carrying the actual values.
-    TidStats(Vec<NestedNl80211TidStats>),
+    /// Per-TID statistics, including TID 16 for non-QoS frames
+    TidStats(Vec<Nl80211TidStatsEntry>),
     /// Aggregate PPDU duration for all frames sent to the station (usec)
     TxDuration(u64),
     /// Aggregate PPDU duration for all frames received from the station (usec)
@@ -205,7 +202,9 @@ impl Nla for Nl80211StaInfo {
                 NL80211_STA_INFO_BEACON_SIGNAL_AVG
             }
             Nl80211StaInfo::BeaconLoss(_) => NL80211_STA_INFO_BEACON_LOSS,
-            Nl80211StaInfo::TidStats(_) => NL80211_STA_INFO_TID_STATS,
+            Nl80211StaInfo::TidStats(_) => {
+                NL80211_STA_INFO_TID_STATS | NLA_F_NESTED
+            }
             Nl80211StaInfo::TxDuration(_) => NL80211_STA_INFO_TX_DURATION,
             Nl80211StaInfo::RxDuration(_) => NL80211_STA_INFO_RX_DURATION,
             Nl80211StaInfo::AckSignal(_) => NL80211_STA_INFO_ACK_SIGNAL,
@@ -527,21 +526,10 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211StaInfo {
                 );
                 Self::BeaconSignalAvg(parse_u8(payload).context(err_msg)? as i8)
             }
-            NL80211_STA_INFO_TID_STATS => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_TID_STATS value {payload:?}"
-                );
-                let mut nlas = Vec::new();
-                for nla in
-                    NlasIterator::new(payload).context(err_msg.clone())?
-                {
-                    nlas.push(
-                        NestedNl80211TidStats::parse(&nla)
-                            .context(err_msg.clone())?,
-                    );
-                }
-                Self::TidStats(nlas)
-            }
+            NL80211_STA_INFO_TID_STATS => Self::TidStats(
+                Vec::<Nl80211TidStatsEntry>::parse(buf)
+                    .context("Invalid NL80211_STA_INFO_TID_STATS value")?,
+            ),
             NL80211_STA_INFO_RX_DURATION => {
                 let err_msg = format!(
                     "Invalid NL80211_STA_INFO_RX_DURATION value {payload:?}"

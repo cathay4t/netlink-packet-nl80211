@@ -6,13 +6,15 @@
 // Linux 7.3.
 
 use netlink_packet_core::{
-    Emitable, NlasIterator, Parseable, ParseableParametrized,
+    Emitable, Nla, NlaBuffer, NlasIterator, Parseable, ParseableParametrized,
+    NLA_F_NESTED,
 };
 use netlink_packet_generic::GenlHeader;
 
 use crate::{
     Nl80211Attr, Nl80211Command, Nl80211Message, Nl80211RateInfo,
     Nl80211StaBssParam, Nl80211StaFlagUpdate, Nl80211StaFlags, Nl80211StaInfo,
+    Nl80211TidStats, Nl80211TidStatsEntry, Nl80211TxqStats,
 };
 
 // The NL80211_CMD_NEW_STATION event mac80211 sends when it adds a station:
@@ -133,4 +135,91 @@ fn test_captured_del_station_sta_info() {
     let mut buf = Vec::new();
     expected.as_slice().emit(&mut buf).unwrap();
     assert_eq!(buf, raw);
+}
+
+// The statistics of TID 0 in the NL80211_STA_INFO_TID_STATS of the same
+// event. The kernel nests the statistics of each TID in an attribute of type
+// TID + 1 with NLA_F_NESTED, but not their NL80211_TID_STATS_TXQ_STATS.
+#[cfg(not(target_endian = "big"))]
+#[test]
+fn test_captured_del_station_tid_stats() {
+    let raw = vec![
+        0x80, 0x00, 0x01, 0x80, 0x0c, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x0c, 0x00, 0x02, 0x00, 0x07, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x0c, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x0c, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x4c, 0x00, 0x06, 0x00, 0x08, 0x00, 0x01, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x08, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x08, 0x00, 0x03, 0x00, 0x07, 0x00, 0x00, 0x00, 0x08, 0x00, 0x04, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x08, 0x00, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x08, 0x00, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08, 0x00, 0x08, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x08, 0x00, 0x09, 0x00, 0xd6, 0x02, 0x00, 0x00,
+        0x08, 0x00, 0x0a, 0x00, 0x07, 0x00, 0x00, 0x00,
+    ];
+    let expected = Nl80211TidStatsEntry::new(
+        0,
+        vec![
+            Nl80211TidStats::RxMsdu(0),
+            Nl80211TidStats::TxMsdu(7),
+            Nl80211TidStats::TxMsduRetries(0),
+            Nl80211TidStats::TxMsduFailed(0),
+            Nl80211TidStats::TxqStats(vec![
+                Nl80211TxqStats::BacklogBytes(0),
+                Nl80211TxqStats::BacklogPackets(0),
+                Nl80211TxqStats::Flows(7),
+                Nl80211TxqStats::Drops(0),
+                Nl80211TxqStats::EcnMarks(0),
+                Nl80211TxqStats::Overlimit(0),
+                Nl80211TxqStats::Collisions(0),
+                Nl80211TxqStats::TxBytes(726),
+                Nl80211TxqStats::TxPackets(7),
+            ]),
+        ],
+    );
+    assert_eq!(
+        Nl80211TidStatsEntry::parse(&NlaBuffer::new(&raw).unwrap()).unwrap(),
+        expected
+    );
+    let mut buf = Vec::new();
+    expected.emit(&mut buf).unwrap();
+    assert_eq!(buf, raw);
+}
+
+// The statistics of TID 16, which the kernel uses for non-QoS frames, in the
+// same NL80211_STA_INFO_TID_STATS. The kernel nests
+// NL80211_STA_INFO_TID_STATS itself with NLA_F_NESTED too.
+#[cfg(not(target_endian = "big"))]
+#[test]
+fn test_captured_del_station_non_qos_tid_stats() {
+    let raw = vec![
+        0x34, 0x00, 0x11, 0x80, 0x0c, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x0c, 0x00, 0x02, 0x00, 0x08, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x0c, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x0c, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00,
+    ];
+    let expected = Nl80211TidStatsEntry::new(
+        16,
+        vec![
+            Nl80211TidStats::RxMsdu(1),
+            Nl80211TidStats::TxMsdu(8),
+            Nl80211TidStats::TxMsduRetries(0),
+            Nl80211TidStats::TxMsduFailed(0),
+        ],
+    );
+    assert_eq!(
+        Nl80211TidStatsEntry::parse(&NlaBuffer::new(&raw).unwrap()).unwrap(),
+        expected
+    );
+    let mut buf = Vec::new();
+    expected.emit(&mut buf).unwrap();
+    assert_eq!(buf, raw);
+
+    let tid_stats = Nl80211StaInfo::TidStats(vec![expected]);
+    let mut buf = Vec::new();
+    tid_stats.emit(&mut buf).unwrap();
+    let nla = NlaBuffer::new(&buf).unwrap();
+    assert_eq!(nla.kind(), 31 | NLA_F_NESTED);
+    assert_eq!(nla.value(), &raw[..]);
+    assert_eq!(Nl80211StaInfo::parse(&nla).unwrap(), tid_stats);
 }

@@ -3,34 +3,56 @@
 use netlink_packet_core::{
     append_u32, append_u64, parse_u32, parse_u64, DecodeError, DefaultNla,
     EmitWriter, Emitable, EncodeError, ErrorContext, Nla, NlaBuffer,
-    NlasIterator, Parseable,
+    NlasIterator, Parseable, NLA_F_NESTED,
 };
 
+#[cfg(doc)]
+use crate::Nl80211StaInfo;
+
+/// Statistics of one traffic identifier (TID) in
+/// [`Nl80211StaInfo::TidStats`]
 #[derive(Debug, PartialEq, Eq, Clone)]
-pub struct NestedNl80211TidStats(Vec<Nl80211TidStats>);
+#[non_exhaustive]
+pub struct Nl80211TidStatsEntry {
+    /// TID 0 to 15 of QoS data, or 16 for non-QoS frames
+    pub tid: u8,
+    pub attributes: Vec<Nl80211TidStats>,
+}
 
-impl Nla for NestedNl80211TidStats {
-    fn kind(&self) -> u16 {
-        unimplemented!("Variable between 0-16")
-    }
-
-    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
-        self.0.as_slice().emit_nested(out)?;
-        Ok(())
+impl Nl80211TidStatsEntry {
+    pub fn new(tid: u8, attributes: Vec<Nl80211TidStats>) -> Self {
+        Self { tid, attributes }
     }
 }
 
-impl<'a> Parseable<NlaBuffer<'a>> for NestedNl80211TidStats {
-    fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
-        let payload = buf.value();
-        let err_msg =
-            format!("Invalid NestedNl80211TidStats value {payload:?}");
-        let mut nlas = Vec::new();
+// The kernel nests the statistics of each TID in an attribute of type
+// TID + 1.
+impl Nla for Nl80211TidStatsEntry {
+    fn kind(&self) -> u16 {
+        (u16::from(self.tid) + 1) | NLA_F_NESTED
+    }
 
-        for nla in NlasIterator::new(payload)? {
-            nlas.push(Nl80211TidStats::parse(&nla).context(err_msg.clone())?);
-        }
-        Ok(Self(nlas))
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        self.attributes.as_slice().emit_nested(out)
+    }
+}
+
+impl<'a> Parseable<NlaBuffer<'a>> for Nl80211TidStatsEntry {
+    fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
+        let kind = buf.kind_bare();
+        let tid = kind
+            .checked_sub(1)
+            .and_then(|tid| u8::try_from(tid).ok())
+            .ok_or_else(|| {
+                DecodeError::from(format!(
+                    "Invalid per-TID statistics attribute type {kind}"
+                ))
+            })?;
+        Ok(Self {
+            tid,
+            attributes: Vec::<Nl80211TidStats>::parse(buf)
+                .with_context(|| format!("Invalid statistics of TID {tid}"))?,
+        })
     }
 }
 
