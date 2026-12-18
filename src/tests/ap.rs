@@ -8,9 +8,10 @@
 use netlink_packet_core::{EthernetProtocol, Nla, NlasIterator, Parseable};
 
 use crate::{
-    Ieee80211CapabilityInfo, Ieee80211ElementHtCap, Ieee80211ElementVhtCap,
-    Ieee80211HtAMpduPara, Ieee80211HtAselCaps, Ieee80211HtCaps,
-    Ieee80211HtExtendedCap, Ieee80211HtMcsInfo,
+    Ieee80211CapabilityInfo, Ieee80211ElementHeCap, Ieee80211ElementHtCap,
+    Ieee80211ElementVhtCap, Ieee80211HeMacCapInfo, Ieee80211HeMcsNssSupp,
+    Ieee80211HePhyCapInfo, Ieee80211HtAMpduPara, Ieee80211HtAselCaps,
+    Ieee80211HtCaps, Ieee80211HtExtendedCap, Ieee80211HtMcsInfo,
     Ieee80211HtTransmitBeamformingCaps, Ieee80211HtTxParameter,
     Ieee80211VhtCapInfo, Ieee80211VhtMcsInfo, Nl80211AclPolicy, Nl80211Attr,
     Nl80211AuthType, Nl80211Command, Nl80211HiddenSsid, Nl80211InterfaceType,
@@ -81,6 +82,28 @@ fn hwsim_ht_cap(caps: Ieee80211HtCaps) -> Ieee80211ElementHtCap {
         },
         transmit_beamforming_cap: Ieee80211HtTransmitBeamformingCaps::empty(),
         asel_cap: Ieee80211HtAselCaps::empty(),
+    }
+}
+
+// The HE Capabilities element of the mac80211_hwsim stations of the
+// captures when the AP operates in the 2.4 GHz band: 40 MHz channels, hence
+// no HE-MCS maps of 160 MHz and 80+80 MHz channels, and HE-MCSs 0 to 11 for
+// one and two spatial streams.
+fn hwsim_he_cap_2ghz() -> Ieee80211ElementHeCap {
+    Ieee80211ElementHeCap {
+        mac_caps: Ieee80211HeMacCapInfo([0x01, 0x78, 0xc8, 0x1a, 0x40, 0x00]),
+        phy_caps: Ieee80211HePhyCapInfo([
+            0x02, 0xbf, 0xce, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        ]),
+        mcs_nss_set: Ieee80211HeMcsNssSupp {
+            rx_mcs_80: 0xfffa,
+            tx_mcs_80: 0xfffa,
+            rx_mcs_160: 0,
+            tx_mcs_160: 0,
+            rx_mcs_80p80: 0,
+            tx_mcs_80p80: 0,
+        },
+        ppe_thresholds: None,
     }
 }
 
@@ -256,10 +279,7 @@ fn test_captured_new_station_ht_he_capabilities() {
             | Ieee80211HtCaps::RxStbc2
             | Ieee80211HtCaps::Dssscck40
     ))));
-    assert!(attrs.contains(&Nl80211Attr::HeCapability(vec![
-        0x01, 0x78, 0xc8, 0x1a, 0x40, 0x00, 0x02, 0xbf, 0xce, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0xfa, 0xff, 0xfa, 0xff,
-    ])));
+    assert!(attrs.contains(&Nl80211Attr::HeCapability(hwsim_he_cap_2ghz())));
 }
 
 #[test]
@@ -429,6 +449,24 @@ fn test_captured_set_station_vht_request() {
             | Ieee80211HtCaps::Sgi20
             | Ieee80211HtCaps::Sgi40
     ))));
+    // An HE station of 160 MHz and 80+80 MHz channels, with the HE-MCS maps
+    // of both.
+    let he_cap = Ieee80211ElementHeCap {
+        mac_caps: Ieee80211HeMacCapInfo([0x01, 0x78, 0xc8, 0x1a, 0x40, 0x00]),
+        phy_caps: Ieee80211HePhyCapInfo([
+            0x1c, 0xbf, 0xce, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        ]),
+        mcs_nss_set: Ieee80211HeMcsNssSupp {
+            rx_mcs_80: 0xfffa,
+            tx_mcs_80: 0xfffa,
+            rx_mcs_160: 0xfffa,
+            tx_mcs_160: 0xfffa,
+            rx_mcs_80p80: 0xfffa,
+            tx_mcs_80p80: 0xfffa,
+        },
+        ppe_thresholds: None,
+    };
+    assert!(attrs.contains(&Nl80211Attr::HeCapability(he_cap)));
 }
 
 // NL80211_ATTR_STA_CAPABILITY of the SET_STATION hostapd 2.12 sent for a
@@ -445,6 +483,33 @@ fn test_captured_sta_capability() {
     );
     assert_eq!(parse_attrs(&raw), vec![expected.clone()]);
     assert_eq!(emit(&expected), raw);
+}
+
+// NL80211_ATTR_HT_CAPABILITY, NL80211_ATTR_HE_CAPABILITY and
+// NL80211_ATTR_EHT_CAPABILITY of the same SET_STATION: the capabilities of a
+// station associated to an EHT BSS on channel 6 of the 2.4 GHz band.
+#[test]
+fn test_captured_set_station_ht_he_eht_capabilities() {
+    let raw = vec![
+        0x1e, 0x00, 0x1f, 0x00, 0x0c, 0x00, 0x1b, 0xff, 0xff, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x19, 0x00, 0x0d, 0x01,
+        0x01, 0x78, 0xc8, 0x1a, 0x40, 0x00, 0x02, 0xbf, 0xce, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0xfa, 0xff, 0xfa, 0xff, 0x00, 0x00, 0x00,
+        0x14, 0x00, 0x36, 0x01, 0x07, 0x00, 0x7c, 0x00, 0x00, 0xfe, 0xff, 0xff,
+        0x0f, 0x01, 0x00, 0x88, 0x88, 0x88, 0x00, 0x00,
+    ];
+    assert_eq!(
+        parse_attrs(&raw),
+        vec![
+            Nl80211Attr::HtCapability(hwsim_ht_cap(
+                Ieee80211HtCaps::SmPsDynamic | Ieee80211HtCaps::SmPsReserve
+            )),
+            Nl80211Attr::HeCapability(hwsim_he_cap_2ghz()),
+            Nl80211Attr::EhtCapability(raw[64..].to_vec()),
+        ]
+    );
+    assert_parse_emit_roundtrip(&raw);
 }
 
 // SET_INTERFACE of the same capture: hostapd turns the mac80211_hwsim
