@@ -2,6 +2,7 @@
 
 mod action;
 mod ap;
+mod assoc;
 mod auth;
 mod auth_assoc;
 mod band;
