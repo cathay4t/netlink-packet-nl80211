@@ -20,7 +20,9 @@ use super::{
     },
     other::Ieee80211ActionFrameOther,
 };
-use crate::Ieee80211MgmtHeader;
+#[cfg(doc)]
+use crate::Nl80211Attr;
+use crate::{Ieee80211FrameType, Ieee80211FrameTypeMgmt, Ieee80211MgmtHeader};
 
 /// A parsed IEEE 802.11 Action management frame (IEEE Std 802.11-2024
 /// §9.3.3.13, Table 9-73).
@@ -48,9 +50,10 @@ pub enum Ieee80211ActionFrame {
 }
 
 impl Ieee80211ActionFrame {
-    /// Frame Control type/subtype value of a management Action frame
-    /// (`IEEE80211_STYPE_ACTION`, also used by `NL80211_CMD_REGISTER_FRAME`).
-    pub const FRAME_TYPE: u16 = 0x00D0;
+    /// Frame type of a management Action frame (`IEEE80211_STYPE_ACTION`),
+    /// e.g. for [`Nl80211Attr::FrameType`] in `NL80211_CMD_REGISTER_FRAME`.
+    pub const FRAME_TYPE: Ieee80211FrameType =
+        Ieee80211FrameType::Management(Ieee80211FrameTypeMgmt::Action);
 
     /// The Action category octet.
     pub fn category(&self) -> u8 {
