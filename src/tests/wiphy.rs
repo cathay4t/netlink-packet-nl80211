@@ -9,8 +9,10 @@ use crate::{
     Ieee80211ElementVhtCap, Ieee80211ExtendedCapability, Ieee80211FrameType,
     Ieee80211FrameTypeMgmt, Ieee80211HtCapabilityMask, Ieee80211VhtCapInfo,
     Ieee80211VhtMcsInfo, Nl80211Attr, Nl80211Band, Nl80211BandInfo,
-    Nl80211BandType, Nl80211BandTypes, Nl80211DfsState, Nl80211Frequency,
-    Nl80211FrequencyInfo, Nl80211Iftype, Nl80211IftypeExtCapa,
+    Nl80211BandType, Nl80211BandTypes, Nl80211DfsState, Nl80211Features,
+    Nl80211Frequency, Nl80211FrequencyInfo, Nl80211IfaceComb,
+    Nl80211IfaceCombAttribute, Nl80211IfaceCombLimit,
+    Nl80211IfaceCombLimitAttribute, Nl80211Iftype, Nl80211IftypeExtCapa,
     Nl80211IftypeFrameType,
 };
 
@@ -226,6 +228,102 @@ fn test_captured_wiphy_iftype_ext_capa() {
             Nl80211Attr::ExtCapaMask(ext_capa),
             Nl80211Attr::EmlCapability(0x81),
             Nl80211Attr::MldCapaAndOps(0x2e),
+        ],
+    }]);
+    assert_eq!(
+        Nl80211Attr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap(),
+        expected
+    );
+    let mut buf = Vec::new();
+    expected.emit(&mut buf).unwrap();
+    assert_eq!(buf, raw);
+}
+
+// NL80211_ATTR_FEATURE_FLAGS: the features mac80211 announces for a
+// mac80211_hwsim radio.
+#[cfg(not(target_endian = "big"))]
+#[test]
+fn test_captured_wiphy_feature_flags() {
+    let raw = vec![0x08, 0x00, 0x8f, 0x00, 0xe3, 0xdb, 0x07, 0x2b];
+    let expected = Nl80211Attr::FeatureFlags(
+        Nl80211Features::SkTxStatus
+            | Nl80211Features::HtIbss
+            | Nl80211Features::Sae
+            | Nl80211Features::LowPriorityScan
+            | Nl80211Features::ScanFlush
+            | Nl80211Features::ApScan
+            | Nl80211Features::VifTxpower
+            | Nl80211Features::P2pGoCtwin
+            | Nl80211Features::P2pGoOppps
+            | Nl80211Features::AdvertiseChanLimits
+            | Nl80211Features::FullApClientState
+            | Nl80211Features::UserspaceMpm
+            | Nl80211Features::ActiveMonitor
+            | Nl80211Features::ApModeChanWidthChange
+            | Nl80211Features::StaticSmps
+            | Nl80211Features::DynamicSmps
+            | Nl80211Features::MacOnCreate
+            | Nl80211Features::ScanRandomMacAddr,
+    );
+    assert_eq!(
+        Nl80211Attr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap(),
+        expected
+    );
+    let mut buf = Vec::new();
+    expected.emit(&mut buf).unwrap();
+    assert_eq!(buf, raw);
+}
+
+// NL80211_ATTR_INTERFACE_COMBINATIONS: the single interface combination of a
+// mac80211_hwsim radio. Up to 2050 interfaces share one channel: at most one
+// IBSS, 2048 stations, APs, mesh points or P2P clients and GOs, and one P2P
+// device. The kernel numbers combinations and limits from 1.
+#[cfg(not(target_endian = "big"))]
+#[test]
+fn test_captured_wiphy_interface_combinations() {
+    let raw = vec![
+        0x78, 0x00, 0x78, 0x00, 0x74, 0x00, 0x01, 0x00, 0x50, 0x00, 0x01, 0x00,
+        0x14, 0x00, 0x01, 0x00, 0x08, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00,
+        0x08, 0x00, 0x02, 0x00, 0x04, 0x00, 0x01, 0x00, 0x24, 0x00, 0x02, 0x00,
+        0x08, 0x00, 0x01, 0x00, 0x00, 0x08, 0x00, 0x00, 0x18, 0x00, 0x02, 0x00,
+        0x04, 0x00, 0x02, 0x00, 0x04, 0x00, 0x03, 0x00, 0x04, 0x00, 0x07, 0x00,
+        0x04, 0x00, 0x08, 0x00, 0x04, 0x00, 0x09, 0x00, 0x14, 0x00, 0x03, 0x00,
+        0x08, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x08, 0x00, 0x02, 0x00,
+        0x04, 0x00, 0x0a, 0x00, 0x08, 0x00, 0x04, 0x00, 0x01, 0x00, 0x00, 0x00,
+        0x08, 0x00, 0x02, 0x00, 0x02, 0x08, 0x00, 0x00, 0x08, 0x00, 0x05, 0x00,
+        0xef, 0x00, 0x00, 0x00, 0x08, 0x00, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00,
+    ];
+    let limit = |index: u16, max: u32, iftypes: Vec<Nl80211Iftype>| {
+        Nl80211IfaceCombLimit {
+            index,
+            attributes: vec![
+                Nl80211IfaceCombLimitAttribute::Max(max),
+                Nl80211IfaceCombLimitAttribute::Iftypes(iftypes),
+            ],
+        }
+    };
+    let expected = Nl80211Attr::InterfaceCombinations(vec![Nl80211IfaceComb {
+        index: 0,
+        attributes: vec![
+            Nl80211IfaceCombAttribute::Limits(vec![
+                limit(0, 1, vec![Nl80211Iftype::Adhoc]),
+                limit(
+                    1,
+                    2048,
+                    vec![
+                        Nl80211Iftype::Station,
+                        Nl80211Iftype::Ap,
+                        Nl80211Iftype::MeshPoint,
+                        Nl80211Iftype::P2pClient,
+                        Nl80211Iftype::P2pGo,
+                    ],
+                ),
+                limit(2, 1, vec![Nl80211Iftype::P2pDevice]),
+            ]),
+            Nl80211IfaceCombAttribute::NumChannels(1),
+            Nl80211IfaceCombAttribute::Maxnum(2050),
+            Nl80211IfaceCombAttribute::RadarDetectWidths(0xef),
+            Nl80211IfaceCombAttribute::RadarDetectRegins(0),
         ],
     }]);
     assert_eq!(

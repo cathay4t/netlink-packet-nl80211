@@ -377,7 +377,7 @@ fn test_captured_wowlan_triggers_supported() {
         0x01, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
         0x08, 0x00, 0x12, 0x00, 0x0a, 0x00, 0x00, 0x00,
     ];
-    let expected = Nl80211Attr::WowlanTriggersSupport(vec![
+    let expected = Nl80211Attr::WowlanTriggersSupported(vec![
         Nl80211WowlanTriggerSupport::Disconnect,
         Nl80211WowlanTriggerSupport::MagicPkt,
         Nl80211WowlanTriggerSupport::GtkRekeySupported,
@@ -420,7 +420,7 @@ fn test_captured_wowlan_triggers_supported_tcp() {
         0x3c, 0x00, 0x00, 0x00, 0x08, 0x00, 0x0a, 0x00, 0x20, 0x00, 0x00, 0x00,
     ];
     assert_roundtrip(
-        &Nl80211Attr::WowlanTriggersSupport(vec![
+        &Nl80211Attr::WowlanTriggersSupported(vec![
             Nl80211WowlanTriggerSupport::Any,
             Nl80211WowlanTriggerSupport::Disconnect,
             Nl80211WowlanTriggerSupport::MagicPkt,

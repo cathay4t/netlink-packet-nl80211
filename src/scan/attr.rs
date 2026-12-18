@@ -96,7 +96,7 @@ bitflags::bitflags! {
         /// remainder randomised. If the attributes are not given full
         /// randomisation (46 bits, locally administered 1, multicast 0) is
         /// assumed.  This flag must not be requested when the feature isn't
-        /// supported, check the [Nl80211Attr::Features] for the device.
+        /// supported, check the [Nl80211Attr::FeatureFlags] for the device.
         const RandomAddr = 1 << 3;
         /// Fill the dwell time in the FILS request parameters IE in the probe
         /// request

@@ -996,7 +996,7 @@ pub enum Nl80211Attr {
     WiphyAntennaAvailRx(u32),
     /// Protocols the device supports when it answers Probe Requests by
     /// itself in AP mode (`NL80211_ATTR_PROBE_RESP_OFFLOAD`).
-    ApProbeRespOffload(Nl80211ProbeRespOffloadSupport),
+    ProbeRespOffload(Nl80211ProbeRespOffloadSupport),
     WiphyAntennaTx(u32),
     WiphyAntennaRx(u32),
     SupportedIftypes(Vec<Nl80211Iftype>),
@@ -1005,20 +1005,20 @@ pub enum Nl80211Attr {
     /// receiving the data for a single wiphy split across multiple
     /// messages, given with wiphy dump message
     SplitWiphyDump,
-    SupportedCommand(Vec<Nl80211Command>),
+    SupportedCommands(Vec<Nl80211Command>),
     /// in milliseconds
     MaxRemainOnChannelDuration(u32),
     OffchannelTxOk,
     SurveyRadioStats,
-    WowlanTriggersSupport(Vec<Nl80211WowlanTriggerSupport>),
+    WowlanTriggersSupported(Vec<Nl80211WowlanTriggerSupport>),
     /// Triggers to arm with `NL80211_CMD_SET_WOWLAN`, the armed triggers in
     /// a `NL80211_CMD_GET_WOWLAN` reply, or the triggers which caused a
     /// wakeup in the `NL80211_CMD_SET_WOWLAN` notification of the kernel.
     WowlanTriggers(Vec<Nl80211WowlanTrigger>),
     SoftwareIftypes(Vec<Nl80211Iftype>),
-    Features(Nl80211Features),
+    FeatureFlags(Nl80211Features),
     ExtFeatures(Vec<Nl80211ExtFeature>),
-    InterfaceCombination(Vec<Nl80211IfaceComb>),
+    InterfaceCombinations(Vec<Nl80211IfaceComb>),
     HtCapabilityMask(Ieee80211HtCapabilityMask),
     TxFrameTypes(Vec<Nl80211IftypeFrameType>),
     RxFrameTypes(Vec<Nl80211IftypeFrameType>),
@@ -1299,24 +1299,24 @@ impl Nla for Nl80211Attr {
             }
             Self::WiphyAntennaAvailTx(_) => NL80211_ATTR_WIPHY_ANTENNA_AVAIL_TX,
             Self::WiphyAntennaAvailRx(_) => NL80211_ATTR_WIPHY_ANTENNA_AVAIL_RX,
-            Self::ApProbeRespOffload(_) => NL80211_ATTR_PROBE_RESP_OFFLOAD,
+            Self::ProbeRespOffload(_) => NL80211_ATTR_PROBE_RESP_OFFLOAD,
             Self::WiphyAntennaTx(_) => NL80211_ATTR_WIPHY_ANTENNA_TX,
             Self::WiphyAntennaRx(_) => NL80211_ATTR_WIPHY_ANTENNA_RX,
             Self::SupportedIftypes(_) => NL80211_ATTR_SUPPORTED_IFTYPES,
             Self::WiphyBands(_) => NL80211_ATTR_WIPHY_BANDS,
             Self::SplitWiphyDump => NL80211_ATTR_SPLIT_WIPHY_DUMP,
-            Self::SupportedCommand(_) => NL80211_ATTR_SUPPORTED_COMMANDS,
+            Self::SupportedCommands(_) => NL80211_ATTR_SUPPORTED_COMMANDS,
             Self::MaxRemainOnChannelDuration(_) => {
                 NL80211_ATTR_MAX_REMAIN_ON_CHANNEL_DURATION
             }
             Self::OffchannelTxOk => NL80211_ATTR_OFFCHANNEL_TX_OK,
-            Self::WowlanTriggersSupport(_) => {
+            Self::WowlanTriggersSupported(_) => {
                 NL80211_ATTR_WOWLAN_TRIGGERS_SUPPORTED
             }
             Self::SoftwareIftypes(_) => NL80211_ATTR_SOFTWARE_IFTYPES,
-            Self::Features(_) => NL80211_ATTR_FEATURE_FLAGS,
+            Self::FeatureFlags(_) => NL80211_ATTR_FEATURE_FLAGS,
             Self::ExtFeatures(_) => NL80211_ATTR_EXT_FEATURES,
-            Self::InterfaceCombination(_) => {
+            Self::InterfaceCombinations(_) => {
                 NL80211_ATTR_INTERFACE_COMBINATIONS
             }
             Self::HtCapabilityMask(_) => NL80211_ATTR_HT_CAPABILITY_MASK,
@@ -1483,7 +1483,7 @@ impl Nla for Nl80211Attr {
             }
             Self::HiddenSsid(d) => append_u32(out, u32::from(*d)),
             Self::ApSettingsFlags(d) => append_u32(out, d.bits()),
-            Self::ApProbeRespOffload(d) => append_u32(out, d.bits()),
+            Self::ProbeRespOffload(d) => append_u32(out, d.bits()),
             Self::Use4Addr(d) => out.push(*d as u8),
             Self::ControlPortEthertype(d) => append_u16(out, d.value()),
             Self::SupportIbssRsn
@@ -1520,19 +1520,23 @@ impl Nla for Nl80211Attr {
             Self::SupportedIftypes(s) => s.as_slice().emit_nested(out)?,
             Self::WiphyBands(s) => s.as_slice().emit_nested(out)?,
             Self::SplitWiphyDump => (),
-            Self::SupportedCommand(s) => {
+            Self::SupportedCommands(s) => {
                 Nl80211Commands::from(s).as_slice().emit_nested(out)?
             }
             Self::MaxRemainOnChannelDuration(d) => append_u32(out, *d),
-            Self::WowlanTriggersSupport(s) => s.as_slice().emit_nested(out)?,
+            Self::WowlanTriggersSupported(s) => {
+                s.as_slice().emit_nested(out)?
+            }
             Self::SoftwareIftypes(s) => {
                 Nl80211Iftypes::from(s).as_slice().emit_nested(out)?
             }
-            Self::Features(d) => out.extend_from_slice(&d.bits().to_ne_bytes()),
+            Self::FeatureFlags(d) => {
+                out.extend_from_slice(&d.bits().to_ne_bytes())
+            }
             Self::ExtFeatures(s) => {
                 Nl80211ExtFeatures::from(s).emit_nested(out)?
             }
-            Self::InterfaceCombination(s) => s.as_slice().emit_nested(out)?,
+            Self::InterfaceCombinations(s) => s.as_slice().emit_nested(out)?,
             Self::HtCapabilityMask(s) => s.emit_nested(out)?,
             Self::TxFrameTypes(s) => s.as_slice().emit_nested(out)?,
             Self::RxFrameTypes(s) => s.as_slice().emit_nested(out)?,
@@ -2078,7 +2082,7 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 let err_msg = format!(
                     "Invalid NL80211_ATTR_PROBE_RESP_OFFLOAD value {payload:?}"
                 );
-                Self::ApProbeRespOffload(
+                Self::ProbeRespOffload(
                     Nl80211ProbeRespOffloadSupport::from_bits_retain(
                         parse_u32(payload).context(err_msg)?,
                     ),
@@ -2115,7 +2119,7 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
             }
             NL80211_ATTR_SPLIT_WIPHY_DUMP => Self::SplitWiphyDump,
             NL80211_ATTR_SUPPORTED_COMMANDS => {
-                Self::SupportedCommand(Nl80211Commands::parse(payload)?.into())
+                Self::SupportedCommands(Nl80211Commands::parse(payload)?.into())
             }
             NL80211_ATTR_MAX_REMAIN_ON_CHANNEL_DURATION => {
                 let err_msg = format!(
@@ -2131,7 +2135,7 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 for nla in NlasIterator::new(payload)? {
                     nlas.push(Nl80211WowlanTriggerSupport::parse(&nla)?);
                 }
-                Self::WowlanTriggersSupport(nlas)
+                Self::WowlanTriggersSupported(nlas)
             }
             NL80211_ATTR_WOWLAN_TRIGGERS => Self::WowlanTriggers(
                 Vec::parse(buf)
@@ -2145,7 +2149,7 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 )?
                 .0,
             ),
-            NL80211_ATTR_FEATURE_FLAGS => Self::Features(
+            NL80211_ATTR_FEATURE_FLAGS => Self::FeatureFlags(
                 Nl80211Features::from_bits_retain(parse_u32(payload).context(
                     format!("Invalid NL80211_ATTR_FEATURE_FLAGS {payload:?}"),
                 )?),
@@ -2161,7 +2165,7 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                         index as u16,
                     )?);
                 }
-                Self::InterfaceCombination(nlas)
+                Self::InterfaceCombinations(nlas)
             }
             NL80211_ATTR_HT_CAPABILITY_MASK => Self::HtCapabilityMask(
                 Ieee80211HtCapabilityMask::parse(payload)?,
