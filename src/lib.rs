@@ -108,8 +108,8 @@ pub use self::{
         Ieee80211FtSubelement,
     },
     iface::{
-        Nl80211IfaceComb, Nl80211IfaceCombAttribute, Nl80211IfaceCombLimit,
-        Nl80211IfaceCombLimitAttribute, Nl80211Iftype,
+        Nl80211IfaceComb, Nl80211IfaceCombAttr, Nl80211IfaceLimit,
+        Nl80211IfaceLimitAttr, Nl80211Iftype,
     },
     key::{Nl80211KeyAttr, Nl80211KeyDefaultType, Nl80211KeyType},
     message::Nl80211Message,

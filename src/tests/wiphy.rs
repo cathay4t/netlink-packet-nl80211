@@ -14,9 +14,9 @@ use crate::{
     Ieee80211VhtMcsInfo, Nl80211Attr, Nl80211Band, Nl80211BandInfo,
     Nl80211BandType, Nl80211BandTypes, Nl80211Command, Nl80211DfsState,
     Nl80211Features, Nl80211Frequency, Nl80211FrequencyInfo, Nl80211IfaceComb,
-    Nl80211IfaceCombAttribute, Nl80211IfaceCombLimit,
-    Nl80211IfaceCombLimitAttribute, Nl80211Iftype, Nl80211IftypeExtCapa,
-    Nl80211IftypeFrameType, Nl80211Message, Nl80211TxqStats,
+    Nl80211IfaceCombAttr, Nl80211IfaceLimit, Nl80211IfaceLimitAttr,
+    Nl80211Iftype, Nl80211IftypeExtCapa, Nl80211IftypeFrameType,
+    Nl80211Message, Nl80211TxqStats,
 };
 
 // NL80211_ATTR_MAC_ADDRS of hwsim radio 0: the kernel nests the three
@@ -371,19 +371,18 @@ fn test_captured_wiphy_interface_combinations() {
         0x08, 0x00, 0x02, 0x00, 0x02, 0x08, 0x00, 0x00, 0x08, 0x00, 0x05, 0x00,
         0xef, 0x00, 0x00, 0x00, 0x08, 0x00, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00,
     ];
-    let limit = |index: u16, max: u32, iftypes: Vec<Nl80211Iftype>| {
-        Nl80211IfaceCombLimit {
+    let limit =
+        |index: u16, max: u32, iftypes: Vec<Nl80211Iftype>| Nl80211IfaceLimit {
             index,
             attributes: vec![
-                Nl80211IfaceCombLimitAttribute::Max(max),
-                Nl80211IfaceCombLimitAttribute::Iftypes(iftypes),
+                Nl80211IfaceLimitAttr::Max(max),
+                Nl80211IfaceLimitAttr::Iftypes(iftypes),
             ],
-        }
-    };
+        };
     let expected = Nl80211Attr::InterfaceCombinations(vec![Nl80211IfaceComb {
         index: 0,
         attributes: vec![
-            Nl80211IfaceCombAttribute::Limits(vec![
+            Nl80211IfaceCombAttr::Limits(vec![
                 limit(0, 1, vec![Nl80211Iftype::Adhoc]),
                 limit(
                     1,
@@ -398,10 +397,10 @@ fn test_captured_wiphy_interface_combinations() {
                 ),
                 limit(2, 1, vec![Nl80211Iftype::P2pDevice]),
             ]),
-            Nl80211IfaceCombAttribute::NumChannels(1),
-            Nl80211IfaceCombAttribute::Maxnum(2050),
-            Nl80211IfaceCombAttribute::RadarDetectWidths(0xef),
-            Nl80211IfaceCombAttribute::RadarDetectRegins(0),
+            Nl80211IfaceCombAttr::NumChannels(1),
+            Nl80211IfaceCombAttr::Maxnum(2050),
+            Nl80211IfaceCombAttr::RadarDetectWidths(0xef),
+            Nl80211IfaceCombAttr::RadarDetectRegions(0),
         ],
     }]);
     assert_eq!(

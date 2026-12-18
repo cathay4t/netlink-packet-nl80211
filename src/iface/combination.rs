@@ -20,7 +20,7 @@ const NL80211_IFACE_COMB_BI_MIN_GCD: u16 = 7;
 #[non_exhaustive]
 pub struct Nl80211IfaceComb {
     pub index: u16,
-    pub attributes: Vec<Nl80211IfaceCombAttribute>,
+    pub attributes: Vec<Nl80211IfaceCombAttr>,
 }
 
 impl Nla for Nl80211IfaceComb {
@@ -44,7 +44,7 @@ impl<'a> ParseableParametrized<NlaBuffer<'a>, u16> for Nl80211IfaceComb {
         );
         let mut attributes = Vec::new();
         for nla in NlasIterator::new(payload).context(err_msg.clone())? {
-            attributes.push(Nl80211IfaceCombAttribute::parse(&nla)?);
+            attributes.push(Nl80211IfaceCombAttr::parse(&nla)?);
         }
         Ok(Self { index, attributes })
     }
@@ -52,28 +52,28 @@ impl<'a> ParseableParametrized<NlaBuffer<'a>, u16> for Nl80211IfaceComb {
 
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
-pub enum Nl80211IfaceCombAttribute {
-    Limits(Vec<Nl80211IfaceCombLimit>),
+pub enum Nl80211IfaceCombAttr {
+    Limits(Vec<Nl80211IfaceLimit>),
     Maxnum(u32),
-    StaApiBiMatch,
+    StaApBiMatch,
     NumChannels(u32),
     RadarDetectWidths(u32),
-    RadarDetectRegins(u32),
+    RadarDetectRegions(u32),
     BiMinGcd(u32),
     Other(DefaultNla),
 }
 
-impl Nla for Nl80211IfaceCombAttribute {
+impl Nla for Nl80211IfaceCombAttr {
     fn kind(&self) -> u16 {
         match self {
             Self::Limits(_) => NL80211_IFACE_COMB_LIMITS,
             Self::Maxnum(_) => NL80211_IFACE_COMB_MAXNUM,
-            Self::StaApiBiMatch => NL80211_IFACE_COMB_STA_AP_BI_MATCH,
+            Self::StaApBiMatch => NL80211_IFACE_COMB_STA_AP_BI_MATCH,
             Self::NumChannels(_) => NL80211_IFACE_COMB_NUM_CHANNELS,
             Self::RadarDetectWidths(_) => {
                 NL80211_IFACE_COMB_RADAR_DETECT_WIDTHS
             }
-            Self::RadarDetectRegins(_) => {
+            Self::RadarDetectRegions(_) => {
                 NL80211_IFACE_COMB_RADAR_DETECT_REGIONS
             }
             Self::BiMinGcd(_) => NL80211_IFACE_COMB_BI_MIN_GCD,
@@ -86,9 +86,9 @@ impl Nla for Nl80211IfaceCombAttribute {
             Self::Maxnum(d)
             | Self::NumChannels(d)
             | Self::RadarDetectWidths(d)
-            | Self::RadarDetectRegins(d)
+            | Self::RadarDetectRegions(d)
             | Self::BiMinGcd(d) => append_u32(out, *d),
-            Self::StaApiBiMatch => (),
+            Self::StaApBiMatch => (),
             Self::Limits(v) => v.as_slice().emit_nested(out)?,
             Self::Other(attr) => append_bytes(out, attr.value()),
         }
@@ -96,7 +96,7 @@ impl Nla for Nl80211IfaceCombAttribute {
     }
 }
 
-impl<'a> Parseable<NlaBuffer<'a>> for Nl80211IfaceCombAttribute {
+impl<'a> Parseable<NlaBuffer<'a>> for Nl80211IfaceCombAttr {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
         Ok(match buf.kind_bare() {
@@ -108,7 +108,7 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211IfaceCombAttribute {
                     .context(err_msg.clone())?
                     .enumerate()
                 {
-                    nlas.push(Nl80211IfaceCombLimit::parse_with_param(
+                    nlas.push(Nl80211IfaceLimit::parse_with_param(
                         &nla,
                         index as u16,
                     )?);
@@ -120,7 +120,7 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211IfaceCombAttribute {
                     "Invalid NL80211_IFACE_COMB_MAXNUM {payload:?}"
                 ))?)
             }
-            NL80211_IFACE_COMB_STA_AP_BI_MATCH => Self::StaApiBiMatch,
+            NL80211_IFACE_COMB_STA_AP_BI_MATCH => Self::StaApBiMatch,
             NL80211_IFACE_COMB_NUM_CHANNELS => {
                 Self::NumChannels(parse_u32(payload).context(format!(
                     "Invalid NL80211_IFACE_COMB_NUM_CHANNELS {payload:?}"
@@ -133,10 +133,12 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211IfaceCombAttribute {
                 ))?)
             }
             NL80211_IFACE_COMB_RADAR_DETECT_REGIONS => {
-                Self::RadarDetectRegins(parse_u32(payload).context(format!(
-                    "Invalid NL80211_IFACE_COMB_RADAR_DETECT_REGIONS \
-                     {payload:?}"
-                ))?)
+                Self::RadarDetectRegions(parse_u32(payload).context(
+                    format!(
+                        "Invalid NL80211_IFACE_COMB_RADAR_DETECT_REGIONS \
+                         {payload:?}"
+                    ),
+                )?)
             }
             NL80211_IFACE_COMB_BI_MIN_GCD => {
                 Self::BiMinGcd(parse_u32(payload).context(format!(
@@ -152,12 +154,12 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211IfaceCombAttribute {
 
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
-pub struct Nl80211IfaceCombLimit {
+pub struct Nl80211IfaceLimit {
     pub index: u16,
-    pub attributes: Vec<Nl80211IfaceCombLimitAttribute>,
+    pub attributes: Vec<Nl80211IfaceLimitAttr>,
 }
 
-impl Nla for Nl80211IfaceCombLimit {
+impl Nla for Nl80211IfaceLimit {
     fn kind(&self) -> u16 {
         self.index + 1
     }
@@ -167,7 +169,7 @@ impl Nla for Nl80211IfaceCombLimit {
     }
 }
 
-impl<'a> ParseableParametrized<NlaBuffer<'a>, u16> for Nl80211IfaceCombLimit {
+impl<'a> ParseableParametrized<NlaBuffer<'a>, u16> for Nl80211IfaceLimit {
     fn parse_with_param(
         buf: &NlaBuffer<'a>,
         index: u16,
@@ -176,7 +178,7 @@ impl<'a> ParseableParametrized<NlaBuffer<'a>, u16> for Nl80211IfaceCombLimit {
         let err_msg = format!("Invalid NL80211_IFACE_COMB_LIMITS {payload:?}");
         let mut attributes = Vec::new();
         for nla in NlasIterator::new(payload).context(err_msg.clone())? {
-            attributes.push(Nl80211IfaceCombLimitAttribute::parse(&nla)?);
+            attributes.push(Nl80211IfaceLimitAttr::parse(&nla)?);
         }
         Ok(Self { index, attributes })
     }
@@ -187,13 +189,13 @@ const NL80211_IFACE_LIMIT_TYPES: u16 = 2;
 
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
-pub enum Nl80211IfaceCombLimitAttribute {
+pub enum Nl80211IfaceLimitAttr {
     Max(u32),
     Iftypes(Vec<Nl80211Iftype>),
     Other(DefaultNla),
 }
 
-impl Nla for Nl80211IfaceCombLimitAttribute {
+impl Nla for Nl80211IfaceLimitAttr {
     fn kind(&self) -> u16 {
         match self {
             Self::Max(_) => NL80211_IFACE_LIMIT_MAX,
@@ -214,7 +216,7 @@ impl Nla for Nl80211IfaceCombLimitAttribute {
     }
 }
 
-impl<'a> Parseable<NlaBuffer<'a>> for Nl80211IfaceCombLimitAttribute {
+impl<'a> Parseable<NlaBuffer<'a>> for Nl80211IfaceLimitAttr {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
         Ok(match buf.kind_bare() {
