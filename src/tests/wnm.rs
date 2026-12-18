@@ -6,7 +6,7 @@ use crate::{
     Ieee80211ActionFrame, Ieee80211ActionFrameBtmRequest,
     Ieee80211ActionFrameBtmResponse, Ieee80211BssTerminationDuration,
     Ieee80211BtmRequest, Ieee80211BtmRequestMode, Ieee80211BtmResponse,
-    Ieee80211OperatingClass,
+    Ieee80211BtmStatusCode, Ieee80211OperatingClass,
 };
 
 const AP: [u8; 6] = [0x02, 0x00, 0x00, 0x00, 0x00, 0x00];
@@ -180,11 +180,8 @@ fn test_parse_btm_response_accept() {
         0x00, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x90, 0x01,
         0x0a, 0x08, 0x01, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00,
     ];
-    let expected = Ieee80211BtmResponse::new(
-        1,
-        Ieee80211BtmResponse::STATUS_ACCEPT,
-        Some(AP),
-    );
+    let expected =
+        Ieee80211BtmResponse::new(1, Ieee80211BtmStatusCode::Accept, Some(AP));
     let parsed = Ieee80211ActionFrame::parse(&raw).unwrap();
     let Ieee80211ActionFrame::BtmResponse(frame) = &parsed else {
         panic!("unexpected variant: {parsed:?}");
@@ -205,7 +202,7 @@ fn test_parse_btm_response_reject() {
     ];
     let expected = Ieee80211BtmResponse::new(
         1,
-        Ieee80211BtmResponse::STATUS_REJECT_UNSPECIFIED,
+        Ieee80211BtmStatusCode::RejectUnspecified,
         None,
     );
     let parsed = Ieee80211ActionFrame::parse(&raw).unwrap();
@@ -218,18 +215,49 @@ fn test_parse_btm_response_reject() {
 
     // An accepting response must name the target BSS.
     let mut accept = raw[26..].to_vec();
-    accept[1] = Ieee80211BtmResponse::STATUS_ACCEPT;
+    accept[1] = u8::from(Ieee80211BtmStatusCode::Accept);
     assert!(Ieee80211BtmResponse::parse(&accept).is_err());
     let accept =
-        Ieee80211BtmResponse::new(1, Ieee80211BtmResponse::STATUS_ACCEPT, None);
+        Ieee80211BtmResponse::new(1, Ieee80211BtmStatusCode::Accept, None);
     assert_eq!(emit_err(&accept), EncodeErrorKind::InvalidValue);
     // A rejecting one must not.
     let reject = Ieee80211BtmResponse::new(
         1,
-        Ieee80211BtmResponse::STATUS_REJECT_UNSPECIFIED,
+        Ieee80211BtmStatusCode::RejectUnspecified,
         Some(AP),
     );
     assert_eq!(emit_err(&reject), EncodeErrorKind::InvalidValue);
+}
+
+// Captured as above, while hostapd sent `BSS_TM_REQ <sta> pref=1
+// dialog_token=7`: the request sets the Preferred Candidate List Included
+// bit but lists no candidate, so wpa_supplicant rejects it with BTM status
+// code 7.
+#[test]
+fn test_parse_btm_response_no_suitable_candidates() {
+    let raw = vec![
+        0xd0, 0x00, 0x3a, 0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00,
+        0x00, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
+        0x0a, 0x08, 0x07, 0x07, 0x00,
+    ];
+    let expected = Ieee80211BtmResponse::new(
+        7,
+        Ieee80211BtmStatusCode::RejectNoSuitableCandidates,
+        None,
+    );
+    let parsed = Ieee80211ActionFrame::parse(&raw).unwrap();
+    let Ieee80211ActionFrame::BtmResponse(frame) = &parsed else {
+        panic!("unexpected variant: {parsed:?}");
+    };
+    assert_eq!(frame.response, expected);
+    assert_eq!(emit(&parsed), raw);
+
+    // A reserved status code is kept.
+    let mut reserved = raw[26..].to_vec();
+    reserved[1] = 9;
+    let response = Ieee80211BtmResponse::parse(&reserved).unwrap();
+    assert_eq!(response.status, Ieee80211BtmStatusCode::Other(9));
+    assert_eq!(emit(&response), reserved);
 }
 
 // The response wpa_supplicant sent to the request of
@@ -251,7 +279,7 @@ fn test_parse_btm_response_candidates() {
     };
     let resp = &frame.response;
     assert_eq!(resp.dialog_token, 5);
-    assert_eq!(resp.status, Ieee80211BtmResponse::STATUS_ACCEPT);
+    assert_eq!(resp.status, Ieee80211BtmStatusCode::Accept);
     assert_eq!(resp.bss_termination_delay, 0);
     assert_eq!(resp.target_bssid, Some(AP));
     assert_eq!(resp.elements.len(), 1);

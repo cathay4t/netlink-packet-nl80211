@@ -15,7 +15,10 @@ pub use self::{
         Ieee80211ActionFrameBtmRequest, Ieee80211BtmRequest,
         Ieee80211BtmRequestMode,
     },
-    btm_response::{Ieee80211ActionFrameBtmResponse, Ieee80211BtmResponse},
+    btm_response::{
+        Ieee80211ActionFrameBtmResponse, Ieee80211BtmResponse,
+        Ieee80211BtmStatusCode,
+    },
     main::Ieee80211ActionFrame,
     neighbor_report_request::{
         Ieee80211ActionFrameNeighborReportRequest,
