@@ -37,10 +37,8 @@ use netlink_packet_core::{
 };
 
 use crate::{
-    bytes::emit_indexed_array,
+    bytes::{emit_indexed_array, parse_indexed_array},
     mac::ETH_ALEN,
-    scan::{Nla80211ScanFreqNlas, Nla80211ScanSsidNlas},
-    wiphy::Nl80211Commands,
     Ieee80211AkmSuite, Ieee80211CapabilityInfo, Ieee80211CipherSuite,
     Ieee80211ElementHeCap, Ieee80211ElementHtCap, Ieee80211ElementVhtCap,
     Ieee80211ExtendedCapability, Ieee80211FrameType, Ieee80211HtCapabilityMask,
@@ -97,71 +95,6 @@ fn parse_akm_suites(
             ))
         })
         .collect())
-}
-
-struct MacAddressNlas(Vec<MacAddressNla>);
-
-impl std::ops::Deref for MacAddressNlas {
-    type Target = Vec<MacAddressNla>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-
-impl From<&Vec<[u8; ETH_ALEN]>> for MacAddressNlas {
-    fn from(macs: &Vec<[u8; ETH_ALEN]>) -> Self {
-        let mut nlas = Vec::new();
-        // The kernel and hostapd number the entries from 1.
-        for (i, mac) in macs.iter().enumerate() {
-            let nla = MacAddressNla {
-                index: (i + 1) as u16,
-                mac: *mac,
-            };
-            nlas.push(nla);
-        }
-        MacAddressNlas(nlas)
-    }
-}
-
-impl From<MacAddressNlas> for Vec<[u8; ETH_ALEN]> {
-    fn from(macs: MacAddressNlas) -> Self {
-        let mut macs = macs;
-        macs.0.drain(..).map(|c| c.mac).collect()
-    }
-}
-
-impl MacAddressNlas {
-    pub fn parse(payload: &[u8]) -> Result<Self, DecodeError> {
-        let mut macs: Vec<MacAddressNla> = Vec::new();
-        for (index, nla) in NlasIterator::new(payload)?.enumerate() {
-            let mac = parse_mac(nla.value()).context(format!(
-                "Invalid NL80211_ATTR_MAC_ADDRS entry {:?}",
-                nla.value()
-            ))?;
-            macs.push(MacAddressNla {
-                index: index as u16,
-                mac,
-            });
-        }
-        Ok(Self(macs))
-    }
-}
-
-struct MacAddressNla {
-    index: u16,
-    mac: [u8; ETH_ALEN],
-}
-
-impl Nla for MacAddressNla {
-    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
-        out.extend_from_slice(&self.mac);
-        Ok(())
-    }
-
-    fn kind(&self) -> u16 {
-        self.index
-    }
 }
 
 const NL80211_ATTR_REG_RULE_FLAGS: u16 = 1;
@@ -1391,9 +1324,8 @@ impl Nla for Nl80211Attr {
             Self::Wdev(d) => append_u64(out, *d),
             Self::Iftype(d) => append_u32(out, (*d).into()),
             Self::Mac(s) | Self::MacMask(s) => out.extend_from_slice(s),
-            Self::MacAddrs(s) => {
-                MacAddressNlas::from(s).as_slice().emit_nested(out)?
-            }
+            // Like the kernel and hostapd, number the addresses from 1.
+            Self::MacAddrs(s) => emit_indexed_array(out, s, 1, 0)?,
             Self::ApIsolate(enabled) => out.push(u8::from(*enabled)),
             Self::AclPolicy(policy) => append_u32(out, (*policy).into()),
             Self::RegAlpha2(country) => {
@@ -1477,9 +1409,8 @@ impl Nla for Nl80211Attr {
             Self::SupportedIftypes(s) => s.as_slice().emit_nested(out)?,
             Self::WiphyBands(s) => s.as_slice().emit_nested(out)?,
             Self::SplitWiphyDump => (),
-            Self::SupportedCommands(s) => {
-                Nl80211Commands::from(s).as_slice().emit_nested(out)?
-            }
+            // Like the kernel, number the commands from 1.
+            Self::SupportedCommands(s) => emit_indexed_array(out, s, 1, 0)?,
             Self::MaxRemainOnChannelDuration(d) => append_u32(out, *d),
             Self::WowlanTriggersSupported(s) => {
                 s.as_slice().emit_nested(out)?
@@ -1512,13 +1443,12 @@ impl Nla for Nl80211Attr {
             | Self::MeasurementDuration(d) => append_u16(out, *d),
             Self::Bands(v) => v.emit_nested(out)?,
             Self::Bss(v) => v.as_slice().emit_nested(out)?,
-            Self::ScanSsids(v) => {
-                Nla80211ScanSsidNlas::from(v).as_slice().emit_nested(out)?
-            }
+            // The kernel ignores the entry numbers. Like wpa_supplicant,
+            // number the SSIDs from 1.
+            Self::ScanSsids(v) => emit_indexed_array(out, v, 1, 0)?,
             Self::ScanFlags(v) => v.emit_nested(out)?,
-            Self::ScanFrequencies(v) => {
-                Nla80211ScanFreqNlas::from(v).as_slice().emit_nested(out)?
-            }
+            // Like the kernel, number the frequencies from 0.
+            Self::ScanFrequencies(v) => emit_indexed_array(out, v, 0, 0)?,
             // The kernel ignores the entry numbers. Like wpa_supplicant,
             // number match sets and scan plans from 1 and flag them as
             // nested. The kernel (net-detect in NL80211_CMD_GET_WOWLAN)
@@ -1647,9 +1577,10 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                     .into());
                 })
             }
-            NL80211_ATTR_MAC_ADDRS => {
-                Self::MacAddrs(MacAddressNlas::parse(payload)?.into())
-            }
+            NL80211_ATTR_MAC_ADDRS => Self::MacAddrs(
+                parse_indexed_array(payload, parse_mac)
+                    .context("Invalid NL80211_ATTR_MAC_ADDRS")?,
+            ),
             // SET_BSS carries a u8 that cfg80211 reads as `!!value`. The
             // NL80211_ATTR_BSS_PARAM nest of wiphy dumps reuses the type as
             // a flag.
@@ -2087,9 +2018,12 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 Self::WiphyBands(nlas)
             }
             NL80211_ATTR_SPLIT_WIPHY_DUMP => Self::SplitWiphyDump,
-            NL80211_ATTR_SUPPORTED_COMMANDS => {
-                Self::SupportedCommands(Nl80211Commands::parse(payload)?.into())
-            }
+            NL80211_ATTR_SUPPORTED_COMMANDS => Self::SupportedCommands(
+                parse_indexed_array(payload, |v| {
+                    Ok(Nl80211Command::from(parse_u32(v)? as u8))
+                })
+                .context("Invalid NL80211_ATTR_SUPPORTED_COMMANDS")?,
+            ),
             NL80211_ATTR_MAX_REMAIN_ON_CHANNEL_DURATION => {
                 let err_msg = format!(
                     "Invalid NL80211_ATTR_MAX_REMAIN_ON_CHANNEL_DURATION \
@@ -2222,7 +2156,10 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 // Each child NLA holds SSID octets verbatim, IEEE 802.11
                 // does not require the SSID to be valid UTF-8, converting
                 // it to a string must not fail the whole message.
-                Self::ScanSsids(Nla80211ScanSsidNlas::parse(payload)?.ssids())
+                Self::ScanSsids(
+                    parse_indexed_array(payload, |v| Ok(Nl80211Ssid::from(v)))
+                        .context("Invalid NL80211_ATTR_SCAN_SSIDS")?,
+                )
             }
             NL80211_ATTR_SCAN_FLAGS => {
                 Self::ScanFlags(Nl80211ScanFlags::parse(payload)?)
@@ -2248,7 +2185,8 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 Self::SchedScanDelay(parse_u32(payload).context(err_msg)?)
             }
             NL80211_ATTR_SCAN_FREQUENCIES => Self::ScanFrequencies(
-                Nla80211ScanFreqNlas::parse(payload)?.into(),
+                parse_indexed_array(payload, parse_u32)
+                    .context("Invalid NL80211_ATTR_SCAN_FREQUENCIES")?,
             ),
             NL80211_ATTR_SCHED_SCAN_MATCH => {
                 let mut nlas = Vec::new();

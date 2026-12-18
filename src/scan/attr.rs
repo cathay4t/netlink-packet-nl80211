@@ -1,76 +1,12 @@
 // SPDX-License-Identifier: MIT
 
 use netlink_packet_core::{
-    append_bytes, append_u32, parse_u32, DecodeError, EmitWriter, Emitable,
-    EncodeError, ErrorContext, Nla, NlasIterator, Parseable,
+    append_u32, parse_u32, DecodeError, EmitWriter, Emitable, EncodeError,
+    ErrorContext, Parseable,
 };
 
 #[cfg(doc)]
 use crate::Nl80211Attr;
-use crate::Nl80211Ssid;
-
-#[derive(Debug, Clone)]
-pub(crate) struct Nla80211ScanSsidNla {
-    index: u16,
-    ssid: Nl80211Ssid,
-}
-
-impl Nla for Nla80211ScanSsidNla {
-    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
-        append_bytes(out, self.ssid.as_bytes());
-        Ok(())
-    }
-
-    fn kind(&self) -> u16 {
-        // Linux kernel has no check on this value, but iw `scan.c`
-        // index start from 1.
-        self.index + 1
-    }
-}
-
-pub(crate) struct Nla80211ScanSsidNlas(Vec<Nla80211ScanSsidNla>);
-
-impl std::ops::Deref for Nla80211ScanSsidNlas {
-    type Target = Vec<Nla80211ScanSsidNla>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-
-impl From<&Vec<Nl80211Ssid>> for Nla80211ScanSsidNlas {
-    fn from(ssids: &Vec<Nl80211Ssid>) -> Self {
-        let mut nlas = Vec::new();
-        for (i, ssid) in ssids.iter().enumerate() {
-            let nla = Nla80211ScanSsidNla {
-                index: i as u16,
-                ssid: ssid.clone(),
-            };
-            nlas.push(nla);
-        }
-        Nla80211ScanSsidNlas(nlas)
-    }
-}
-
-impl Nla80211ScanSsidNlas {
-    pub(crate) fn parse(payload: &[u8]) -> Result<Self, DecodeError> {
-        let mut ssids: Vec<Nla80211ScanSsidNla> = Vec::new();
-        for (index, nla) in NlasIterator::new(payload)
-            .context("Invalid NL80211_ATTR_SCAN_SSIDS")?
-            .enumerate()
-        {
-            ssids.push(Nla80211ScanSsidNla {
-                index: index as u16,
-                ssid: Nl80211Ssid::from(nla.value()),
-            });
-        }
-        Ok(Self(ssids))
-    }
-
-    pub(crate) fn ssids(&self) -> Vec<Nl80211Ssid> {
-        self.0.iter().map(|nla| nla.ssid.clone()).collect()
-    }
-}
 
 bitflags::bitflags! {
     /// Scan request control flags
@@ -170,72 +106,5 @@ impl Emitable for Nl80211ScanFlags {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u32(out, self.bits());
         Ok(())
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Nla80211ScanFreqNla {
-    index: u16,
-    freq: u32,
-}
-
-impl Nla for Nla80211ScanFreqNla {
-    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
-        append_u32(out, self.freq);
-        Ok(())
-    }
-
-    fn kind(&self) -> u16 {
-        self.index
-    }
-}
-
-pub(crate) struct Nla80211ScanFreqNlas(Vec<Nla80211ScanFreqNla>);
-
-impl std::ops::Deref for Nla80211ScanFreqNlas {
-    type Target = Vec<Nla80211ScanFreqNla>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-
-impl From<&Vec<u32>> for Nla80211ScanFreqNlas {
-    fn from(freqs: &Vec<u32>) -> Self {
-        let mut nlas = Vec::new();
-        for (i, freq) in freqs.iter().enumerate() {
-            let nla = Nla80211ScanFreqNla {
-                index: i as u16,
-                freq: *freq,
-            };
-            nlas.push(nla);
-        }
-        Nla80211ScanFreqNlas(nlas)
-    }
-}
-
-impl From<Nla80211ScanFreqNlas> for Vec<u32> {
-    fn from(freqs: Nla80211ScanFreqNlas) -> Self {
-        let mut freqs = freqs;
-        freqs.0.drain(..).map(|c| c.freq).collect()
-    }
-}
-
-impl Nla80211ScanFreqNlas {
-    pub(crate) fn parse(payload: &[u8]) -> Result<Self, DecodeError> {
-        let mut freqs: Vec<Nla80211ScanFreqNla> = Vec::new();
-        for (index, nla) in NlasIterator::new(payload)
-            .context("Invalid NL80211_ATTR_SCAN_FREQUENCIES")?
-            .enumerate()
-        {
-            let freq = parse_u32(nla.value()).context(format!(
-                "Invalid NL80211_ATTR_SCAN_FREQUENCIES: {nla:?}"
-            ))?;
-            freqs.push(Nla80211ScanFreqNla {
-                index: index as u16,
-                freq,
-            });
-        }
-        Ok(Self(freqs))
     }
 }

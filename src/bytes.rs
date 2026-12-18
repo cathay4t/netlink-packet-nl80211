@@ -2,7 +2,7 @@
 
 use netlink_packet_core::{
     DecodeError, EmitSink, EmitWriter, Emitable, EncodeError, Nla,
-    NLA_TYPE_MASK,
+    NlasIterator, NLA_TYPE_MASK,
 };
 
 pub(crate) fn append_u16<S: EmitSink + ?Sized>(out: &mut S, value: u16) {
@@ -83,6 +83,20 @@ impl<T: Nla> IndexedEntry for [T] {
     }
 }
 
+impl IndexedEntry for u32 {
+    fn emit_entry(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        append_u32(out, *self);
+        Ok(())
+    }
+}
+
+impl<const N: usize> IndexedEntry for [u8; N] {
+    fn emit_entry(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        out.extend_from_slice(self);
+        Ok(())
+    }
+}
+
 struct IndexedNla<'a, V: ?Sized> {
     kind: u16,
     value: &'a V,
@@ -122,4 +136,15 @@ pub(crate) fn emit_indexed_array<'a, V: IndexedEntry + ?Sized + 'a>(
         .emit_nested(out)?;
     }
     Ok(())
+}
+
+/// Parses the entry values of an indexed array, see [`emit_indexed_array`].
+/// The entry numbers are not kept.
+pub(crate) fn parse_indexed_array<T>(
+    payload: &[u8],
+    parse: impl Fn(&[u8]) -> Result<T, DecodeError>,
+) -> Result<Vec<T>, DecodeError> {
+    NlasIterator::new(payload)?
+        .map(|nla| parse(nla.value()))
+        .collect()
 }

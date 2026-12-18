@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: MIT
 
 mod band;
-mod command;
 mod wowlan;
 
-pub(crate) use self::command::Nl80211Commands;
 pub use self::{
     band::{
         Nl80211Band, Nl80211BandAttr, Nl80211BandIftypeAttr,

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: MIT
 
+use netlink_packet_core::{EmitWriter, EncodeError};
+
+use crate::bytes::IndexedEntry;
+
 /// IEEE 802.11 SSID octets.
 ///
 /// SSIDs are arbitrary binary strings. [`as_str`](Self::as_str) provides a
@@ -54,6 +58,14 @@ impl From<&str> for Nl80211Ssid {
 impl From<Nl80211Ssid> for Vec<u8> {
     fn from(value: Nl80211Ssid) -> Self {
         value.0
+    }
+}
+
+// An entry of NL80211_ATTR_SCAN_SSIDS.
+impl IndexedEntry for Nl80211Ssid {
+    fn emit_entry(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        out.extend_from_slice(&self.0);
+        Ok(())
     }
 }
 

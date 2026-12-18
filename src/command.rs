@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: MIT
 
+use netlink_packet_core::{EmitWriter, EncodeError};
+
+use crate::bytes::{append_u32, IndexedEntry};
+
 const NL80211_CMD_GET_WIPHY: u8 = 1;
 const NL80211_CMD_SET_WIPHY: u8 = 2;
 const NL80211_CMD_NEW_WIPHY: u8 = 3;
@@ -711,5 +715,13 @@ impl From<Nl80211Command> for u8 {
             }
             Nl80211Command::Other(d) => d,
         }
+    }
+}
+
+// An entry of NL80211_ATTR_SUPPORTED_COMMANDS.
+impl IndexedEntry for Nl80211Command {
+    fn emit_entry(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        append_u32(out, u8::from(*self).into());
+        Ok(())
     }
 }
