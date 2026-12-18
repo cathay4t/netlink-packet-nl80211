@@ -57,8 +57,8 @@ pub use self::{
     channel::Nl80211ChannelWidth,
     command::Nl80211Command,
     connect::{
-        Nl80211AuthType, Nl80211ExternalAuthAction, Nl80211UseMfp,
-        Nl80211WpaVersions,
+        Nl80211AuthType, Nl80211ExternalAuthAction, Nl80211TimeoutReason,
+        Nl80211UseMfp, Nl80211WpaVersions,
     },
     cqm::{Nl80211CqmAttr, Nl80211CqmRssiThresholdEvent},
     eapol::{

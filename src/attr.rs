@@ -51,8 +51,8 @@ use crate::{
     Nl80211InterfaceTypes, Nl80211KeyAttr, Nl80211MloLink, Nl80211RekeyData,
     Nl80211ScanFlags, Nl80211SchedScanMatch, Nl80211SchedScanPlan, Nl80211Ssid,
     Nl80211StationFlagUpdate, Nl80211StationFlags, Nl80211StationInfo,
-    Nl80211SurveyInfo, Nl80211TransmitQueueStat, Nl80211UseMfp,
-    Nl80211WowlanTriggersSupport, Nl80211WpaVersions,
+    Nl80211SurveyInfo, Nl80211TimeoutReason, Nl80211TransmitQueueStat,
+    Nl80211UseMfp, Nl80211WowlanTriggersSupport, Nl80211WpaVersions,
 };
 
 fn parse_cipher_suites(
@@ -977,8 +977,8 @@ pub enum Nl80211Attr {
     /// Flag indicating that the operation timed out
     /// (`NL80211_ATTR_TIMED_OUT`).
     TimedOut,
-    /// Reason for an operation timeout (`NL80211_ATTR_TIMEOUT_REASON`).
-    TimeoutReason(u32),
+    /// Why a connection attempt timed out (`NL80211_ATTR_TIMEOUT_REASON`).
+    TimeoutReason(Nl80211TimeoutReason),
     /// Whether management frame protection (IEEE 802.11w) is used for the
     /// connection. Mandatory for WPA3.
     UseMfp(Nl80211UseMfp),
@@ -1316,7 +1316,6 @@ impl Nla for Nl80211Attr {
             | Self::TransmitQueueQuantum(d)
             | Self::SchedScanInterval(d)
             | Self::SchedScanDelay(d)
-            | Self::TimeoutReason(d)
             | Self::PmkLifetime(d)
             | Self::VendorId(d)
             | Self::VendorSubcmd(d) => append_u32(out, *d),
@@ -1454,6 +1453,7 @@ impl Nla for Nl80211Attr {
             }
             Self::VendorData(v) => out.extend_from_slice(v),
             Self::AuthType(d) => append_u32(out, u32::from(*d)),
+            Self::TimeoutReason(d) => append_u32(out, u32::from(*d)),
             Self::UseMfp(d) => append_u32(out, u32::from(*d)),
             Self::WpaVersions(d) => append_u32(out, d.bits()),
             Self::ReasonCode(d) => append_u16(out, u16::from(*d)),
@@ -2233,7 +2233,9 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 let err_msg = format!(
                     "Invalid NL80211_ATTR_TIMEOUT_REASON value {payload:?}"
                 );
-                Self::TimeoutReason(parse_u32(payload).context(err_msg)?)
+                Self::TimeoutReason(Nl80211TimeoutReason::from(
+                    parse_u32(payload).context(err_msg)?,
+                ))
             }
             NL80211_ATTR_USE_MFP => {
                 let err_msg =

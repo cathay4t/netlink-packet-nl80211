@@ -167,3 +167,52 @@ impl From<Nl80211ExternalAuthAction> for u32 {
         }
     }
 }
+
+/// Why a connection attempt timed out, as carried by
+/// `NL80211_ATTR_TIMEOUT_REASON` in a failed `NL80211_CMD_CONNECT` event.
+///
+/// Mirrors the kernel `enum nl80211_timeout_reason`.
+#[derive(Debug, PartialEq, Eq, Clone, Copy, Default)]
+#[non_exhaustive]
+pub enum Nl80211TimeoutReason {
+    /// The reason is not specified, e.g. the kernel found no matching BSS.
+    #[default]
+    Unspecified,
+    /// Scanning for the AP timed out.
+    Scan,
+    /// Authentication timed out.
+    Auth,
+    /// Association timed out.
+    Assoc,
+    /// Any other / kernel-version-specific value.
+    Other(u32),
+}
+
+const NL80211_TIMEOUT_UNSPECIFIED: u32 = 0;
+const NL80211_TIMEOUT_SCAN: u32 = 1;
+const NL80211_TIMEOUT_AUTH: u32 = 2;
+const NL80211_TIMEOUT_ASSOC: u32 = 3;
+
+impl From<u32> for Nl80211TimeoutReason {
+    fn from(d: u32) -> Self {
+        match d {
+            NL80211_TIMEOUT_UNSPECIFIED => Self::Unspecified,
+            NL80211_TIMEOUT_SCAN => Self::Scan,
+            NL80211_TIMEOUT_AUTH => Self::Auth,
+            NL80211_TIMEOUT_ASSOC => Self::Assoc,
+            _ => Self::Other(d),
+        }
+    }
+}
+
+impl From<Nl80211TimeoutReason> for u32 {
+    fn from(v: Nl80211TimeoutReason) -> u32 {
+        match v {
+            Nl80211TimeoutReason::Unspecified => NL80211_TIMEOUT_UNSPECIFIED,
+            Nl80211TimeoutReason::Scan => NL80211_TIMEOUT_SCAN,
+            Nl80211TimeoutReason::Auth => NL80211_TIMEOUT_AUTH,
+            Nl80211TimeoutReason::Assoc => NL80211_TIMEOUT_ASSOC,
+            Nl80211TimeoutReason::Other(d) => d,
+        }
+    }
+}
