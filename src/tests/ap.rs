@@ -15,7 +15,7 @@ use crate::{
     Ieee80211HtTransmitBeamformingCaps, Ieee80211HtTxParameter,
     Ieee80211VhtCapInfo, Ieee80211VhtMcsInfo, Nl80211AclPolicy, Nl80211Attr,
     Nl80211AuthType, Nl80211Command, Nl80211HiddenSsid, Nl80211Iftype,
-    Nl80211Ssid, Nl80211StationFlagUpdate, Nl80211StationFlags,
+    Nl80211Ssid, Nl80211StaFlagUpdate, Nl80211StaFlags,
 };
 
 fn emit(attr: &Nl80211Attr) -> Vec<u8> {
@@ -343,10 +343,9 @@ fn test_captured_new_station_request() {
     assert!(attrs.contains(&Nl80211Attr::StaCapability(
         Ieee80211CapabilityInfo::empty()
     )));
-    let update = Nl80211StationFlagUpdate {
-        mask: Nl80211StationFlags::Authenticated
-            | Nl80211StationFlags::Associated,
-        set: Nl80211StationFlags::empty(),
+    let update = Nl80211StaFlagUpdate {
+        mask: Nl80211StaFlags::Authenticated | Nl80211StaFlags::Associated,
+        set: Nl80211StaFlags::empty(),
     };
     assert!(attrs.contains(&Nl80211Attr::StaFlags2(update.clone())));
 }
@@ -382,10 +381,10 @@ fn test_captured_set_station_request() {
             | Ieee80211CapabilityInfo::ShortSlotTime
     )));
     assert!(attrs.contains(&Nl80211Attr::StaSupportedRates(rates.clone())));
-    let flags = Nl80211StationFlags::ShortPreamble
-        | Nl80211StationFlags::Authenticated
-        | Nl80211StationFlags::Associated;
-    let update = Nl80211StationFlagUpdate {
+    let flags = Nl80211StaFlags::ShortPreamble
+        | Nl80211StaFlags::Authenticated
+        | Nl80211StaFlags::Associated;
+    let update = Nl80211StaFlagUpdate {
         mask: flags,
         set: flags,
     };

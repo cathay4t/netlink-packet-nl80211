@@ -59,11 +59,11 @@ const NL80211_STA_INFO_CONNECTED_TO_AS: u16 = 43;
 
 /// Station information
 ///
-/// These attribute types are used with [`Nl80211Attr::StationInfo`]
+/// These attribute types are used with [`Nl80211Attr::StaInfo`]
 /// when getting information about a station.
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
-pub enum Nl80211StationInfo {
+pub enum Nl80211StaInfo {
     /// Time since last activity (msecs)
     InactiveTime(u32),
     /// Total transmitted bytes (MPDU length)
@@ -106,11 +106,11 @@ pub enum Nl80211StationInfo {
     /// Peer link state for the station (see [`Nl80211PeerLinkState`])
     PeerLinkState(Nl80211PeerLinkState),
     /// Current station's view of BSS,
-    BssParam(Vec<Nl80211StationBssParam>),
+    BssParam(Vec<Nl80211StaBssParam>),
     /// Time since the station is last connected
     ConnectedTime(u32),
-    /// Contains a [Nl80211StationFlagUpdate]
-    StationFlags(Nl80211StationFlagUpdate),
+    /// Contains a [Nl80211StaFlagUpdate]
+    StaFlags(Nl80211StaFlagUpdate),
     /// Timing offset with respect to this station
     TimingOffset(i64),
     /// Local mesh station link-specific power mode
@@ -123,7 +123,7 @@ pub enum Nl80211StationInfo {
     /// signal strength attributes (dBm)
     ChainSignal(Vec<i8>),
     /// Per-chain signal strength average. Same format as
-    /// [`Nl80211StationInfo::ChainSignal`]
+    /// [`Nl80211StaInfo::ChainSignal`]
     ChainSignalAvg(Vec<i8>),
     /// Expected throughput considering also the 802.11 header (kbps)
     ExpectedThroughput(u32),
@@ -160,79 +160,67 @@ pub enum Nl80211StationInfo {
     Other(DefaultNla),
 }
 
-impl Nla for Nl80211StationInfo {
+impl Nla for Nl80211StaInfo {
     fn kind(&self) -> u16 {
         match self {
-            Nl80211StationInfo::InactiveTime(_) => {
-                NL80211_STA_INFO_INACTIVE_TIME
-            }
-            Nl80211StationInfo::TxBytes(_) => NL80211_STA_INFO_TX_BYTES,
-            Nl80211StationInfo::RxBytes(_) => NL80211_STA_INFO_RX_BYTES,
-            Nl80211StationInfo::TxBytes64(_) => NL80211_STA_INFO_TX_BYTES64,
-            Nl80211StationInfo::RxBytes64(_) => NL80211_STA_INFO_RX_BYTES64,
-            Nl80211StationInfo::Signal(_) => NL80211_STA_INFO_SIGNAL,
-            Nl80211StationInfo::SignalAvg(_) => NL80211_STA_INFO_SIGNAL_AVG,
-            Nl80211StationInfo::TxBitrate(_) => NL80211_STA_INFO_TX_BITRATE,
-            Nl80211StationInfo::RxBitrate(_) => NL80211_STA_INFO_RX_BITRATE,
-            Nl80211StationInfo::TxPackets(_) => NL80211_STA_INFO_TX_PACKETS,
-            Nl80211StationInfo::RxPackets(_) => NL80211_STA_INFO_RX_PACKETS,
-            Nl80211StationInfo::RxMpdus(_) => NL80211_STA_INFO_RX_MPDUS,
-            Nl80211StationInfo::TxRetries(_) => NL80211_STA_INFO_TX_RETRIES,
-            Nl80211StationInfo::TxFailed(_) => NL80211_STA_INFO_TX_FAILED,
-            Nl80211StationInfo::RxDropMisc(_) => NL80211_STA_INFO_RX_DROP_MISC,
-            Nl80211StationInfo::FcsErrorCount(_) => {
+            Nl80211StaInfo::InactiveTime(_) => NL80211_STA_INFO_INACTIVE_TIME,
+            Nl80211StaInfo::TxBytes(_) => NL80211_STA_INFO_TX_BYTES,
+            Nl80211StaInfo::RxBytes(_) => NL80211_STA_INFO_RX_BYTES,
+            Nl80211StaInfo::TxBytes64(_) => NL80211_STA_INFO_TX_BYTES64,
+            Nl80211StaInfo::RxBytes64(_) => NL80211_STA_INFO_RX_BYTES64,
+            Nl80211StaInfo::Signal(_) => NL80211_STA_INFO_SIGNAL,
+            Nl80211StaInfo::SignalAvg(_) => NL80211_STA_INFO_SIGNAL_AVG,
+            Nl80211StaInfo::TxBitrate(_) => NL80211_STA_INFO_TX_BITRATE,
+            Nl80211StaInfo::RxBitrate(_) => NL80211_STA_INFO_RX_BITRATE,
+            Nl80211StaInfo::TxPackets(_) => NL80211_STA_INFO_TX_PACKETS,
+            Nl80211StaInfo::RxPackets(_) => NL80211_STA_INFO_RX_PACKETS,
+            Nl80211StaInfo::RxMpdus(_) => NL80211_STA_INFO_RX_MPDUS,
+            Nl80211StaInfo::TxRetries(_) => NL80211_STA_INFO_TX_RETRIES,
+            Nl80211StaInfo::TxFailed(_) => NL80211_STA_INFO_TX_FAILED,
+            Nl80211StaInfo::RxDropMisc(_) => NL80211_STA_INFO_RX_DROP_MISC,
+            Nl80211StaInfo::FcsErrorCount(_) => {
                 NL80211_STA_INFO_FCS_ERROR_COUNT
             }
-            Nl80211StationInfo::Llid(_) => NL80211_STA_INFO_LLID,
-            Nl80211StationInfo::Plid(_) => NL80211_STA_INFO_PLID,
-            Nl80211StationInfo::PeerLinkState(_) => {
-                NL80211_STA_INFO_PLINK_STATE
-            }
-            Nl80211StationInfo::BssParam(_) => {
+            Nl80211StaInfo::Llid(_) => NL80211_STA_INFO_LLID,
+            Nl80211StaInfo::Plid(_) => NL80211_STA_INFO_PLID,
+            Nl80211StaInfo::PeerLinkState(_) => NL80211_STA_INFO_PLINK_STATE,
+            Nl80211StaInfo::BssParam(_) => {
                 NL80211_STA_INFO_BSS_PARAM | NLA_F_NESTED
             }
-            Nl80211StationInfo::ConnectedTime(_) => {
-                NL80211_STA_INFO_CONNECTED_TIME
-            }
-            Nl80211StationInfo::StationFlags(_) => NL80211_STA_INFO_STA_FLAGS,
-            Nl80211StationInfo::TimingOffset(_) => NL80211_STA_INFO_T_OFFSET,
-            Nl80211StationInfo::LocalPowerMode(_) => NL80211_STA_INFO_LOCAL_PM,
-            Nl80211StationInfo::PeerPowerMode(_) => NL80211_STA_INFO_PEER_PM,
-            Nl80211StationInfo::NonPeerPowerMode(_) => {
-                NL80211_STA_INFO_NONPEER_PM
-            }
-            Nl80211StationInfo::ChainSignal(_) => NL80211_STA_INFO_CHAIN_SIGNAL,
-            Nl80211StationInfo::ChainSignalAvg(_) => {
+            Nl80211StaInfo::ConnectedTime(_) => NL80211_STA_INFO_CONNECTED_TIME,
+            Nl80211StaInfo::StaFlags(_) => NL80211_STA_INFO_STA_FLAGS,
+            Nl80211StaInfo::TimingOffset(_) => NL80211_STA_INFO_T_OFFSET,
+            Nl80211StaInfo::LocalPowerMode(_) => NL80211_STA_INFO_LOCAL_PM,
+            Nl80211StaInfo::PeerPowerMode(_) => NL80211_STA_INFO_PEER_PM,
+            Nl80211StaInfo::NonPeerPowerMode(_) => NL80211_STA_INFO_NONPEER_PM,
+            Nl80211StaInfo::ChainSignal(_) => NL80211_STA_INFO_CHAIN_SIGNAL,
+            Nl80211StaInfo::ChainSignalAvg(_) => {
                 NL80211_STA_INFO_CHAIN_SIGNAL_AVG
             }
-            Nl80211StationInfo::ExpectedThroughput(_) => {
+            Nl80211StaInfo::ExpectedThroughput(_) => {
                 NL80211_STA_INFO_EXPECTED_THROUGHPUT
             }
-            Nl80211StationInfo::BeaconRx(_) => NL80211_STA_INFO_BEACON_RX,
-            Nl80211StationInfo::BeaconSignalAvg(_) => {
+            Nl80211StaInfo::BeaconRx(_) => NL80211_STA_INFO_BEACON_RX,
+            Nl80211StaInfo::BeaconSignalAvg(_) => {
                 NL80211_STA_INFO_BEACON_SIGNAL_AVG
             }
-            Nl80211StationInfo::BeaconLoss(_) => NL80211_STA_INFO_BEACON_LOSS,
-            Nl80211StationInfo::TidStats(_) => NL80211_STA_INFO_TID_STATS,
-            Nl80211StationInfo::TxDuration(_) => NL80211_STA_INFO_TX_DURATION,
-            Nl80211StationInfo::RxDuration(_) => NL80211_STA_INFO_RX_DURATION,
-            Nl80211StationInfo::AckSignal(_) => NL80211_STA_INFO_ACK_SIGNAL,
-            Nl80211StationInfo::AckSignalAvg(_) => {
-                NL80211_STA_INFO_ACK_SIGNAL_AVG
-            }
-            Nl80211StationInfo::ConnectedToGate(_) => {
+            Nl80211StaInfo::BeaconLoss(_) => NL80211_STA_INFO_BEACON_LOSS,
+            Nl80211StaInfo::TidStats(_) => NL80211_STA_INFO_TID_STATS,
+            Nl80211StaInfo::TxDuration(_) => NL80211_STA_INFO_TX_DURATION,
+            Nl80211StaInfo::RxDuration(_) => NL80211_STA_INFO_RX_DURATION,
+            Nl80211StaInfo::AckSignal(_) => NL80211_STA_INFO_ACK_SIGNAL,
+            Nl80211StaInfo::AckSignalAvg(_) => NL80211_STA_INFO_ACK_SIGNAL_AVG,
+            Nl80211StaInfo::ConnectedToGate(_) => {
                 NL80211_STA_INFO_CONNECTED_TO_GATE
             }
-            Nl80211StationInfo::AirtimeWeight(_) => {
-                NL80211_STA_INFO_AIRTIME_WEIGHT
-            }
-            Nl80211StationInfo::AirtimeLinkMetric(_) => {
+            Nl80211StaInfo::AirtimeWeight(_) => NL80211_STA_INFO_AIRTIME_WEIGHT,
+            Nl80211StaInfo::AirtimeLinkMetric(_) => {
                 NL80211_STA_INFO_AIRTIME_LINK_METRIC
             }
-            Nl80211StationInfo::AssociationAtBoottime(_) => {
+            Nl80211StaInfo::AssociationAtBoottime(_) => {
                 NL80211_STA_INFO_ASSOC_AT_BOOTTIME
             }
-            Nl80211StationInfo::ConnectedToAuthServer(_) => {
+            Nl80211StaInfo::ConnectedToAuthServer(_) => {
                 NL80211_STA_INFO_CONNECTED_TO_AS
             }
             Self::Other(attr) => attr.kind(),
@@ -241,65 +229,63 @@ impl Nla for Nl80211StationInfo {
 
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
-            Nl80211StationInfo::Signal(d)
-            | Nl80211StationInfo::SignalAvg(d)
-            | Nl80211StationInfo::BeaconSignalAvg(d)
-            | Nl80211StationInfo::AckSignal(d)
-            | Nl80211StationInfo::AckSignalAvg(d) => append_u8(out, *d as u8),
-            Nl80211StationInfo::Llid(d)
-            | Nl80211StationInfo::Plid(d)
-            | Nl80211StationInfo::AirtimeWeight(d)
-            | Nl80211StationInfo::AirtimeLinkMetric(d) => append_u16(out, *d),
-            Nl80211StationInfo::InactiveTime(d)
-            | Nl80211StationInfo::TxBytes(d)
-            | Nl80211StationInfo::RxBytes(d)
-            | Nl80211StationInfo::TxPackets(d)
-            | Nl80211StationInfo::RxPackets(d)
-            | Nl80211StationInfo::RxMpdus(d)
-            | Nl80211StationInfo::TxRetries(d)
-            | Nl80211StationInfo::TxFailed(d)
-            | Nl80211StationInfo::FcsErrorCount(d)
-            | Nl80211StationInfo::ConnectedTime(d)
-            | Nl80211StationInfo::ExpectedThroughput(d)
-            | Nl80211StationInfo::BeaconLoss(d) => append_u32(out, *d),
-            Nl80211StationInfo::TxBytes64(d)
-            | Nl80211StationInfo::RxBytes64(d)
-            | Nl80211StationInfo::RxDropMisc(d)
-            | Nl80211StationInfo::BeaconRx(d)
-            | Nl80211StationInfo::TxDuration(d)
-            | Nl80211StationInfo::RxDuration(d)
-            | Nl80211StationInfo::AssociationAtBoottime(d) => {
-                append_u64(out, *d)
-            }
-            Nl80211StationInfo::TimingOffset(d) => append_i64(out, *d),
-            Nl80211StationInfo::TxBitrate(nlas)
-            | Nl80211StationInfo::RxBitrate(nlas) => {
+            Nl80211StaInfo::Signal(d)
+            | Nl80211StaInfo::SignalAvg(d)
+            | Nl80211StaInfo::BeaconSignalAvg(d)
+            | Nl80211StaInfo::AckSignal(d)
+            | Nl80211StaInfo::AckSignalAvg(d) => append_u8(out, *d as u8),
+            Nl80211StaInfo::Llid(d)
+            | Nl80211StaInfo::Plid(d)
+            | Nl80211StaInfo::AirtimeWeight(d)
+            | Nl80211StaInfo::AirtimeLinkMetric(d) => append_u16(out, *d),
+            Nl80211StaInfo::InactiveTime(d)
+            | Nl80211StaInfo::TxBytes(d)
+            | Nl80211StaInfo::RxBytes(d)
+            | Nl80211StaInfo::TxPackets(d)
+            | Nl80211StaInfo::RxPackets(d)
+            | Nl80211StaInfo::RxMpdus(d)
+            | Nl80211StaInfo::TxRetries(d)
+            | Nl80211StaInfo::TxFailed(d)
+            | Nl80211StaInfo::FcsErrorCount(d)
+            | Nl80211StaInfo::ConnectedTime(d)
+            | Nl80211StaInfo::ExpectedThroughput(d)
+            | Nl80211StaInfo::BeaconLoss(d) => append_u32(out, *d),
+            Nl80211StaInfo::TxBytes64(d)
+            | Nl80211StaInfo::RxBytes64(d)
+            | Nl80211StaInfo::RxDropMisc(d)
+            | Nl80211StaInfo::BeaconRx(d)
+            | Nl80211StaInfo::TxDuration(d)
+            | Nl80211StaInfo::RxDuration(d)
+            | Nl80211StaInfo::AssociationAtBoottime(d) => append_u64(out, *d),
+            Nl80211StaInfo::TimingOffset(d) => append_i64(out, *d),
+            Nl80211StaInfo::TxBitrate(nlas)
+            | Nl80211StaInfo::RxBitrate(nlas) => {
                 nlas.as_slice().emit_nested(out)?
             }
-            Nl80211StationInfo::PeerLinkState(d) => append_u8(out, (*d).into()),
-            Nl80211StationInfo::BssParam(nlas) => {
+            Nl80211StaInfo::PeerLinkState(d) => append_u8(out, (*d).into()),
+            Nl80211StaInfo::BssParam(nlas) => {
                 nlas.as_slice().emit_nested(out)?
             }
-            Nl80211StationInfo::StationFlags(d) => {
+            Nl80211StaInfo::StaFlags(d) => {
                 append_u32(out, d.mask.bits());
                 append_u32(out, d.set.bits());
             }
-            Nl80211StationInfo::LocalPowerMode(d)
-            | Nl80211StationInfo::PeerPowerMode(d)
-            | Nl80211StationInfo::NonPeerPowerMode(d) => {
+            Nl80211StaInfo::LocalPowerMode(d)
+            | Nl80211StaInfo::PeerPowerMode(d)
+            | Nl80211StaInfo::NonPeerPowerMode(d) => {
                 append_u32(out, (*d).into())
             }
-            Nl80211StationInfo::ChainSignal(d)
-            | Nl80211StationInfo::ChainSignalAvg(d) => {
+            Nl80211StaInfo::ChainSignal(d)
+            | Nl80211StaInfo::ChainSignalAvg(d) => {
                 for signal in d {
                     append_u8(out, *signal as u8);
                 }
             }
-            Nl80211StationInfo::TidStats(nlas) => {
+            Nl80211StaInfo::TidStats(nlas) => {
                 nlas.as_slice().emit_nested(out)?
             }
-            Nl80211StationInfo::ConnectedToGate(d)
-            | Nl80211StationInfo::ConnectedToAuthServer(d) => {
+            Nl80211StaInfo::ConnectedToGate(d)
+            | Nl80211StaInfo::ConnectedToAuthServer(d) => {
                 append_u8(out, (*d).into())
             }
             Self::Other(attr) => append_bytes(out, attr.value()),
@@ -308,7 +294,7 @@ impl Nla for Nl80211StationInfo {
     }
 }
 
-impl<'a> Parseable<NlaBuffer<'a>> for Nl80211StationInfo {
+impl<'a> Parseable<NlaBuffer<'a>> for Nl80211StaInfo {
     fn parse(
         buf: &NlaBuffer<'a>,
     ) -> Result<Self, netlink_packet_core::DecodeError> {
@@ -423,7 +409,7 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211StationInfo {
                     NlasIterator::new(payload).context(err_msg.clone())?
                 {
                     nlas.push(
-                        Nl80211StationBssParam::parse(&nla)
+                        Nl80211StaBssParam::parse(&nla)
                             .context(err_msg.clone())?,
                     );
                 }
@@ -436,16 +422,16 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211StationInfo {
                 Self::ConnectedTime(parse_u32(payload).context(err_msg)?)
             }
             NL80211_STA_INFO_STA_FLAGS => {
-                Self::StationFlags(if payload.len() == 8 {
+                Self::StaFlags(if payload.len() == 8 {
                     let err_msg = format!(
                         "Invalid NL80211_STA_INFO_STA_FLAGS value {payload:?}"
                     );
                     let mask =
                         parse_u32(&payload[0..4]).context(err_msg.clone())?;
                     let set = parse_u32(&payload[4..8]).context(err_msg)?;
-                    Nl80211StationFlagUpdate {
-                        mask: Nl80211StationFlags::from_bits_retain(mask),
-                        set: Nl80211StationFlags::from_bits_retain(set),
+                    Nl80211StaFlagUpdate {
+                        mask: Nl80211StaFlags::from_bits_retain(mask),
+                        set: Nl80211StaFlags::from_bits_retain(set),
                     }
                 } else {
                     return Err(format!(
@@ -709,11 +695,11 @@ const NL80211_STA_BSS_PARAM_BEACON_INTERVAL: u16 = 5;
 
 /// BSS information collected by station
 ///
-/// These attribute types are used with [`Nl80211StationInfo::BssParam`]
+/// These attribute types are used with [`Nl80211StaInfo::BssParam`]
 /// when getting information about the bitrate of a station.
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
-pub enum Nl80211StationBssParam {
+pub enum Nl80211StaBssParam {
     CtsProtection,
     ShortPreamble,
     ShortSlotTime,
@@ -724,7 +710,7 @@ pub enum Nl80211StationBssParam {
     Other(DefaultNla),
 }
 
-impl Nla for Nl80211StationBssParam {
+impl Nla for Nl80211StaBssParam {
     fn kind(&self) -> u16 {
         match self {
             Self::CtsProtection => NL80211_STA_BSS_PARAM_CTS_PROT,
@@ -748,7 +734,7 @@ impl Nla for Nl80211StationBssParam {
     }
 }
 
-impl<'a> Parseable<NlaBuffer<'a>> for Nl80211StationBssParam {
+impl<'a> Parseable<NlaBuffer<'a>> for Nl80211StaBssParam {
     fn parse(
         buf: &NlaBuffer<'a>,
     ) -> Result<Self, netlink_packet_core::DecodeError> {
@@ -779,11 +765,11 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211StationBssParam {
 }
 
 #[derive(Debug, PartialEq, Eq, Clone)]
-pub struct Nl80211StationFlagUpdate {
+pub struct Nl80211StaFlagUpdate {
     /// Mask of station flags to set
-    pub mask: Nl80211StationFlags,
+    pub mask: Nl80211StaFlags,
     /// Which values to set them to
-    pub set: Nl80211StationFlags,
+    pub set: Nl80211StaFlags,
 }
 
 const NL80211_STA_FLAG_AUTHORIZED: u32 = 1 << 1;
@@ -800,7 +786,7 @@ bitflags::bitflags! {
     /// what to use
     #[derive(Debug, Default, PartialEq, Eq, Clone, Copy)]
     #[non_exhaustive]
-    pub struct Nl80211StationFlags: u32 {
+    pub struct Nl80211StaFlags: u32 {
         /// Station is authorized (802.1X)
         const Authorized = NL80211_STA_FLAG_AUTHORIZED;
         /// Station is capable of receiving frames with short barker preamble
@@ -826,7 +812,7 @@ bitflags::bitflags! {
     }
 }
 
-impl std::fmt::Display for Nl80211StationFlags {
+impl std::fmt::Display for Nl80211StaFlags {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match *self {
             Self::Authorized => write!(f, "AUTHORIZED"),

@@ -52,10 +52,10 @@ use crate::{
     Nl80211IftypeExtCapas, Nl80211IftypeFrameType, Nl80211Iftypes,
     Nl80211KeyAttr, Nl80211MloLink, Nl80211ProbeRespOffloadSupport,
     Nl80211RekeyData, Nl80211ScanFlags, Nl80211SchedScanMatch,
-    Nl80211SchedScanPlan, Nl80211Ssid, Nl80211StationFlagUpdate,
-    Nl80211StationFlags, Nl80211StationInfo, Nl80211SurveyInfo,
-    Nl80211TimeoutReason, Nl80211TxqStats, Nl80211UseMfp, Nl80211WowlanTrigger,
-    Nl80211WowlanTriggerSupport, Nl80211WpaVersions,
+    Nl80211SchedScanPlan, Nl80211Ssid, Nl80211StaFlagUpdate, Nl80211StaFlags,
+    Nl80211StaInfo, Nl80211SurveyInfo, Nl80211TimeoutReason, Nl80211TxqStats,
+    Nl80211UseMfp, Nl80211WowlanTrigger, Nl80211WowlanTriggerSupport,
+    Nl80211WpaVersions,
 };
 
 fn parse_cipher_suites(
@@ -905,7 +905,7 @@ pub enum Nl80211Attr {
     /// Station supported rates (`NL80211_ATTR_STA_SUPPORTED_RATES`).
     StaSupportedRates(Vec<u8>),
     /// Station flags mask/set (`NL80211_ATTR_STA_FLAGS2`).
-    StaFlags2(Nl80211StationFlagUpdate),
+    StaFlags2(Nl80211StaFlagUpdate),
     /// Capability Information field of the station
     /// (`NL80211_ATTR_STA_CAPABILITY`), as carried by its (Re)Association
     /// Request frame.
@@ -947,7 +947,7 @@ pub enum Nl80211Attr {
     /// Flags userspace sets on the access point it starts
     /// (`NL80211_ATTR_AP_SETTINGS_FLAGS`).
     ApSettingsFlags(Nl80211ApSettingsFlags),
-    StationInfo(Vec<Nl80211StationInfo>),
+    StaInfo(Vec<Nl80211StaInfo>),
     SurveyInfo(Vec<Nl80211SurveyInfo>),
     TxqStats(Vec<Nl80211TxqStats>),
     TxqLimit(u32),
@@ -1264,7 +1264,7 @@ impl Nla for Nl80211Attr {
             Self::ProbeResp(_) => NL80211_ATTR_PROBE_RESP,
             Self::InactivityTimeout(_) => NL80211_ATTR_INACTIVITY_TIMEOUT,
             Self::ApSettingsFlags(_) => NL80211_ATTR_AP_SETTINGS_FLAGS,
-            Self::StationInfo(_) => NL80211_ATTR_STA_INFO | NLA_F_NESTED,
+            Self::StaInfo(_) => NL80211_ATTR_STA_INFO | NLA_F_NESTED,
             Self::SurveyInfo(_) => NL80211_ATTR_SURVEY_INFO,
             Self::SurveyRadioStats => NL80211_ATTR_SURVEY_RADIO_STATS,
             Self::TxqStats(_) => NL80211_ATTR_TXQ_STATS,
@@ -1498,7 +1498,7 @@ impl Nla for Nl80211Attr {
             | Self::ControlPortEthertypeSupported => (),
             Self::WiphyChannelType(d) => append_u32(out, (*d).into()),
             Self::ChannelWidth(d) => append_u32(out, (*d).into()),
-            Self::StationInfo(nlas) => nlas.as_slice().emit_nested(out)?,
+            Self::StaInfo(nlas) => nlas.as_slice().emit_nested(out)?,
             Self::SurveyInfo(nlas) => nlas.as_slice().emit_nested(out)?,
             Self::TxqStats(nlas) => nlas.as_slice().emit_nested(out)?,
             Self::MloLinks(links) => links.as_slice().emit_nested(out)?,
@@ -1834,9 +1834,9 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 let mask =
                     parse_u32(&payload[0..4]).context(err_msg.clone())?;
                 let set = parse_u32(&payload[4..8]).context(err_msg)?;
-                Self::StaFlags2(Nl80211StationFlagUpdate {
-                    mask: Nl80211StationFlags::from_bits_retain(mask),
-                    set: Nl80211StationFlags::from_bits_retain(set),
+                Self::StaFlags2(Nl80211StaFlagUpdate {
+                    mask: Nl80211StaFlags::from_bits_retain(mask),
+                    set: Nl80211StaFlags::from_bits_retain(set),
                 })
             }
             NL80211_ATTR_STA_CAPABILITY => {
@@ -1897,11 +1897,10 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 let mut nlas = Vec::new();
                 for nla in NlasIterator::new(payload)? {
                     nlas.push(
-                        Nl80211StationInfo::parse(&nla)
-                            .context(err_msg.clone())?,
+                        Nl80211StaInfo::parse(&nla).context(err_msg.clone())?,
                     );
                 }
-                Self::StationInfo(nlas)
+                Self::StaInfo(nlas)
             }
             NL80211_ATTR_SURVEY_INFO => {
                 let err_msg = format!(

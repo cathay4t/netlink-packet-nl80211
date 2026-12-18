@@ -12,8 +12,7 @@ use netlink_packet_generic::GenlHeader;
 
 use crate::{
     Nl80211Attr, Nl80211Command, Nl80211Message, Nl80211RateInfo,
-    Nl80211StationBssParam, Nl80211StationFlagUpdate, Nl80211StationFlags,
-    Nl80211StationInfo,
+    Nl80211StaBssParam, Nl80211StaFlagUpdate, Nl80211StaFlags, Nl80211StaInfo,
 };
 
 // The NL80211_CMD_NEW_STATION event mac80211 sends when it adds a station:
@@ -34,7 +33,7 @@ fn test_captured_new_station_event() {
             Nl80211Attr::Wdev(0x2c_0000_0001),
             Nl80211Attr::Mac([0x02, 0x00, 0x00, 0x00, 0x00, 0x00]),
             Nl80211Attr::Generation(1),
-            Nl80211Attr::StationInfo(vec![]),
+            Nl80211Attr::StaInfo(vec![]),
         ],
     };
     let header = GenlHeader::parse(&raw[..4]).unwrap();
@@ -81,54 +80,54 @@ fn test_captured_del_station_sta_info() {
         0x05, 0x00, 0x1e, 0x00, 0xe2, 0x00, 0x00, 0x00,
     ];
     let expected = vec![
-        Nl80211StationInfo::ConnectedTime(11),
-        Nl80211StationInfo::InactiveTime(22),
-        Nl80211StationInfo::AssociationAtBoottime(242_624_239_500_365),
-        Nl80211StationInfo::RxBytes(28239),
-        Nl80211StationInfo::TxBytes(1433),
-        Nl80211StationInfo::RxBytes64(28239),
-        Nl80211StationInfo::TxBytes64(1433),
-        Nl80211StationInfo::RxDuration(0),
-        Nl80211StationInfo::TxDuration(0),
-        Nl80211StationInfo::Signal(-30),
-        Nl80211StationInfo::SignalAvg(-30),
-        Nl80211StationInfo::TxBitrate(vec![
+        Nl80211StaInfo::ConnectedTime(11),
+        Nl80211StaInfo::InactiveTime(22),
+        Nl80211StaInfo::AssociationAtBoottime(242_624_239_500_365),
+        Nl80211StaInfo::RxBytes(28239),
+        Nl80211StaInfo::TxBytes(1433),
+        Nl80211StaInfo::RxBytes64(28239),
+        Nl80211StaInfo::TxBytes64(1433),
+        Nl80211StaInfo::RxDuration(0),
+        Nl80211StaInfo::TxDuration(0),
+        Nl80211StaInfo::Signal(-30),
+        Nl80211StaInfo::SignalAvg(-30),
+        Nl80211StaInfo::TxBitrate(vec![
             Nl80211RateInfo::Bitrate32(130),
             Nl80211RateInfo::Bitrate(130),
             Nl80211RateInfo::Mcs(8),
         ]),
-        Nl80211StationInfo::RxBitrate(vec![
+        Nl80211StaInfo::RxBitrate(vec![
             Nl80211RateInfo::Bitrate32(10),
             Nl80211RateInfo::Bitrate(10),
         ]),
-        Nl80211StationInfo::RxPackets(237),
-        Nl80211StationInfo::TxPackets(17),
-        Nl80211StationInfo::TxRetries(0),
-        Nl80211StationInfo::TxFailed(0),
-        Nl80211StationInfo::ExpectedThroughput(9937),
-        Nl80211StationInfo::BeaconLoss(0),
-        Nl80211StationInfo::BssParam(vec![
-            Nl80211StationBssParam::ShortSlotTime,
-            Nl80211StationBssParam::DtimPeriod(2),
-            Nl80211StationBssParam::BeaconInterval(100),
+        Nl80211StaInfo::RxPackets(237),
+        Nl80211StaInfo::TxPackets(17),
+        Nl80211StaInfo::TxRetries(0),
+        Nl80211StaInfo::TxFailed(0),
+        Nl80211StaInfo::ExpectedThroughput(9937),
+        Nl80211StaInfo::BeaconLoss(0),
+        Nl80211StaInfo::BssParam(vec![
+            Nl80211StaBssParam::ShortSlotTime,
+            Nl80211StaBssParam::DtimPeriod(2),
+            Nl80211StaBssParam::BeaconInterval(100),
         ]),
-        Nl80211StationInfo::StationFlags(Nl80211StationFlagUpdate {
-            mask: Nl80211StationFlags::Authorized
-                | Nl80211StationFlags::ShortPreamble
-                | Nl80211StationFlags::Wme
-                | Nl80211StationFlags::Mfp
-                | Nl80211StationFlags::Authenticated
-                | Nl80211StationFlags::TdlsPeer
-                | Nl80211StationFlags::Associated,
-            set: Nl80211StationFlags::Wme,
+        Nl80211StaInfo::StaFlags(Nl80211StaFlagUpdate {
+            mask: Nl80211StaFlags::Authorized
+                | Nl80211StaFlags::ShortPreamble
+                | Nl80211StaFlags::Wme
+                | Nl80211StaFlags::Mfp
+                | Nl80211StaFlags::Authenticated
+                | Nl80211StaFlags::TdlsPeer
+                | Nl80211StaFlags::Associated,
+            set: Nl80211StaFlags::Wme,
         }),
-        Nl80211StationInfo::RxDropMisc(0),
-        Nl80211StationInfo::BeaconRx(111),
-        Nl80211StationInfo::BeaconSignalAvg(-30),
+        Nl80211StaInfo::RxDropMisc(0),
+        Nl80211StaInfo::BeaconRx(111),
+        Nl80211StaInfo::BeaconSignalAvg(-30),
     ];
-    let nlas: Vec<Nl80211StationInfo> = NlasIterator::new(&raw)
+    let nlas: Vec<Nl80211StaInfo> = NlasIterator::new(&raw)
         .unwrap()
-        .map(|nla| Nl80211StationInfo::parse(&nla).unwrap())
+        .map(|nla| Nl80211StaInfo::parse(&nla).unwrap())
         .collect();
     assert_eq!(nlas, expected);
     let mut buf = Vec::new();

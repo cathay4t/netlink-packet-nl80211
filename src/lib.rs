@@ -131,8 +131,8 @@ pub use self::{
     station::{
         Nl80211EhtGi, Nl80211EhtRuAllocation, Nl80211HeGi,
         Nl80211HeRuAllocation, Nl80211MeshPowerMode, Nl80211PeerLinkState,
-        Nl80211RateInfo, Nl80211StationBssParam, Nl80211StationFlagUpdate,
-        Nl80211StationFlags, Nl80211StationInfo,
+        Nl80211RateInfo, Nl80211StaBssParam, Nl80211StaFlagUpdate,
+        Nl80211StaFlags, Nl80211StaInfo,
     },
     stats::{NestedNl80211TidStats, Nl80211TidStats, Nl80211TxqStats},
     survey::Nl80211SurveyInfo,
