@@ -45,17 +45,17 @@ const NL80211_WOWLAN_TRIG_GTK_REKEY_FAILURE: u16 = 6;
 const NL80211_WOWLAN_TRIG_EAP_IDENT_REQUEST: u16 = 7;
 const NL80211_WOWLAN_TRIG_4WAY_HANDSHAKE: u16 = 8;
 const NL80211_WOWLAN_TRIG_RFKILL_RELEASE: u16 = 9;
-// const NL80211_WOWLAN_TRIG_WAKEUP_PKT_80211: u16 = 10;
-// const NL80211_WOWLAN_TRIG_WAKEUP_PKT_80211_LEN: u16 = 11;
-// const NL80211_WOWLAN_TRIG_WAKEUP_PKT_8023: u16 = 12;
-// const NL80211_WOWLAN_TRIG_WAKEUP_PKT_8023_LEN: u16 = 13;
+const NL80211_WOWLAN_TRIG_WAKEUP_PKT_80211: u16 = 10;
+const NL80211_WOWLAN_TRIG_WAKEUP_PKT_80211_LEN: u16 = 11;
+const NL80211_WOWLAN_TRIG_WAKEUP_PKT_8023: u16 = 12;
+const NL80211_WOWLAN_TRIG_WAKEUP_PKT_8023_LEN: u16 = 13;
 const NL80211_WOWLAN_TRIG_TCP_CONNECTION: u16 = 14;
-// const NL80211_WOWLAN_TRIG_WAKEUP_TCP_MATCH: u16 = 15;
-// const NL80211_WOWLAN_TRIG_WAKEUP_TCP_CONNLOST: u16 = 16;
-// const NL80211_WOWLAN_TRIG_WAKEUP_TCP_NOMORETOKENS: u16 = 17;
+const NL80211_WOWLAN_TRIG_WAKEUP_TCP_MATCH: u16 = 15;
+const NL80211_WOWLAN_TRIG_WAKEUP_TCP_CONNLOST: u16 = 16;
+const NL80211_WOWLAN_TRIG_WAKEUP_TCP_NOMORETOKENS: u16 = 17;
 const NL80211_WOWLAN_TRIG_NET_DETECT: u16 = 18;
 const NL80211_WOWLAN_TRIG_NET_DETECT_RESULTS: u16 = 19;
-// const NL80211_WOWLAN_TRIG_UNPROTECTED_DEAUTH_DISASSOC: u16 = 20;
+const NL80211_WOWLAN_TRIG_UNPROTECTED_DEAUTH_DISASSOC: u16 = 20;
 
 /// WoWLAN trigger of `NL80211_ATTR_WOWLAN_TRIGGERS`.
 ///
@@ -95,6 +95,31 @@ pub enum Nl80211WowlanTrigger {
     /// Wake up when rfkill is released (on devices that have rfkill in the
     /// device).
     RfkillRelease,
+    /// For wakeup reporting only, the 802.11 frame which caused the wakeup,
+    /// e.g. a deauthentication frame. The frame may be truncated,
+    /// [Nl80211WowlanTrigger::WakeupPkt80211Len] holds its original length.
+    WakeupPkt80211(Vec<u8>),
+    /// For wakeup reporting only, the original length of the frame of
+    /// [Nl80211WowlanTrigger::WakeupPkt80211], longer than it if the frame
+    /// was truncated.
+    WakeupPkt80211Len(u32),
+    /// For wakeup reporting only, the 802.3 frame which caused the wakeup,
+    /// e.g. a magic packet. The frame may be truncated,
+    /// [Nl80211WowlanTrigger::WakeupPkt8023Len] holds its original length.
+    WakeupPkt8023(Vec<u8>),
+    /// For wakeup reporting only, the original length of the frame of
+    /// [Nl80211WowlanTrigger::WakeupPkt8023], longer than it if the frame was
+    /// truncated.
+    WakeupPkt8023Len(u32),
+    /// For wakeup reporting only, the wakeup packet was received on the TCP
+    /// connection.
+    WakeupTcpMatch,
+    /// For wakeup reporting only, the TCP connection was lost or failed to be
+    /// established.
+    WakeupTcpConnLost,
+    /// For wakeup reporting only, the TCP connection ran out of tokens to use
+    /// for data to send to the service.
+    WakeupTcpNoMoreTokens,
     /// Wake up when a configured network is detected. Holds the same
     /// attributes as `NL80211_CMD_START_SCHED_SCAN`, specifying how the scan
     /// is performed (e.g. the interval, the channels to scan and the initial
@@ -105,6 +130,10 @@ pub enum Nl80211WowlanTrigger {
     /// wakeup. Empty when this information is not available, more than one
     /// element means that more than one match occurred.
     NetDetectResults(Vec<Nl80211WowlanNetDetectMatch>),
+    /// For wakeup reporting only, the wakeup was caused by an unprotected
+    /// deauthentication or disassociation frame while management frame
+    /// protection is in use.
+    UnprotectedDeauthDisassoc,
     Other(DefaultNla),
 }
 
@@ -121,8 +150,24 @@ impl Nla for Nl80211WowlanTrigger {
             Self::EapIdentRequest => NL80211_WOWLAN_TRIG_EAP_IDENT_REQUEST,
             Self::FourWayHandshake => NL80211_WOWLAN_TRIG_4WAY_HANDSHAKE,
             Self::RfkillRelease => NL80211_WOWLAN_TRIG_RFKILL_RELEASE,
+            Self::WakeupPkt80211(_) => NL80211_WOWLAN_TRIG_WAKEUP_PKT_80211,
+            Self::WakeupPkt80211Len(_) => {
+                NL80211_WOWLAN_TRIG_WAKEUP_PKT_80211_LEN
+            }
+            Self::WakeupPkt8023(_) => NL80211_WOWLAN_TRIG_WAKEUP_PKT_8023,
+            Self::WakeupPkt8023Len(_) => {
+                NL80211_WOWLAN_TRIG_WAKEUP_PKT_8023_LEN
+            }
+            Self::WakeupTcpMatch => NL80211_WOWLAN_TRIG_WAKEUP_TCP_MATCH,
+            Self::WakeupTcpConnLost => NL80211_WOWLAN_TRIG_WAKEUP_TCP_CONNLOST,
+            Self::WakeupTcpNoMoreTokens => {
+                NL80211_WOWLAN_TRIG_WAKEUP_TCP_NOMORETOKENS
+            }
             Self::NetDetect(_) => NL80211_WOWLAN_TRIG_NET_DETECT,
             Self::NetDetectResults(_) => NL80211_WOWLAN_TRIG_NET_DETECT_RESULTS,
+            Self::UnprotectedDeauthDisassoc => {
+                NL80211_WOWLAN_TRIG_UNPROTECTED_DEAUTH_DISASSOC
+            }
             Self::Other(attr) => attr.kind(),
         }
     }
@@ -135,13 +180,23 @@ impl Nla for Nl80211WowlanTrigger {
             | Self::GtkRekeyFailure
             | Self::EapIdentRequest
             | Self::FourWayHandshake
-            | Self::RfkillRelease => Ok(()),
+            | Self::RfkillRelease
+            | Self::WakeupTcpMatch
+            | Self::WakeupTcpConnLost
+            | Self::WakeupTcpNoMoreTokens
+            | Self::UnprotectedDeauthDisassoc => Ok(()),
             // Like the kernel, number the patterns from 1.
             Self::PktPattern(v) => {
                 emit_indexed(out, v.iter().map(|p| p.0.as_slice()), 1)
             }
-            Self::PktPatternIndex(d) => {
+            Self::PktPatternIndex(d)
+            | Self::WakeupPkt80211Len(d)
+            | Self::WakeupPkt8023Len(d) => {
                 append_u32(out, *d);
+                Ok(())
+            }
+            Self::WakeupPkt80211(v) | Self::WakeupPkt8023(v) => {
+                out.extend_from_slice(v);
                 Ok(())
             }
             Self::NetDetect(v) => v.as_slice().emit_nested(out),
@@ -179,6 +234,30 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211WowlanTrigger {
             NL80211_WOWLAN_TRIG_EAP_IDENT_REQUEST => Self::EapIdentRequest,
             NL80211_WOWLAN_TRIG_4WAY_HANDSHAKE => Self::FourWayHandshake,
             NL80211_WOWLAN_TRIG_RFKILL_RELEASE => Self::RfkillRelease,
+            NL80211_WOWLAN_TRIG_WAKEUP_PKT_80211 => {
+                Self::WakeupPkt80211(payload.to_vec())
+            }
+            NL80211_WOWLAN_TRIG_WAKEUP_PKT_80211_LEN => {
+                Self::WakeupPkt80211Len(parse_u32(payload).context(
+                    "invalid NL80211_WOWLAN_TRIG_WAKEUP_PKT_80211_LEN",
+                )?)
+            }
+            NL80211_WOWLAN_TRIG_WAKEUP_PKT_8023 => {
+                Self::WakeupPkt8023(payload.to_vec())
+            }
+            NL80211_WOWLAN_TRIG_WAKEUP_PKT_8023_LEN => {
+                Self::WakeupPkt8023Len(parse_u32(payload).context(
+                    "invalid NL80211_WOWLAN_TRIG_WAKEUP_PKT_8023_LEN",
+                )?)
+            }
+            NL80211_WOWLAN_TRIG_WAKEUP_TCP_MATCH => Self::WakeupTcpMatch,
+            NL80211_WOWLAN_TRIG_WAKEUP_TCP_CONNLOST => Self::WakeupTcpConnLost,
+            NL80211_WOWLAN_TRIG_WAKEUP_TCP_NOMORETOKENS => {
+                Self::WakeupTcpNoMoreTokens
+            }
+            NL80211_WOWLAN_TRIG_UNPROTECTED_DEAUTH_DISASSOC => {
+                Self::UnprotectedDeauthDisassoc
+            }
             NL80211_WOWLAN_TRIG_NET_DETECT => Self::NetDetect(
                 Vec::parse(buf)
                     .context("invalid NL80211_WOWLAN_TRIG_NET_DETECT")?,
