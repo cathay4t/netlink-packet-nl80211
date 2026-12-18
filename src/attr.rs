@@ -952,6 +952,7 @@ pub enum Nl80211Attr {
     TxqLimit(u32),
     TxqMemoryLimit(u32),
     TxqQuantum(u32),
+    /// Links of a multi-link device (`NL80211_ATTR_MLO_LINKS`).
     MloLinks(Vec<Nl80211MloLink>),
     /// Link of a multi-link device a command operates on
     /// (`NL80211_ATTR_MLO_LINK_ID`).
@@ -1273,7 +1274,7 @@ impl Nla for Nl80211Attr {
             Self::TxqLimit(_) => NL80211_ATTR_TXQ_LIMIT,
             Self::TxqMemoryLimit(_) => NL80211_ATTR_TXQ_MEMORY_LIMIT,
             Self::TxqQuantum(_) => NL80211_ATTR_TXQ_QUANTUM,
-            Self::MloLinks(_) => NL80211_ATTR_MLO_LINKS,
+            Self::MloLinks(_) => NL80211_ATTR_MLO_LINKS | NLA_F_NESTED,
             Self::MloLinkId(_) => NL80211_ATTR_MLO_LINK_ID,
             Self::MldAddr(_) => NL80211_ATTR_MLD_ADDR,
             Self::WiphyRetryShort(_) => NL80211_ATTR_WIPHY_RETRY_SHORT,
@@ -1947,17 +1948,10 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                     "Invalid NL80211_ATTR_TXQ_QUANTUM {payload:?}"
                 ))?)
             }
-            NL80211_ATTR_MLO_LINKS => {
-                let err_msg =
-                    format!("Invalid NL80211_ATTR_MLO_LINKS value {payload:?}");
-                let mut links = Vec::new();
-                for nla in NlasIterator::new(payload)? {
-                    links.push(
-                        Nl80211MloLink::parse(&nla).context(err_msg.clone())?,
-                    );
-                }
-                Self::MloLinks(links)
-            }
+            NL80211_ATTR_MLO_LINKS => Self::MloLinks(
+                Vec::<Nl80211MloLink>::parse(buf)
+                    .context("Invalid NL80211_ATTR_MLO_LINKS value")?,
+            ),
             NL80211_ATTR_MLO_LINK_ID => {
                 Self::MloLinkId(parse_u8(payload).with_context(|| {
                     format!(

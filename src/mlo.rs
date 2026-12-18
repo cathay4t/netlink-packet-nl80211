@@ -1,116 +1,49 @@
 // SPDX-License-Identifier: MIT
 
 use netlink_packet_core::{
-    append_bytes, append_u8, parse_u8, DecodeError, DefaultNla, EmitWriter,
-    Emitable, EncodeError, ErrorContext, Nla, NlaBuffer, NlasIterator,
-    Parseable,
+    DecodeError, EmitWriter, Emitable, EncodeError, ErrorContext, Nla,
+    NlaBuffer, Parseable, NLA_F_NESTED,
 };
 
-use crate::{attr::NL80211_ATTR_MAC, mac::ETH_ALEN};
+use crate::Nl80211Attr;
 
-const NL80211_ATTR_MLO_LINK_ID: u16 = 313;
-
+/// One link of a multi-link device in [`Nl80211Attr::MloLinks`].
+///
+/// The attributes of a link share the namespace of [`Nl80211Attr`], e.g.
+/// [`Nl80211Attr::MloLinkId`] and [`Nl80211Attr::Mac`].
 #[derive(Debug, PartialEq, Eq, Clone)]
-enum Nl80211MloLinkNla {
-    Id(u8),
-    Mac([u8; ETH_ALEN]),
-    Other(DefaultNla),
-}
-
-impl Nla for Nl80211MloLinkNla {
-    fn kind(&self) -> u16 {
-        match self {
-            Self::Id(_) => NL80211_ATTR_MLO_LINK_ID,
-            Self::Mac(_) => NL80211_ATTR_MAC,
-            Self::Other(attr) => attr.kind(),
-        }
-    }
-
-    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
-        match self {
-            Self::Id(d) => append_u8(out, *d),
-            Self::Mac(s) => append_bytes(out, s),
-            Self::Other(attr) => attr.emit_value(out)?,
-        }
-        Ok(())
-    }
-}
-
-impl<'a> Parseable<NlaBuffer<'a>> for Nl80211MloLinkNla {
-    fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
-        let payload = buf.value();
-        Ok(match buf.kind_bare() {
-            NL80211_ATTR_MLO_LINK_ID => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_MLO_LINK_ID value {payload:?}"
-                );
-                Self::Id(parse_u8(payload).context(err_msg)?)
-            }
-            NL80211_ATTR_MAC => Self::Mac(if payload.len() == ETH_ALEN {
-                let mut ret = [0u8; ETH_ALEN];
-                ret.copy_from_slice(&payload[..ETH_ALEN]);
-                ret
-            } else {
-                return Err(format!(
-                    "Invalid length of NL80211_ATTR_MAC, expected length \
-                     {ETH_ALEN} got {payload:?}"
-                )
-                .into());
-            }),
-            _ => Self::Other(
-                DefaultNla::parse(buf).context("invalid NLA (unknown kind)")?,
-            ),
-        })
-    }
-}
-
-/// Multi-Link Operation
-#[derive(Debug, PartialEq, Eq, Clone, Default)]
 #[non_exhaustive]
 pub struct Nl80211MloLink {
-    pub id: u8,
-    pub mac: [u8; ETH_ALEN],
+    /// Netlink attribute kind for this array entry. The kernel numbers the
+    /// links of an interface by link ID plus one and those of connect and
+    /// roam events from one. wpa_supplicant numbers every link 0.
+    pub index: u16,
+    pub attributes: Vec<Nl80211Attr>,
+}
+
+impl Nl80211MloLink {
+    pub fn new(index: u16, attributes: Vec<Nl80211Attr>) -> Self {
+        Self { index, attributes }
+    }
 }
 
 impl Nla for Nl80211MloLink {
     fn kind(&self) -> u16 {
-        self.id as u16 + 1
+        self.index | NLA_F_NESTED
     }
 
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
-        Vec::<Nl80211MloLinkNla>::from(self)
-            .as_slice()
-            .emit_nested(out)?;
-        Ok(())
+        self.attributes.as_slice().emit_nested(out)
     }
 }
 
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211MloLink {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
-        let mut ret = Self::default();
-        let payload = buf.value();
-        let err_msg =
-            format!("Invalid NL80211_ATTR_MLO_LINKS value {payload:?}");
-        for nla in NlasIterator::new(payload)? {
-            match Nl80211MloLinkNla::parse(&nla).context(err_msg.clone())? {
-                Nl80211MloLinkNla::Id(d) => ret.id = d,
-                Nl80211MloLinkNla::Mac(s) => ret.mac = s,
-                Nl80211MloLinkNla::Other(attr) => {
-                    log::warn!(
-                        "Got unsupported NL80211_ATTR_MLO_LINKS value {attr:?}"
-                    )
-                }
-            }
-        }
-        Ok(ret)
-    }
-}
-
-impl From<&Nl80211MloLink> for Vec<Nl80211MloLinkNla> {
-    fn from(link: &Nl80211MloLink) -> Self {
-        vec![
-            Nl80211MloLinkNla::Id(link.id),
-            Nl80211MloLinkNla::Mac(link.mac),
-        ]
+        let index = buf.kind_bare();
+        Ok(Self {
+            index,
+            attributes: Vec::<Nl80211Attr>::parse(buf)
+                .with_context(|| format!("Invalid MLO link {index}"))?,
+        })
     }
 }
