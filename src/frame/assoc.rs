@@ -76,6 +76,16 @@ impl Ieee80211AssocRespFrame {
             elements: Vec::new(),
         }
     }
+
+    /// Emit the information elements that follow the fixed fields as raw
+    /// octets.
+    pub fn elements_bytes(&self) -> Result<Vec<u8>, EncodeError> {
+        let mut out = Vec::new();
+        for element in &self.elements {
+            element.emit(&mut out)?;
+        }
+        Ok(out)
+    }
 }
 
 fn is_assoc_resp(subtype: Ieee80211FrameTypeMgmt) -> bool {

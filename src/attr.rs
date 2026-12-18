@@ -52,8 +52,9 @@ use crate::{
     Nl80211ProbeRespOffloadSupport, Nl80211RekeyData, Nl80211ScanFlags,
     Nl80211SchedScanMatch, Nl80211SchedScanPlan, Nl80211Ssid,
     Nl80211StaFlagUpdate, Nl80211StaInfo, Nl80211SurveyInfo,
-    Nl80211TimeoutReason, Nl80211TxqStats, Nl80211UseMfp, Nl80211WowlanTrigger,
-    Nl80211WowlanTriggerSupport, Nl80211WpaVersions,
+    Nl80211TimeoutReason, Nl80211TxPowerSetting, Nl80211TxqStats,
+    Nl80211UseMfp, Nl80211WowlanTrigger, Nl80211WowlanTriggerSupport,
+    Nl80211WpaVersions,
 };
 
 fn parse_cipher_suites(
@@ -413,7 +414,7 @@ const NL80211_ATTR_ACK: u16 = 92;
 const NL80211_ATTR_CQM: u16 = 94;
 // const NL80211_ATTR_LOCAL_STATE_CHANGE:u16 = 95;
 const NL80211_ATTR_AP_ISOLATE: u16 = 96;
-// const NL80211_ATTR_WIPHY_TX_POWER_SETTING:u16 = 97;
+const NL80211_ATTR_WIPHY_TX_POWER_SETTING: u16 = 97;
 const NL80211_ATTR_WIPHY_TX_POWER_LEVEL: u16 = 98;
 const NL80211_ATTR_TX_FRAME_TYPES: u16 = 99;
 const NL80211_ATTR_RX_FRAME_TYPES: u16 = 100;
@@ -773,6 +774,8 @@ pub enum Nl80211Attr {
     ChannelWidth(Nl80211ChannelWidth),
     CenterFreq1(u32),
     CenterFreq2(u32),
+    /// Transmit power setting type (`NL80211_ATTR_WIPHY_TX_POWER_SETTING`).
+    WiphyTxPowerSetting(Nl80211TxPowerSetting),
     WiphyTxPowerLevel(u32),
     /// SSID octets.
     Ssid(Nl80211Ssid),
@@ -1130,6 +1133,7 @@ impl Nla for Nl80211Attr {
             Self::ChannelWidth(_) => NL80211_ATTR_CHANNEL_WIDTH,
             Self::CenterFreq1(_) => NL80211_ATTR_CENTER_FREQ1,
             Self::CenterFreq2(_) => NL80211_ATTR_CENTER_FREQ2,
+            Self::WiphyTxPowerSetting(_) => NL80211_ATTR_WIPHY_TX_POWER_SETTING,
             Self::WiphyTxPowerLevel(_) => NL80211_ATTR_WIPHY_TX_POWER_LEVEL,
             Self::Ssid(_) => NL80211_ATTR_SSID,
             Self::BeaconInterval(_) => NL80211_ATTR_BEACON_INTERVAL,
@@ -1466,6 +1470,7 @@ impl Nla for Nl80211Attr {
             )?,
             Self::VendorData(v) => out.extend_from_slice(v),
             Self::AuthType(d) => append_u32(out, u32::from(*d)),
+            Self::WiphyTxPowerSetting(d) => append_u32(out, u32::from(*d)),
             Self::TimeoutReason(d) => append_u32(out, u32::from(*d)),
             Self::UseMfp(d) => append_u32(out, u32::from(*d)),
             Self::WpaVersions(d) => append_u32(out, d.bits()),
@@ -1647,6 +1652,13 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
             NL80211_ATTR_CENTER_FREQ2 => Self::CenterFreq2(
                 parse_u32(payload)
                     .context("Invalid NL80211_ATTR_CENTER_FREQ2 value")?,
+            ),
+            NL80211_ATTR_WIPHY_TX_POWER_SETTING => Self::WiphyTxPowerSetting(
+                parse_u32(payload)
+                    .context(
+                        "Invalid NL80211_ATTR_WIPHY_TX_POWER_SETTING value",
+                    )?
+                    .into(),
             ),
             NL80211_ATTR_WIPHY_TX_POWER_LEVEL => {
                 Self::WiphyTxPowerLevel(parse_u32(payload).context(

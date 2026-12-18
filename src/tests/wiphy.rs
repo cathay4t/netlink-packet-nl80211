@@ -16,7 +16,7 @@ use crate::{
     Nl80211Features, Nl80211Frequency, Nl80211FrequencyAttr, Nl80211IfaceComb,
     Nl80211IfaceCombAttr, Nl80211IfaceLimit, Nl80211IfaceLimitAttr,
     Nl80211Iftype, Nl80211IftypeExtCapa, Nl80211IftypeFrameType,
-    Nl80211Message, Nl80211TxqStats, Nl80211WmmRule,
+    Nl80211Message, Nl80211TxPowerSetting, Nl80211TxqStats, Nl80211WmmRule,
 };
 
 // NL80211_ATTR_MAC_ADDRS of hwsim radio 0: the kernel nests the three
@@ -694,4 +694,22 @@ fn test_captured_wiphy_txq() {
     let mut buf = Vec::new();
     expected.emit(&mut buf).unwrap();
     assert_eq!(buf, raw[4..]);
+}
+
+// NL80211_ATTR_WIPHY_TX_POWER_SETTING: the kernel expects a u32
+// `enum nl80211_tx_power_setting`. `iw dev wlan0 set txpower fixed 2000`
+// sends NL80211_TX_POWER_FIXED (2) together with
+// NL80211_ATTR_WIPHY_TX_POWER_LEVEL.
+#[test]
+fn test_wiphy_tx_power_setting() {
+    let raw = vec![0x08, 0x00, 0x61, 0x00, 0x02, 0x00, 0x00, 0x00];
+    let expected =
+        Nl80211Attr::WiphyTxPowerSetting(Nl80211TxPowerSetting::Fixed);
+    assert_eq!(
+        expected,
+        Nl80211Attr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap()
+    );
+    let mut buf = Vec::new();
+    expected.emit(&mut buf).unwrap();
+    assert_eq!(buf, raw);
 }

@@ -8,8 +8,9 @@ use netlink_packet_core::{Emitable, EncodeErrorKind, Parseable};
 
 use crate::{
     Ieee80211ActionFrame, Ieee80211AssocRespFrame, Ieee80211AuthFrame,
-    Ieee80211Frame, Ieee80211FrameControlFlags, Ieee80211FrameType,
-    Ieee80211FrameTypeCtl, Ieee80211FrameTypeMgmt, Ieee80211MgmtHeader,
+    Ieee80211Frame, Ieee80211FrameControlFlags, Ieee80211FrameOther,
+    Ieee80211FrameType, Ieee80211FrameTypeCtl, Ieee80211FrameTypeMgmt,
+    Ieee80211MgmtHeader, Ieee80211ReasonCode,
 };
 
 const AP: [u8; 6] = [0x02, 0x00, 0x00, 0x00, 0x00, 0x00];
@@ -57,7 +58,26 @@ fn test_parse_unmodelled_frame() {
     // Reason Code 3: deauthenticated because the STA is leaving.
     assert_eq!(other.body(), [0x03, 0x00]);
     assert_eq!(frame.header(), &other.header);
+    assert_eq!(
+        frame.reason_code(),
+        Some(Ieee80211ReasonCode::DeauthLeaving)
+    );
     assert_eq!(emit(&frame), raw);
+}
+
+// The Reason Code of a Disassociation frame is parsed from its body too.
+#[test]
+fn test_disassoc_reason_code() {
+    let header =
+        Ieee80211MgmtHeader::new(Ieee80211FrameTypeMgmt::Disassoc, AP, STA, AP);
+    let frame = Ieee80211Frame::Other(Ieee80211FrameOther::new(
+        header,
+        vec![0x02, 0x00],
+    ));
+    assert_eq!(
+        frame.reason_code(),
+        Some(Ieee80211ReasonCode::PrevAuthNotValid)
+    );
 }
 
 // The Association Response tested in assoc.rs. Cut short of the end of its
@@ -101,6 +121,7 @@ fn test_parse_authentication_frame() {
     let auth = Ieee80211AuthFrame::parse(&raw).unwrap();
     assert!(matches!(auth, Ieee80211AuthFrame::OpenSystem(_)));
     assert_eq!(frame.header(), auth.header());
+    assert_eq!(frame.reason_code(), None);
     assert_eq!(frame, Ieee80211Frame::Auth(auth));
     assert_eq!(emit(&frame), raw);
 

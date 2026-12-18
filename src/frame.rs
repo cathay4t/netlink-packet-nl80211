@@ -35,7 +35,9 @@ pub use self::{
     capability::Ieee80211CapabilityInfo,
     header::{Ieee80211FrameControlFlags, Ieee80211MgmtHeader},
 };
-use crate::{attr::NL80211_ATTR_FRAME_TYPE, Nl80211Iftype};
+use crate::{
+    attr::NL80211_ATTR_FRAME_TYPE, Ieee80211ReasonCode, Nl80211Iftype,
+};
 
 /// A management frame whose subtype has no typed variant in
 /// [`Ieee80211Frame`], or whose typed body is malformed.
@@ -108,6 +110,30 @@ impl Ieee80211Frame {
             Self::Auth(frame) => frame.header(),
             Self::Action(frame) => frame.header(),
             Self::Other(frame) => &frame.header,
+        }
+    }
+
+    /// The Reason Code field of a Deauthentication or Disassociation frame.
+    ///
+    /// Deauthentication and Disassociation frames carry the Reason Code field
+    /// directly after the MAC header (IEEE 802.11-2024 §9.3.3.4 and §9.3.3.5).
+    /// Frames of other subtypes, or frames too short to hold the field,
+    /// return `None`.
+    pub fn reason_code(&self) -> Option<Ieee80211ReasonCode> {
+        let Self::Other(frame) = self else {
+            return None;
+        };
+        if !matches!(
+            frame.header.subtype,
+            Ieee80211FrameTypeMgmt::Deauth | Ieee80211FrameTypeMgmt::Disassoc
+        ) {
+            return None;
+        }
+        match frame.body() {
+            [first, second, ..] => {
+                Some(u16::from_le_bytes([*first, *second]).into())
+            }
+            _ => None,
         }
     }
 }

@@ -64,7 +64,9 @@ fn test_parse_association_response() {
         Ieee80211Element::Other(127, raw[48..59].to_vec()),
         Ieee80211Element::Other(90, raw[61..64].to_vec()),
     ];
-    assert_eq!(Ieee80211AssocRespFrame::parse(&raw).unwrap(), expected);
+    let parsed = Ieee80211AssocRespFrame::parse(&raw).unwrap();
+    assert_eq!(parsed.elements_bytes().unwrap(), raw[30..]);
+    assert_eq!(parsed, expected);
     assert_eq!(emit(&expected), raw);
 
     // Cut short of its AID field, or of the end of its last element.

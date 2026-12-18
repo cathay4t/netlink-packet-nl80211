@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 mod band;
+mod tx_power;
 mod wowlan;
 
 pub use self::{
@@ -10,6 +11,7 @@ pub use self::{
         Nl80211BitrateAttr, Nl80211DfsState, Nl80211Frequency,
         Nl80211FrequencyAttr, Nl80211WmmRule,
     },
+    tx_power::Nl80211TxPowerSetting,
     wowlan::{
         Nl80211PacketPattern, Nl80211PacketPatternAttr, Nl80211PatternSupport,
         Nl80211WowlanNetDetectMatch, Nl80211WowlanTcpAttr,
