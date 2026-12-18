@@ -10,9 +10,16 @@ use crate::{Nl80211Attr, Nl80211Command};
 
 /// A nl80211 message: the command and its attributes.
 #[derive(Debug, PartialEq, Eq, Clone)]
+#[non_exhaustive]
 pub struct Nl80211Message {
     pub cmd: Nl80211Command,
     pub attributes: Vec<Nl80211Attr>,
+}
+
+impl Nl80211Message {
+    pub fn new(cmd: Nl80211Command, attributes: Vec<Nl80211Attr>) -> Self {
+        Self { cmd, attributes }
+    }
 }
 
 impl GenlFamily for Nl80211Message {

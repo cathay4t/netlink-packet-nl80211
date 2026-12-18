@@ -33,14 +33,14 @@ fn test_captured_add_link() {
         0x05, 0x00, 0x39, 0x01, 0x00, 0x00, 0x00, 0x00, 0x0a, 0x00, 0x06, 0x00,
         0x02, 0x00, 0x00, 0xe2, 0xaa, 0xc6, 0x00, 0x00,
     ];
-    let expected = Nl80211Message {
-        cmd: Nl80211Command::AddLink,
-        attributes: vec![
+    let expected = Nl80211Message::new(
+        Nl80211Command::AddLink,
+        vec![
             Nl80211Attr::IfIndex(51),
             Nl80211Attr::MloLinkId(0),
             Nl80211Attr::Mac([0x02, 0x00, 0x00, 0xe2, 0xaa, 0xc6]),
         ],
-    };
+    );
     let header = GenlHeader::parse(&raw[..4]).unwrap();
     assert_eq!(
         Nl80211Message::parse_with_param(&raw[4..], header).unwrap(),
