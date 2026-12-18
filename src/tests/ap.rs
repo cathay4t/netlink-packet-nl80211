@@ -8,10 +8,13 @@
 use netlink_packet_core::{EthernetProtocol, Nla, NlasIterator, Parseable};
 
 use crate::{
-    Ieee80211CapabilityInfo, Ieee80211ElementVhtCap, Ieee80211VhtCapInfo,
-    Ieee80211VhtMcsInfo, Nl80211AclPolicy, Nl80211Attr, Nl80211AuthType,
-    Nl80211Command, Nl80211HiddenSsid, Nl80211InterfaceType, Nl80211Ssid,
-    Nl80211StationFlagUpdate, Nl80211StationFlags,
+    Ieee80211CapabilityInfo, Ieee80211ElementHtCap, Ieee80211ElementVhtCap,
+    Ieee80211HtAMpduPara, Ieee80211HtAselCaps, Ieee80211HtCaps,
+    Ieee80211HtExtendedCap, Ieee80211HtMcsInfo,
+    Ieee80211HtTransmitBeamformingCaps, Ieee80211HtTxParameter,
+    Ieee80211VhtCapInfo, Ieee80211VhtMcsInfo, Nl80211AclPolicy, Nl80211Attr,
+    Nl80211AuthType, Nl80211Command, Nl80211HiddenSsid, Nl80211InterfaceType,
+    Nl80211Ssid, Nl80211StationFlagUpdate, Nl80211StationFlags,
 };
 
 fn emit(attr: &Nl80211Attr) -> Vec<u8> {
@@ -47,6 +50,38 @@ fn captured_nla(raw: &[u8], kind: u16) -> Option<Vec<u8>> {
         off += aligned;
     }
     None
+}
+
+// The HT Capabilities element of the mac80211_hwsim stations of the
+// captures, apart from its HT Capability Information field: A-MPDUs of up to
+// 65535 octets with an 8 us MPDU spacing, and HT-MCSs 0 to 15.
+fn hwsim_ht_cap(caps: Ieee80211HtCaps) -> Ieee80211ElementHtCap {
+    Ieee80211ElementHtCap {
+        caps,
+        a_mpdu_para: Ieee80211HtAMpduPara {
+            max_len_exponent: 3,
+            min_space: 6,
+        },
+        mcs_set: Ieee80211HtMcsInfo {
+            rx_mask: [0xff, 0xff, 0, 0, 0, 0, 0, 0, 0, 0],
+            rx_highest: 0,
+            tx_params: Ieee80211HtTxParameter {
+                mcs_set_defined: true,
+                tx_rx_mcs_set_not_equal: false,
+                max_spatial_streams: 0,
+                unequal_modulation_supported: false,
+            },
+        },
+        ht_ext_cap: Ieee80211HtExtendedCap {
+            pco: false,
+            pco_trans_time: 0,
+            mcs_feedback: 0,
+            support_ht_control: false,
+            rd_responder: false,
+        },
+        transmit_beamforming_cap: Ieee80211HtTransmitBeamformingCaps::empty(),
+        asel_cap: Ieee80211HtAselCaps::empty(),
+    }
 }
 
 fn assert_parse_emit_roundtrip(raw: &[u8]) {
@@ -209,11 +244,18 @@ fn test_captured_new_station_ht_he_capabilities() {
     ];
     assert_parse_emit_roundtrip(&raw);
     let attrs = parse_attrs(&raw);
-    assert!(attrs.contains(&Nl80211Attr::HtCapability(vec![
-        0xfe, 0x13, 0x1b, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00,
-    ])));
+    assert!(attrs.contains(&Nl80211Attr::HtCapability(hwsim_ht_cap(
+        Ieee80211HtCaps::SupWidth2040
+            | Ieee80211HtCaps::SmPsDynamic
+            | Ieee80211HtCaps::SmPsReserve
+            | Ieee80211HtCaps::HtGreenfield
+            | Ieee80211HtCaps::Sgi20
+            | Ieee80211HtCaps::Sgi40
+            | Ieee80211HtCaps::TxStbc
+            | Ieee80211HtCaps::RxStbc1
+            | Ieee80211HtCaps::RxStbc2
+            | Ieee80211HtCaps::Dssscck40
+    ))));
     assert!(attrs.contains(&Nl80211Attr::HeCapability(vec![
         0x01, 0x78, 0xc8, 0x1a, 0x40, 0x00, 0x02, 0xbf, 0xce, 0x00, 0x00, 0x00,
         0x00, 0x00, 0x00, 0x00, 0x00, 0xfa, 0xff, 0xfa, 0xff,
@@ -379,6 +421,14 @@ fn test_captured_set_station_vht_request() {
     assert!(attrs.contains(&Nl80211Attr::StaCapability(
         Ieee80211CapabilityInfo::Privacy
     )));
+    // A 40 MHz HT station with spatial multiplexing power save disabled.
+    assert!(attrs.contains(&Nl80211Attr::HtCapability(hwsim_ht_cap(
+        Ieee80211HtCaps::SupWidth2040
+            | Ieee80211HtCaps::SmPsDynamic
+            | Ieee80211HtCaps::SmPsReserve
+            | Ieee80211HtCaps::Sgi20
+            | Ieee80211HtCaps::Sgi40
+    ))));
 }
 
 // NL80211_ATTR_STA_CAPABILITY of the SET_STATION hostapd 2.12 sent for a

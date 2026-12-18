@@ -41,17 +41,17 @@ use crate::{
     scan::{NestedIndexedNlaList, Nla80211ScanFreqNlas, Nla80211ScanSsidNlas},
     wiphy::Nl80211Commands,
     Ieee80211AkmSuite, Ieee80211CapabilityInfo, Ieee80211CipherSuite,
-    Ieee80211ElementVhtCap, Ieee80211ExtendedCapability, Ieee80211FrameType,
-    Ieee80211HtCapabilityMask, Ieee80211Pmkid, Ieee80211ReasonCode,
-    Ieee80211StatusCode, Nl80211ApSettingsFlags, Nl80211AuthType, Nl80211Band,
-    Nl80211BandTypes, Nl80211BssInfo, Nl80211ChannelWidth, Nl80211Command,
-    Nl80211CqmAttr, Nl80211ExtFeature, Nl80211ExtFeatures,
-    Nl80211ExternalAuthAction, Nl80211Features, Nl80211HiddenSsid,
-    Nl80211HtWiphyChannelType, Nl80211IfTypeExtCapa, Nl80211IfTypeExtCapas,
-    Nl80211IfaceComb, Nl80211IfaceFrameType, Nl80211InterfaceType,
-    Nl80211InterfaceTypes, Nl80211KeyAttr, Nl80211MloLink,
-    Nl80211ProbeRespOffloadSupport, Nl80211RekeyData, Nl80211ScanFlags,
-    Nl80211SchedScanMatch, Nl80211SchedScanPlan, Nl80211Ssid,
+    Ieee80211ElementHtCap, Ieee80211ElementVhtCap, Ieee80211ExtendedCapability,
+    Ieee80211FrameType, Ieee80211HtCapabilityMask, Ieee80211Pmkid,
+    Ieee80211ReasonCode, Ieee80211StatusCode, Nl80211ApSettingsFlags,
+    Nl80211AuthType, Nl80211Band, Nl80211BandTypes, Nl80211BssInfo,
+    Nl80211ChannelWidth, Nl80211Command, Nl80211CqmAttr, Nl80211ExtFeature,
+    Nl80211ExtFeatures, Nl80211ExternalAuthAction, Nl80211Features,
+    Nl80211HiddenSsid, Nl80211HtWiphyChannelType, Nl80211IfTypeExtCapa,
+    Nl80211IfTypeExtCapas, Nl80211IfaceComb, Nl80211IfaceFrameType,
+    Nl80211InterfaceType, Nl80211InterfaceTypes, Nl80211KeyAttr,
+    Nl80211MloLink, Nl80211ProbeRespOffloadSupport, Nl80211RekeyData,
+    Nl80211ScanFlags, Nl80211SchedScanMatch, Nl80211SchedScanPlan, Nl80211Ssid,
     Nl80211StationFlagUpdate, Nl80211StationFlags, Nl80211StationInfo,
     Nl80211SurveyInfo, Nl80211TimeoutReason, Nl80211TransmitQueueStat,
     Nl80211UseMfp, Nl80211WowlanTriggersSupport, Nl80211WpaVersions,
@@ -916,9 +916,9 @@ pub enum Nl80211Attr {
     /// Station supported operating classes
     /// (`NL80211_ATTR_STA_SUPPORTED_OPER_CLASSES`).
     StaSupportedOperClasses(Vec<u8>),
-    /// HT Capabilities element body for a station
-    /// (`NL80211_ATTR_HT_CAPABILITY`).
-    HtCapability(Vec<u8>),
+    /// HT Capabilities element body (`NL80211_ATTR_HT_CAPABILITY`), e.g.
+    /// the one of the (Re)Association Request frame of a station.
+    HtCapability(Ieee80211ElementHtCap),
     /// HE Capabilities element body without the Element ID Extension octet
     /// (`NL80211_ATTR_HE_CAPABILITY`).
     HeCapability(Vec<u8>),
@@ -1459,7 +1459,6 @@ impl Nla for Nl80211Attr {
             | Self::StaExtCapability(b)
             | Self::StaSupportedChannels(b)
             | Self::StaSupportedOperClasses(b)
-            | Self::HtCapability(b)
             | Self::HeCapability(b)
             | Self::EhtCapability(b)
             | Self::IeProbeResp(b)
@@ -1469,6 +1468,7 @@ impl Nla for Nl80211Attr {
             | Self::StaListenInterval(d)
             | Self::InactivityTimeout(d) => append_u16(out, *d),
             Self::StaCapability(d) => append_u16(out, d.bits()),
+            Self::HtCapability(v) => v.emit_nested(out)?,
             Self::StaFlags2(d) => {
                 out.extend_from_slice(&d.mask.bits().to_ne_bytes());
                 out.extend_from_slice(&d.set.bits().to_ne_bytes());
@@ -1846,7 +1846,9 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
             NL80211_ATTR_STA_SUPPORTED_OPER_CLASSES => {
                 Self::StaSupportedOperClasses(payload.to_vec())
             }
-            NL80211_ATTR_HT_CAPABILITY => Self::HtCapability(payload.to_vec()),
+            NL80211_ATTR_HT_CAPABILITY => {
+                Self::HtCapability(Ieee80211ElementHtCap::parse(payload)?)
+            }
             NL80211_ATTR_HE_CAPABILITY => Self::HeCapability(payload.to_vec()),
             NL80211_ATTR_EHT_CAPABILITY => {
                 Self::EhtCapability(payload.to_vec())

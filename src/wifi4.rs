@@ -211,6 +211,11 @@ impl Emitable for Ieee80211HtCapabilityMask {
     }
 }
 
+/// HT Capabilities element, IEEE 802.11-2024 9.4.2.54, without its Element
+/// ID and Length fields.
+///
+/// The reserved bits of the A-MPDU Parameters, Supported MCS Set and HT
+/// Extended Capabilities fields are not kept.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub struct Ieee80211ElementHtCap {
     /// HT Capabilities Info
