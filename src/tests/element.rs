@@ -10,11 +10,11 @@ use crate::{
     },
     Ieee80211AkmSuite, Ieee80211CipherSuite, Ieee80211Element,
     Ieee80211ElementCountryEnvironment, Ieee80211ElementCountryTriplet,
-    Ieee80211ElementHeCap, Ieee80211ElementHtCap, Ieee80211ElementRsn,
-    Ieee80211ElementRsnExt, Ieee80211ElementVhtCap, Ieee80211Elements,
-    Ieee80211HeMacCapInfo, Ieee80211HeMcsNssSupp, Ieee80211HePhyCapInfo,
-    Ieee80211HtAMpduPara, Ieee80211HtAselCaps, Ieee80211HtCaps,
-    Ieee80211HtExtendedCap, Ieee80211HtMcsInfo,
+    Ieee80211ElementHeCap, Ieee80211ElementHtCap, Ieee80211ElementOperating,
+    Ieee80211ElementRsn, Ieee80211ElementRsnExt, Ieee80211ElementVhtCap,
+    Ieee80211Elements, Ieee80211HeMacCapInfo, Ieee80211HeMcsNssSupp,
+    Ieee80211HePhyCapInfo, Ieee80211HtAMpduPara, Ieee80211HtAselCaps,
+    Ieee80211HtCaps, Ieee80211HtExtendedCap, Ieee80211HtMcsInfo,
     Ieee80211HtTransmitBeamformingCaps, Ieee80211HtTxParameter, Ieee80211Pmkid,
     Ieee80211RateAndSelector, Ieee80211RsnCapabilities,
     Ieee80211RsnExtCapabilities, Ieee80211VhtCapInfo, Ieee80211VhtMcsInfo,
@@ -65,23 +65,81 @@ fn channel() {
     assert_eq!(<Ieee80211Element>::parse(&buffer).unwrap(), val,);
 }
 
+// Country elements of hostapd 2.12 with `ieee80211d=1`, captured on an
+// `nlmon` interface on mac80211_hwsim radios of Linux 7.3: the start of the
+// NL80211_ATTR_BEACON_TAIL of NL80211_CMD_START_AP requests. Here a US BSS
+// on 5 GHz channel 36 lists the channels it can use, 36 to 48 at 23 dBm and
+// 149 to 165 at 30 dBm, in Subband triplets, then pads the element to an
+// even length.
 #[test]
-fn country() {
-    let val: Ieee80211Element =
-        Ieee80211Element::Country(Ieee80211ElementCountry {
-            country: "DE".to_owned(),
-            environment: Ieee80211ElementCountryEnvironment::IndoorAndOutdoor,
-            triplets: vec![Ieee80211ElementCountryTriplet::Subband(
-                Ieee80211ElementSubBand {
-                    channel_start: 1,
-                    channel_count: 13,
-                    max_power_level: 20,
-                },
-            )],
-        });
+fn country_subband_captured() {
+    let raw = vec![
+        0x07, 0x0a, 0x55, 0x53, 0x20, 0x24, 0x04, 0x17, 0x95, 0x05, 0x1e, 0x00,
+    ];
+    let val = Ieee80211Element::Country(Ieee80211ElementCountry {
+        country: *b"US",
+        environment: Ieee80211ElementCountryEnvironment::IndoorAndOutdoor,
+        triplets: vec![
+            Ieee80211ElementCountryTriplet::Subband(Ieee80211ElementSubBand {
+                channel_start: 36,
+                channel_count: 4,
+                max_power_level: 23,
+            }),
+            Ieee80211ElementCountryTriplet::Subband(Ieee80211ElementSubBand {
+                channel_start: 149,
+                channel_count: 5,
+                max_power_level: 30,
+            }),
+        ],
+    });
+    assert_eq!(<Ieee80211Element>::parse(&raw).unwrap(), val);
     let mut buffer = Vec::new();
     val.emit(&mut buffer).unwrap();
-    assert_eq!(<Ieee80211Element>::parse(&buffer).unwrap(), val,);
+    assert_eq!(buffer, raw);
+
+    // The Country String is kept as octets, ASCII or not.
+    let mut other = raw.clone();
+    other[2] = 0xc3;
+    let Ieee80211Element::Country(country) =
+        <Ieee80211Element>::parse(&other).unwrap()
+    else {
+        panic!("not a Country element");
+    };
+    assert_eq!(country.country, [0xc3, b'S']);
+}
+
+// Captured as above, from a DE BSS on 6 GHz channel 5. In the 6 GHz band,
+// the Country String names the operating class table in use, Table E-4,
+// and the Triplet field holds an Operating triplet for operating class 131,
+// then a Subband triplet for channels 1 to 93 whose Maximum Transmit Power
+// Level is reserved.
+#[test]
+fn country_operating_captured() {
+    let raw = vec![
+        0x07, 0x0a, 0x44, 0x45, 0x04, 0xc9, 0x83, 0x00, 0x01, 0x18, 0x00, 0x00,
+    ];
+    let val = Ieee80211Element::Country(Ieee80211ElementCountry {
+        country: *b"DE",
+        environment: Ieee80211ElementCountryEnvironment::Other(4),
+        triplets: vec![
+            Ieee80211ElementCountryTriplet::Operating(
+                Ieee80211ElementOperating {
+                    extension_id: 201,
+                    operating_class: 131,
+                    coverage_class: 0,
+                },
+            ),
+            Ieee80211ElementCountryTriplet::Subband(Ieee80211ElementSubBand {
+                channel_start: 1,
+                channel_count: 24,
+                max_power_level: 0,
+            }),
+        ],
+    });
+    assert_eq!(<Ieee80211Element>::parse(&raw).unwrap(), val);
+    let mut buffer = Vec::new();
+    val.emit(&mut buffer).unwrap();
+    assert_eq!(buffer, raw);
 }
 
 #[test]

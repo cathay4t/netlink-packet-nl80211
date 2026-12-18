@@ -476,11 +476,17 @@ impl From<Ieee80211RateAndSelector> for u8 {
     }
 }
 
+/// Country element (IEEE 802.11-2024 9.4.2.7).
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
 pub struct Ieee80211ElementCountry {
-    pub country: String,
+    /// The first two octets of the Country String field: the ISO 3166-1
+    /// alpha-2 country code, such as `*b"US"`, or `*b"XX"` for a
+    /// noncountry entity.
+    pub country: [u8; 2],
+    /// The third octet of the Country String field.
     pub environment: Ieee80211ElementCountryEnvironment,
+    /// Triplet field: the Subband and Operating triplets, in order.
     pub triplets: Vec<Ieee80211ElementCountryTriplet>,
 }
 
@@ -496,12 +502,7 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211ElementCountry {
             )
             .into());
         }
-        let country = String::from_utf8(buf[0..2].to_vec()).map_err(|e| {
-            DecodeError::from(format!(
-                "Invalid country string {:?}: {e}",
-                &buf[0..2]
-            ))
-        })?;
+        let country = [buf[0], buf[1]];
         let environment = Ieee80211ElementCountryEnvironment::from(buf[2]);
         let mut triplets: Vec<Ieee80211ElementCountryTriplet> = Vec::new();
         for i in 0..((buf.len() - 3) / 3) {
@@ -518,16 +519,7 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211ElementCountry {
 
 impl Emitable for Ieee80211ElementCountry {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
-        if self.country.len() != 2 {
-            log::warn!(
-                "Invalid country string {} for Ieee80211ElementCountry, \
-                 should be 2 ASCII characters",
-                self.country
-            );
-            append_bytes(out, &[0u8; 2]);
-        } else {
-            append_bytes(out, &self.country.as_bytes()[..2]);
-        }
+        append_bytes(out, &self.country);
         append_u8(out, self.environment.into());
         for triplet in self.triplets.iter() {
             triplet.emit_nested(out)?;
@@ -542,6 +534,8 @@ impl Emitable for Ieee80211ElementCountry {
     }
 }
 
+/// The third octet of the Country String field (IEEE 802.11-2024 Annex C,
+/// `dot11CountryString`).
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 #[non_exhaustive]
 pub enum Ieee80211ElementCountryEnvironment {
@@ -549,6 +543,8 @@ pub enum Ieee80211ElementCountryEnvironment {
     Outdoor,
     IndoorAndOutdoor,
     Noncountry,
+    /// Any other value, such as the number of the Annex E operating class
+    /// table in use: 4 for the global operating classes of Table E-4.
     Other(u8),
 }
 
