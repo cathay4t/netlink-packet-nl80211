@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 
+use netlink_packet_core::Parseable;
+
 use super::{eap::Ieee80211EapolEapFrame, key::Ieee80211EapolKeyFrame};
 
 /// A parsed IEEE 802.1X EAPOL frame received on the nl80211 control port.
@@ -23,7 +25,7 @@ impl Ieee80211EapolFrame {
         if let Some(eap) = Ieee80211EapolEapFrame::parse(pdu) {
             return Self::Eap(eap);
         }
-        if let Some(key) = Ieee80211EapolKeyFrame::parse(pdu) {
+        if let Ok(key) = Ieee80211EapolKeyFrame::parse(pdu) {
             return Self::Key(key);
         }
         Self::Other(pdu.to_vec())

@@ -3,13 +3,12 @@
 //! IEEE 802.1X EAPOL PDU parsing and building.
 
 mod eap;
+mod header;
 mod kde;
 mod key;
 mod main;
 
 pub(crate) use self::kde::{check_key_id, KEY_ID_MASK};
-#[cfg(test)]
-pub(crate) use self::key::OFF_MIC;
 pub use self::{
     eap::Ieee80211EapolEapFrame,
     kde::{
