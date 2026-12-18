@@ -490,6 +490,20 @@ pub struct Ieee80211ElementCountry {
     pub triplets: Vec<Ieee80211ElementCountryTriplet>,
 }
 
+impl Ieee80211ElementCountry {
+    pub fn new(
+        country: [u8; 2],
+        environment: Ieee80211ElementCountryEnvironment,
+        triplets: Vec<Ieee80211ElementCountryTriplet>,
+    ) -> Self {
+        Self {
+            country,
+            environment,
+            triplets,
+        }
+    }
+}
+
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211ElementCountry {
     fn parse(buf: &T) -> Result<Self, DecodeError> {
         let buf = buf.as_ref();

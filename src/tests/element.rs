@@ -76,10 +76,10 @@ fn country_subband_captured() {
     let raw = vec![
         0x07, 0x0a, 0x55, 0x53, 0x20, 0x24, 0x04, 0x17, 0x95, 0x05, 0x1e, 0x00,
     ];
-    let val = Ieee80211Element::Country(Ieee80211ElementCountry {
-        country: *b"US",
-        environment: Ieee80211ElementCountryEnvironment::IndoorAndOutdoor,
-        triplets: vec![
+    let val = Ieee80211Element::Country(Ieee80211ElementCountry::new(
+        *b"US",
+        Ieee80211ElementCountryEnvironment::IndoorAndOutdoor,
+        vec![
             Ieee80211ElementCountryTriplet::Subband(Ieee80211ElementSubBand {
                 channel_start: 36,
                 channel_count: 4,
@@ -91,7 +91,7 @@ fn country_subband_captured() {
                 max_power_level: 30,
             }),
         ],
-    });
+    ));
     assert_eq!(<Ieee80211Element>::parse(&raw).unwrap(), val);
     let mut buffer = Vec::new();
     val.emit(&mut buffer).unwrap();
@@ -118,10 +118,10 @@ fn country_operating_captured() {
     let raw = vec![
         0x07, 0x0a, 0x44, 0x45, 0x04, 0xc9, 0x83, 0x00, 0x01, 0x18, 0x00, 0x00,
     ];
-    let val = Ieee80211Element::Country(Ieee80211ElementCountry {
-        country: *b"DE",
-        environment: Ieee80211ElementCountryEnvironment::Other(4),
-        triplets: vec![
+    let val = Ieee80211Element::Country(Ieee80211ElementCountry::new(
+        *b"DE",
+        Ieee80211ElementCountryEnvironment::Other(4),
+        vec![
             Ieee80211ElementCountryTriplet::Operating(
                 Ieee80211ElementOperating {
                     extension_id: 201,
@@ -135,7 +135,7 @@ fn country_operating_captured() {
                 max_power_level: 0,
             }),
         ],
-    });
+    ));
     assert_eq!(<Ieee80211Element>::parse(&raw).unwrap(), val);
     let mut buffer = Vec::new();
     val.emit(&mut buffer).unwrap();
