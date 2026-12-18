@@ -48,13 +48,12 @@ use crate::{
     Nl80211ExtFeature, Nl80211ExtFeatures, Nl80211ExternalAuthAction,
     Nl80211Features, Nl80211HiddenSsid, Nl80211HtWiphyChannelType,
     Nl80211IfaceComb, Nl80211Iftype, Nl80211IftypeExtCapa,
-    Nl80211IftypeExtCapas, Nl80211IftypeFrameType, Nl80211Iftypes,
-    Nl80211KeyAttr, Nl80211MloLink, Nl80211ProbeRespOffloadSupport,
-    Nl80211RekeyData, Nl80211ScanFlags, Nl80211SchedScanMatch,
-    Nl80211SchedScanPlan, Nl80211Ssid, Nl80211StaFlagUpdate, Nl80211StaFlags,
-    Nl80211StaInfo, Nl80211SurveyInfo, Nl80211TimeoutReason, Nl80211TxqStats,
-    Nl80211UseMfp, Nl80211WowlanTrigger, Nl80211WowlanTriggerSupport,
-    Nl80211WpaVersions,
+    Nl80211IftypeFrameType, Nl80211KeyAttr, Nl80211MloLink,
+    Nl80211ProbeRespOffloadSupport, Nl80211RekeyData, Nl80211ScanFlags,
+    Nl80211SchedScanMatch, Nl80211SchedScanPlan, Nl80211Ssid,
+    Nl80211StaFlagUpdate, Nl80211StaFlags, Nl80211StaInfo, Nl80211SurveyInfo,
+    Nl80211TimeoutReason, Nl80211TxqStats, Nl80211UseMfp, Nl80211WowlanTrigger,
+    Nl80211WowlanTriggerSupport, Nl80211WpaVersions,
 };
 
 fn parse_cipher_suites(
@@ -1415,9 +1414,7 @@ impl Nla for Nl80211Attr {
             Self::WowlanTriggersSupported(s) => {
                 s.as_slice().emit_nested(out)?
             }
-            Self::SoftwareIftypes(s) => {
-                Nl80211Iftypes::from(s).as_slice().emit_nested(out)?
-            }
+            Self::SoftwareIftypes(s) => s.as_slice().emit_nested(out)?,
             Self::FeatureFlags(d) => {
                 out.extend_from_slice(&d.bits().to_ne_bytes())
             }
@@ -1433,9 +1430,7 @@ impl Nla for Nl80211Attr {
             Self::VhtCapability(v) => v.emit_nested(out)?,
             Self::VhtCapabilityMask(v) => v.emit_nested(out)?,
             Self::MaxCsaCounters(v) => out.push(*v),
-            Self::IftypeExtCapa(s) => {
-                Nl80211IftypeExtCapas::from(s).as_slice().emit_nested(out)?
-            }
+            Self::IftypeExtCapa(s) => s.as_slice().emit_nested(out)?,
             Self::EmlCapability(d)
             | Self::MldCapaAndOps(d)
             | Self::MaxNumAkmSuites(d)
@@ -2000,16 +1995,10 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 );
                 Self::WiphyAntennaRx(parse_u32(payload).context(err_msg)?)
             }
-            NL80211_ATTR_SUPPORTED_IFTYPES => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_SUPPORTED_IFTYPES value {payload:?}"
-                );
-                let mut nlas = Vec::new();
-                for nla in NlasIterator::new(payload).context(err_msg)? {
-                    nlas.push(Nl80211Iftype::from(nla.kind_bare() as u32));
-                }
-                Self::SupportedIftypes(nlas)
-            }
+            NL80211_ATTR_SUPPORTED_IFTYPES => Self::SupportedIftypes(
+                Vec::parse(payload)
+                    .context("Invalid NL80211_ATTR_SUPPORTED_IFTYPES")?,
+            ),
             NL80211_ATTR_WIPHY_BANDS => {
                 let mut nlas = Vec::new();
                 for nla in NlasIterator::new(payload)? {
@@ -2046,11 +2035,8 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
             ),
             NL80211_ATTR_OFFCHANNEL_TX_OK => Self::OffchannelTxOk,
             NL80211_ATTR_SOFTWARE_IFTYPES => Self::SoftwareIftypes(
-                Nl80211Iftypes::parse(
-                    payload,
-                    "NL80211_ATTR_SOFTWARE_IFTYPES",
-                )?
-                .0,
+                Vec::parse(payload)
+                    .context("Invalid NL80211_ATTR_SOFTWARE_IFTYPES")?,
             ),
             NL80211_ATTR_FEATURE_FLAGS => Self::FeatureFlags(
                 Nl80211Features::from_bits_retain(parse_u32(payload).context(
@@ -2126,9 +2112,10 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                     "Invalid NL80211_ATTR_SCHED_SCAN_MAX_REQS {payload:?}"
                 ))?)
             }
-            NL80211_ATTR_IFTYPE_EXT_CAPA => {
-                Self::IftypeExtCapa(Nl80211IftypeExtCapas::parse(buf)?.into())
-            }
+            NL80211_ATTR_IFTYPE_EXT_CAPA => Self::IftypeExtCapa(
+                Vec::parse(payload)
+                    .context("Invalid NL80211_ATTR_IFTYPE_EXT_CAPA")?,
+            ),
             NL80211_ATTR_EML_CAPABILITY => {
                 Self::EmlCapability(parse_u16(payload).context(format!(
                     "Invalid NL80211_ATTR_EML_CAPABILITY {payload:?}"

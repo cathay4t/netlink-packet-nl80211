@@ -49,6 +49,7 @@ mod wiphy;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use self::feature::Nl80211ExtFeatures;
 pub use self::{
     ap::{Nl80211ApSettingsFlags, Nl80211ProbeRespOffloadSupport},
     attr::{
@@ -164,8 +165,4 @@ pub use self::{
         Nl80211WowlanTcpSupport, Nl80211WowlanTrigger,
         Nl80211WowlanTriggerSupport,
     },
-};
-pub(crate) use self::{
-    ext_cap::Nl80211IftypeExtCapas, feature::Nl80211ExtFeatures,
-    iface::Nl80211Iftypes,
 };

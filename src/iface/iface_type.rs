@@ -1,43 +1,8 @@
 // SPDX-License-Identifier: MIT
 
 use netlink_packet_core::{
-    DecodeError, EmitWriter, EncodeError, ErrorContext, Nla, NlasIterator,
+    DecodeError, EmitWriter, EncodeError, Nla, NlaBuffer, Parseable,
 };
-
-#[derive(Debug, PartialEq, Eq, Clone)]
-pub(crate) struct Nl80211Iftypes(pub(crate) Vec<Nl80211Iftype>);
-
-impl std::ops::Deref for Nl80211Iftypes {
-    type Target = Vec<Nl80211Iftype>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-
-impl From<&Vec<Nl80211Iftype>> for Nl80211Iftypes {
-    fn from(iftypes: &Vec<Nl80211Iftype>) -> Self {
-        Self(iftypes.to_vec())
-    }
-}
-
-impl From<Nl80211Iftypes> for Vec<Nl80211Iftype> {
-    fn from(iftypes: Nl80211Iftypes) -> Self {
-        iftypes.0
-    }
-}
-
-impl Nl80211Iftypes {
-    pub fn parse(payload: &[u8], kind: &str) -> Result<Self, DecodeError> {
-        let mut iftypes: Vec<Nl80211Iftype> = Vec::new();
-        for nla in
-            NlasIterator::new(payload).context(format!("Invalid {kind}"))?
-        {
-            iftypes.push(Nl80211Iftype::from(nla.kind_bare() as u32));
-        }
-        Ok(Self(iftypes))
-    }
-}
 
 const NL80211_IFTYPE_UNSPECIFIED: u32 = 0;
 const NL80211_IFTYPE_ADHOC: u32 = 1;
@@ -95,6 +60,8 @@ pub enum Nl80211Iftype {
     Other(u32),
 }
 
+// In the interface type lists, such as NL80211_ATTR_SUPPORTED_IFTYPES, each
+// interface type is an empty attribute whose type is the interface type.
 impl Nla for Nl80211Iftype {
     fn emit_value(&self, _out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         Ok(())
@@ -102,6 +69,12 @@ impl Nla for Nl80211Iftype {
 
     fn kind(&self) -> u16 {
         u32::from(*self) as u16
+    }
+}
+
+impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Iftype {
+    fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
+        Ok(Self::from(u32::from(buf.kind_bare())))
     }
 }
 

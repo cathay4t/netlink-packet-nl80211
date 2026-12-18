@@ -27,40 +27,6 @@ impl Emitable for Ieee80211ExtendedCapability {
 }
 
 #[derive(Debug, PartialEq, Eq, Clone)]
-pub(crate) struct Nl80211IftypeExtCapas(pub(crate) Vec<Nl80211IftypeExtCapa>);
-
-impl std::ops::Deref for Nl80211IftypeExtCapas {
-    type Target = Vec<Nl80211IftypeExtCapa>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-
-impl<'a> Parseable<NlaBuffer<'a>> for Nl80211IftypeExtCapas {
-    fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
-        let payload = buf.value();
-        let mut capas: Vec<Nl80211IftypeExtCapa> = Vec::new();
-        for nla in NlasIterator::new(payload)? {
-            capas.push(Nl80211IftypeExtCapa::parse(&nla)?);
-        }
-        Ok(Self(capas))
-    }
-}
-
-impl From<&Vec<Nl80211IftypeExtCapa>> for Nl80211IftypeExtCapas {
-    fn from(v: &Vec<Nl80211IftypeExtCapa>) -> Self {
-        Self(v.clone())
-    }
-}
-
-impl From<Nl80211IftypeExtCapas> for Vec<Nl80211IftypeExtCapa> {
-    fn from(v: Nl80211IftypeExtCapas) -> Vec<Nl80211IftypeExtCapa> {
-        v.0
-    }
-}
-
-#[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
 pub struct Nl80211IftypeExtCapa {
     /// Zero-based netlink attribute kind for this array entry. The entries

@@ -304,6 +304,59 @@ fn test_captured_wiphy_iftype_ext_capa() {
     assert_eq!(buf, raw);
 }
 
+// NL80211_ATTR_SUPPORTED_IFTYPES and NL80211_ATTR_SOFTWARE_IFTYPES of
+// mac80211_hwsim radios: each interface type is an empty attribute whose type
+// is the interface type. The radio of the last capture has no software
+// interface types.
+#[cfg(not(target_endian = "big"))]
+#[test]
+fn test_captured_wiphy_iftypes() {
+    let raw_supported = vec![
+        0x30, 0x00, 0x20, 0x00, 0x04, 0x00, 0x01, 0x00, 0x04, 0x00, 0x02, 0x00,
+        0x04, 0x00, 0x03, 0x00, 0x04, 0x00, 0x04, 0x00, 0x04, 0x00, 0x06, 0x00,
+        0x04, 0x00, 0x07, 0x00, 0x04, 0x00, 0x08, 0x00, 0x04, 0x00, 0x09, 0x00,
+        0x04, 0x00, 0x0b, 0x00, 0x04, 0x00, 0x0c, 0x00, 0x04, 0x00, 0x0d, 0x00,
+    ];
+    let raw_software = vec![
+        0x0c, 0x00, 0x79, 0x00, 0x04, 0x00, 0x04, 0x00, 0x04, 0x00, 0x06, 0x00,
+    ];
+    let raw_no_software = vec![0x04, 0x00, 0x79, 0x00];
+    for (raw, expected) in [
+        (
+            raw_supported,
+            Nl80211Attr::SupportedIftypes(vec![
+                Nl80211Iftype::Adhoc,
+                Nl80211Iftype::Station,
+                Nl80211Iftype::Ap,
+                Nl80211Iftype::ApVlan,
+                Nl80211Iftype::Monitor,
+                Nl80211Iftype::MeshPoint,
+                Nl80211Iftype::P2pClient,
+                Nl80211Iftype::P2pGo,
+                Nl80211Iftype::Ocb,
+                Nl80211Iftype::Nan,
+                Nl80211Iftype::NanData,
+            ]),
+        ),
+        (
+            raw_software,
+            Nl80211Attr::SoftwareIftypes(vec![
+                Nl80211Iftype::ApVlan,
+                Nl80211Iftype::Monitor,
+            ]),
+        ),
+        (raw_no_software, Nl80211Attr::SoftwareIftypes(Vec::new())),
+    ] {
+        assert_eq!(
+            Nl80211Attr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap(),
+            expected
+        );
+        let mut buf = Vec::new();
+        expected.emit(&mut buf).unwrap();
+        assert_eq!(buf, raw);
+    }
+}
+
 // NL80211_ATTR_SUPPORTED_COMMANDS of a mac80211_hwsim radio: the kernel nests
 // each command as a u32 attribute numbered from 1. The crate does not model
 // command 156 (NL80211_CMD_ASSOC_MLO_RECONF), so it is kept as Other.

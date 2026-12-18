@@ -41,7 +41,7 @@ use crate::{
     Ieee80211EhtPpeThres, Ieee80211He6GhzCapa, Ieee80211HeMacCapInfo,
     Ieee80211HeMcsNssSupp, Ieee80211HePhyCapInfo, Ieee80211HePpeThreshold,
     Ieee80211HtCaps, Ieee80211HtMcsInfo, Ieee80211VhtCapInfo,
-    Ieee80211VhtMcsInfo, Nl80211Iftype, Nl80211Iftypes,
+    Ieee80211VhtMcsInfo, Nl80211Iftype,
 };
 
 #[derive(Debug, PartialEq, Eq, Clone)]
@@ -435,9 +435,7 @@ impl Nla for Nl80211BandIftypeAttr {
 
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
-            Self::Iftypes(d) => {
-                Nl80211Iftypes::from(d).as_slice().emit_nested(out)
-            }
+            Self::Iftypes(d) => d.as_slice().emit_nested(out),
             Self::HeCapMac(d) => d.emit_nested(out),
             Self::HeCapPhy(d) => d.emit_nested(out),
             Self::HeCapMcsSet(d) => d.emit_nested(out),
@@ -461,11 +459,8 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211BandIftypeAttr {
         let payload = buf.value();
         Ok(match buf.kind_bare() {
             NL80211_BAND_IFTYPE_ATTR_IFTYPES => Self::Iftypes(
-                Nl80211Iftypes::parse(
-                    payload,
-                    "NL80211_BAND_IFTYPE_ATTR_IFTYPES",
-                )?
-                .into(),
+                Vec::parse(payload)
+                    .context("Invalid NL80211_BAND_IFTYPE_ATTR_IFTYPES")?,
             ),
             NL80211_BAND_IFTYPE_ATTR_HE_CAP_MAC => {
                 Self::HeCapMac(Ieee80211HeMacCapInfo::parse(payload)?)

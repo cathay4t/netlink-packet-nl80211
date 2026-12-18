@@ -5,7 +5,7 @@ use netlink_packet_core::{
     EncodeError, ErrorContext, Nla, NlaBuffer, Parseable,
 };
 
-use crate::{bytes::append_u32, Nl80211Iftype, Nl80211Iftypes};
+use crate::{bytes::append_u32, Nl80211Iftype};
 
 const NL80211_IFACE_COMB_LIMITS: u16 = 1;
 const NL80211_IFACE_COMB_MAXNUM: u16 = 2;
@@ -201,9 +201,7 @@ impl Nla for Nl80211IfaceLimitAttr {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
             Self::Max(d) => append_u32(out, *d),
-            Self::Iftypes(v) => {
-                Nl80211Iftypes::from(v).as_slice().emit_nested(out)?
-            }
+            Self::Iftypes(v) => v.as_slice().emit_nested(out)?,
             Self::Other(attr) => append_bytes(out, attr.value()),
         }
         Ok(())
@@ -218,7 +216,8 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211IfaceLimitAttr {
                 format!("Invalid NL80211_IFACE_LIMIT_MAX {payload:?}"),
             )?),
             NL80211_IFACE_LIMIT_TYPES => Self::Iftypes(
-                Nl80211Iftypes::parse(payload, "NL80211_IFACE_LIMIT_TYPES")?.0,
+                Vec::parse(payload)
+                    .context("Invalid NL80211_IFACE_LIMIT_TYPES")?,
             ),
             _ => Self::Other(
                 DefaultNla::parse(buf).context("invalid NLA (unknown kind)")?,
