@@ -35,7 +35,7 @@ pub use self::{
     capability::Ieee80211CapabilityInfo,
     header::{Ieee80211FrameControlFlags, Ieee80211MgmtHeader},
 };
-use crate::{attr::NL80211_ATTR_FRAME_TYPE, Nl80211InterfaceType};
+use crate::{attr::NL80211_ATTR_FRAME_TYPE, Nl80211Iftype};
 
 /// A management frame whose subtype has no typed variant in
 /// [`Ieee80211Frame`], or whose typed body is malformed.
@@ -152,28 +152,33 @@ impl Emitable for Ieee80211Frame {
     }
 }
 
+/// The management frame subtypes allowed on one interface type, an entry of
+/// `NL80211_ATTR_TX_FRAME_TYPES` (subtypes userspace may transmit) or
+/// `NL80211_ATTR_RX_FRAME_TYPES` (subtypes userspace may register to receive).
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
-pub struct Nl80211IfaceFrameType {
-    pub iface_type: Nl80211InterfaceType,
+pub struct Nl80211IftypeFrameType {
+    /// Interface type, carried as the attribute type of the entry.
+    pub iftype: Nl80211Iftype,
+    /// One `NL80211_ATTR_FRAME_TYPE` per frame type.
     pub attributes: Vec<Ieee80211FrameType>,
 }
 
-impl Nla for Nl80211IfaceFrameType {
+impl Nla for Nl80211IftypeFrameType {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         self.attributes.as_slice().emit_nested(out)?;
         Ok(())
     }
 
     fn kind(&self) -> u16 {
-        u32::from(self.iface_type) as u16
+        u32::from(self.iftype) as u16
     }
 }
 
-impl<'a> Parseable<NlaBuffer<'a>> for Nl80211IfaceFrameType {
+impl<'a> Parseable<NlaBuffer<'a>> for Nl80211IftypeFrameType {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
-        let iface_type = Nl80211InterfaceType::from(buf.kind_bare() as u32);
+        let iftype = Nl80211Iftype::from(buf.kind_bare() as u32);
         let mut attributes = Vec::new();
         for nla in NlasIterator::new(payload)? {
             // We are discarding other kind of NLA, but linux kernel
@@ -188,10 +193,7 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211IfaceFrameType {
                 ));
             }
         }
-        Ok(Self {
-            iface_type,
-            attributes,
-        })
+        Ok(Self { iftype, attributes })
     }
 }
 

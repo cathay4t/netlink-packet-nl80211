@@ -48,8 +48,8 @@ use crate::{
     Nl80211BssInfo, Nl80211ChannelWidth, Nl80211Command, Nl80211CqmAttr,
     Nl80211ExtFeature, Nl80211ExtFeatures, Nl80211ExternalAuthAction,
     Nl80211Features, Nl80211HiddenSsid, Nl80211HtWiphyChannelType,
-    Nl80211IfTypeExtCapa, Nl80211IfTypeExtCapas, Nl80211IfaceComb,
-    Nl80211IfaceFrameType, Nl80211InterfaceType, Nl80211InterfaceTypes,
+    Nl80211IfaceComb, Nl80211Iftype, Nl80211IftypeExtCapa,
+    Nl80211IftypeExtCapas, Nl80211IftypeFrameType, Nl80211Iftypes,
     Nl80211KeyAttr, Nl80211MloLink, Nl80211ProbeRespOffloadSupport,
     Nl80211RekeyData, Nl80211ScanFlags, Nl80211SchedScanMatch,
     Nl80211SchedScanPlan, Nl80211Ssid, Nl80211StationFlagUpdate,
@@ -857,8 +857,8 @@ pub enum Nl80211Attr {
     WiphyName(String),
     IfIndex(u32),
     IfName(String),
-    IfType(Nl80211InterfaceType),
-    IfTypeExtCap(Vec<Nl80211IfTypeExtCapa>),
+    Iftype(Nl80211Iftype),
+    IfTypeExtCap(Vec<Nl80211IftypeExtCapa>),
     Mac([u8; ETH_ALEN]),
     MacMask([u8; ETH_ALEN]),
     MacAddrs(Vec<[u8; ETH_ALEN]>),
@@ -999,7 +999,7 @@ pub enum Nl80211Attr {
     ApProbeRespOffload(Nl80211ProbeRespOffloadSupport),
     WiphyAntennaTx(u32),
     WiphyAntennaRx(u32),
-    SupportedIftypes(Vec<Nl80211InterfaceType>),
+    SupportedIftypes(Vec<Nl80211Iftype>),
     WiphyBands(Vec<Nl80211Band>),
     /// flag attribute, indicate userspace supports
     /// receiving the data for a single wiphy split across multiple
@@ -1015,13 +1015,13 @@ pub enum Nl80211Attr {
     /// a `NL80211_CMD_GET_WOWLAN` reply, or the triggers which caused a
     /// wakeup in the `NL80211_CMD_SET_WOWLAN` notification of the kernel.
     WowlanTriggers(Vec<Nl80211WowlanTrigger>),
-    SoftwareIftypes(Vec<Nl80211InterfaceType>),
+    SoftwareIftypes(Vec<Nl80211Iftype>),
     Features(Nl80211Features),
     ExtFeatures(Vec<Nl80211ExtFeature>),
     InterfaceCombination(Vec<Nl80211IfaceComb>),
     HtCapabilityMask(Ieee80211HtCapabilityMask),
-    TxFrameTypes(Vec<Nl80211IfaceFrameType>),
-    RxFrameTypes(Vec<Nl80211IfaceFrameType>),
+    TxFrameTypes(Vec<Nl80211IftypeFrameType>),
+    RxFrameTypes(Vec<Nl80211IftypeFrameType>),
     MaxNumSchedScanPlans(u32),
     MaxScanPlanInterval(u32),
     MaxScanPlanIterations(u32),
@@ -1218,7 +1218,7 @@ impl Nla for Nl80211Attr {
             Self::WiphyName(_) => NL80211_ATTR_WIPHY_NAME,
             Self::IfIndex(_) => NL80211_ATTR_IFINDEX,
             Self::IfName(_) => NL80211_ATTR_IFNAME,
-            Self::IfType(_) => NL80211_ATTR_IFTYPE,
+            Self::Iftype(_) => NL80211_ATTR_IFTYPE,
             Self::Mac(_) => NL80211_ATTR_MAC,
             Self::MacMask(_) => NL80211_ATTR_MAC_MASK,
             Self::MacAddrs(_) => NL80211_ATTR_MAC_ADDRS | NLA_F_NESTED,
@@ -1433,7 +1433,7 @@ impl Nla for Nl80211Attr {
                 append_u16(out, *d)
             }
             Self::Wdev(d) => append_u64(out, *d),
-            Self::IfType(d) => append_u32(out, (*d).into()),
+            Self::Iftype(d) => append_u32(out, (*d).into()),
             Self::Mac(s) | Self::MacMask(s) => out.extend_from_slice(s),
             Self::MacAddrs(s) => {
                 MacAddressNlas::from(s).as_slice().emit_nested(out)?
@@ -1524,7 +1524,7 @@ impl Nla for Nl80211Attr {
             Self::MaxRemainOnChannelDuration(d) => append_u32(out, *d),
             Self::WowlanTriggersSupport(s) => s.as_slice().emit_nested(out)?,
             Self::SoftwareIftypes(s) => {
-                Nl80211InterfaceTypes::from(s).as_slice().emit_nested(out)?
+                Nl80211Iftypes::from(s).as_slice().emit_nested(out)?
             }
             Self::Features(d) => out.extend_from_slice(&d.bits().to_ne_bytes()),
             Self::ExtFeatures(s) => {
@@ -1540,7 +1540,7 @@ impl Nla for Nl80211Attr {
             Self::VhtCapMask(v) => v.emit_nested(out)?,
             Self::MaxCsaCounters(v) => out.push(*v),
             Self::IfTypeExtCap(s) => {
-                Nl80211IfTypeExtCapas::from(s).as_slice().emit_nested(out)?
+                Nl80211IftypeExtCapas::from(s).as_slice().emit_nested(out)?
             }
             Self::EmlCapability(d)
             | Self::MldCapaAndOps(d)
@@ -1638,7 +1638,7 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                     format!("Invalid NL80211_ATTR_IFNAME value {payload:?}");
                 Self::IfName(parse_string(payload).context(err_msg)?)
             }
-            NL80211_ATTR_IFTYPE => Self::IfType(
+            NL80211_ATTR_IFTYPE => Self::Iftype(
                 parse_u32(payload)
                     .context(format!(
                         "Invalid NL80211_ATTR_IFTYPE value {payload:?}"
@@ -2100,9 +2100,7 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 );
                 let mut nlas = Vec::new();
                 for nla in NlasIterator::new(payload).context(err_msg)? {
-                    nlas.push(Nl80211InterfaceType::from(
-                        nla.kind_bare() as u32
-                    ));
+                    nlas.push(Nl80211Iftype::from(nla.kind_bare() as u32));
                 }
                 Self::SupportedIftypes(nlas)
             }
@@ -2139,7 +2137,7 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
             ),
             NL80211_ATTR_OFFCHANNEL_TX_OK => Self::OffchannelTxOk,
             NL80211_ATTR_SOFTWARE_IFTYPES => Self::SoftwareIftypes(
-                Nl80211InterfaceTypes::parse(
+                Nl80211Iftypes::parse(
                     payload,
                     "NL80211_ATTR_SOFTWARE_IFTYPES",
                 )?
@@ -2169,14 +2167,14 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
             NL80211_ATTR_RX_FRAME_TYPES => {
                 let mut nlas = Vec::new();
                 for nla in NlasIterator::new(payload)? {
-                    nlas.push(Nl80211IfaceFrameType::parse(&nla)?);
+                    nlas.push(Nl80211IftypeFrameType::parse(&nla)?);
                 }
                 Self::RxFrameTypes(nlas)
             }
             NL80211_ATTR_TX_FRAME_TYPES => {
                 let mut nlas = Vec::new();
                 for nla in NlasIterator::new(payload)? {
-                    nlas.push(Nl80211IfaceFrameType::parse(&nla)?);
+                    nlas.push(Nl80211IftypeFrameType::parse(&nla)?);
                 }
                 Self::TxFrameTypes(nlas)
             }
@@ -2225,7 +2223,7 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 ))?)
             }
             NL80211_ATTR_IFTYPE_EXT_CAPA => {
-                Self::IfTypeExtCap(Nl80211IfTypeExtCapas::parse(buf)?.into())
+                Self::IfTypeExtCap(Nl80211IftypeExtCapas::parse(buf)?.into())
             }
             NL80211_ATTR_EML_CAPABILITY => {
                 Self::EmlCapability(parse_u16(payload).context(format!(

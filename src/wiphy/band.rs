@@ -41,7 +41,7 @@ use crate::{
     Ieee80211EhtPpeThres, Ieee80211He6GhzCapa, Ieee80211HeMacCapInfo,
     Ieee80211HeMcsNssSupp, Ieee80211HePhyCapInfo, Ieee80211HePpeThreshold,
     Ieee80211HtCaps, Ieee80211HtMcsInfo, Ieee80211VhtCapInfo,
-    Ieee80211VhtMcsInfo, Nl80211InterfaceType, Nl80211InterfaceTypes,
+    Ieee80211VhtMcsInfo, Nl80211Iftype, Nl80211Iftypes,
 };
 
 #[derive(Debug, PartialEq, Eq, Clone)]
@@ -356,7 +356,7 @@ const NL80211_BAND_IFTYPE_ATTR_EHT_CAP_PPE: u16 = 11;
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
 pub enum Nl80211BandIftypeAttr {
-    IfTypes(Vec<Nl80211InterfaceType>),
+    Iftypes(Vec<Nl80211Iftype>),
     HeCapMac(Ieee80211HeMacCapInfo),
     HeCapPhy(Ieee80211HePhyCapInfo),
     HeCapMcsSet(Ieee80211HeMcsNssSupp),
@@ -410,7 +410,7 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211BandIftypeData {
 impl Nla for Nl80211BandIftypeAttr {
     fn kind(&self) -> u16 {
         match self {
-            Self::IfTypes(_) => NL80211_BAND_IFTYPE_ATTR_IFTYPES,
+            Self::Iftypes(_) => NL80211_BAND_IFTYPE_ATTR_IFTYPES,
             Self::HeCapMac(_) => NL80211_BAND_IFTYPE_ATTR_HE_CAP_MAC,
             Self::HeCapPhy(_) => NL80211_BAND_IFTYPE_ATTR_HE_CAP_PHY,
             Self::HeCapMcsSet(_) => NL80211_BAND_IFTYPE_ATTR_HE_CAP_MCS_SET,
@@ -427,8 +427,8 @@ impl Nla for Nl80211BandIftypeAttr {
 
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
-            Self::IfTypes(d) => {
-                Nl80211InterfaceTypes::from(d).as_slice().emit_nested(out)
+            Self::Iftypes(d) => {
+                Nl80211Iftypes::from(d).as_slice().emit_nested(out)
             }
             Self::HeCapMac(d) => d.emit_nested(out),
             Self::HeCapPhy(d) => d.emit_nested(out),
@@ -452,8 +452,8 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211BandIftypeAttr {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
         Ok(match buf.kind_bare() {
-            NL80211_BAND_IFTYPE_ATTR_IFTYPES => Self::IfTypes(
-                Nl80211InterfaceTypes::parse(
+            NL80211_BAND_IFTYPE_ATTR_IFTYPES => Self::Iftypes(
+                Nl80211Iftypes::parse(
                     payload,
                     "NL80211_BAND_IFTYPE_ATTR_IFTYPES",
                 )?

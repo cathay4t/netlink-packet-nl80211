@@ -35,35 +35,35 @@ impl std::ops::Deref for Ieee80211ExtendedCapability {
 }
 
 #[derive(Debug, PartialEq, Eq, Clone)]
-pub(crate) struct Nl80211IfTypeExtCapas(pub(crate) Vec<Nl80211IfTypeExtCapa>);
+pub(crate) struct Nl80211IftypeExtCapas(pub(crate) Vec<Nl80211IftypeExtCapa>);
 
-impl std::ops::Deref for Nl80211IfTypeExtCapas {
-    type Target = Vec<Nl80211IfTypeExtCapa>;
+impl std::ops::Deref for Nl80211IftypeExtCapas {
+    type Target = Vec<Nl80211IftypeExtCapa>;
 
     fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
 
-impl<'a> Parseable<NlaBuffer<'a>> for Nl80211IfTypeExtCapas {
+impl<'a> Parseable<NlaBuffer<'a>> for Nl80211IftypeExtCapas {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
-        let mut capas: Vec<Nl80211IfTypeExtCapa> = Vec::new();
+        let mut capas: Vec<Nl80211IftypeExtCapa> = Vec::new();
         for nla in NlasIterator::new(payload)? {
-            capas.push(Nl80211IfTypeExtCapa::parse(&nla)?);
+            capas.push(Nl80211IftypeExtCapa::parse(&nla)?);
         }
         Ok(Self(capas))
     }
 }
 
-impl From<&Vec<Nl80211IfTypeExtCapa>> for Nl80211IfTypeExtCapas {
-    fn from(v: &Vec<Nl80211IfTypeExtCapa>) -> Self {
+impl From<&Vec<Nl80211IftypeExtCapa>> for Nl80211IftypeExtCapas {
+    fn from(v: &Vec<Nl80211IftypeExtCapa>) -> Self {
         Self(v.clone())
     }
 }
 
-impl From<Nl80211IfTypeExtCapas> for Vec<Nl80211IfTypeExtCapa> {
-    fn from(v: Nl80211IfTypeExtCapas) -> Vec<Nl80211IfTypeExtCapa> {
+impl From<Nl80211IftypeExtCapas> for Vec<Nl80211IftypeExtCapa> {
+    fn from(v: Nl80211IftypeExtCapas) -> Vec<Nl80211IftypeExtCapa> {
         v.0
     }
 }
@@ -72,12 +72,12 @@ impl From<Nl80211IfTypeExtCapas> for Vec<Nl80211IfTypeExtCapa> {
 // `capa_start`, hence we expose the index to user in case they want to generate
 // identical data as linux kernel does.
 #[derive(Debug, PartialEq, Eq, Clone)]
-pub struct Nl80211IfTypeExtCapa {
+pub struct Nl80211IftypeExtCapa {
     pub index: u16,
     pub attributes: Vec<Nl80211Attr>,
 }
 
-impl Nla for Nl80211IfTypeExtCapa {
+impl Nla for Nl80211IftypeExtCapa {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         self.attributes.as_slice().emit_nested(out)?;
         Ok(())
@@ -88,7 +88,7 @@ impl Nla for Nl80211IfTypeExtCapa {
     }
 }
 
-impl<'a> Parseable<NlaBuffer<'a>> for Nl80211IfTypeExtCapa {
+impl<'a> Parseable<NlaBuffer<'a>> for Nl80211IftypeExtCapa {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let index = buf.kind_bare();
         let payload = buf.value();

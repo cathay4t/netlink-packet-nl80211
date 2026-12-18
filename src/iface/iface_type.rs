@@ -5,38 +5,37 @@ use netlink_packet_core::{
 };
 
 #[derive(Debug, PartialEq, Eq, Clone)]
-pub(crate) struct Nl80211InterfaceTypes(pub(crate) Vec<Nl80211InterfaceType>);
+pub(crate) struct Nl80211Iftypes(pub(crate) Vec<Nl80211Iftype>);
 
-impl std::ops::Deref for Nl80211InterfaceTypes {
-    type Target = Vec<Nl80211InterfaceType>;
+impl std::ops::Deref for Nl80211Iftypes {
+    type Target = Vec<Nl80211Iftype>;
 
     fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
 
-impl From<&Vec<Nl80211InterfaceType>> for Nl80211InterfaceTypes {
-    fn from(iface_types: &Vec<Nl80211InterfaceType>) -> Self {
-        Self(iface_types.to_vec())
+impl From<&Vec<Nl80211Iftype>> for Nl80211Iftypes {
+    fn from(iftypes: &Vec<Nl80211Iftype>) -> Self {
+        Self(iftypes.to_vec())
     }
 }
 
-impl From<Nl80211InterfaceTypes> for Vec<Nl80211InterfaceType> {
-    fn from(iface_types: Nl80211InterfaceTypes) -> Self {
-        iface_types.0
+impl From<Nl80211Iftypes> for Vec<Nl80211Iftype> {
+    fn from(iftypes: Nl80211Iftypes) -> Self {
+        iftypes.0
     }
 }
 
-impl Nl80211InterfaceTypes {
+impl Nl80211Iftypes {
     pub fn parse(payload: &[u8], kind: &str) -> Result<Self, DecodeError> {
-        let mut iface_types: Vec<Nl80211InterfaceType> = Vec::new();
+        let mut iftypes: Vec<Nl80211Iftype> = Vec::new();
         for nla in
             NlasIterator::new(payload).context(format!("Invalid {kind}"))?
         {
-            iface_types
-                .push(Nl80211InterfaceType::from(nla.kind_bare() as u32));
+            iftypes.push(Nl80211Iftype::from(nla.kind_bare() as u32));
         }
-        Ok(Self(iface_types))
+        Ok(Self(iftypes))
     }
 }
 
@@ -60,7 +59,7 @@ const NL80211_IFTYPE_PD: u32 = 14;
 /// (virtual) interface types
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 #[non_exhaustive]
-pub enum Nl80211InterfaceType {
+pub enum Nl80211Iftype {
     /// unspecified type, driver decides
     Unspecified,
     /// Independent BSS member, also known as IBSS
@@ -96,7 +95,7 @@ pub enum Nl80211InterfaceType {
     Other(u32),
 }
 
-impl Nla for Nl80211InterfaceType {
+impl Nla for Nl80211Iftype {
     fn emit_value(&self, _out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         Ok(())
     }
@@ -106,7 +105,7 @@ impl Nla for Nl80211InterfaceType {
     }
 }
 
-impl From<u32> for Nl80211InterfaceType {
+impl From<u32> for Nl80211Iftype {
     fn from(d: u32) -> Self {
         match d {
             NL80211_IFTYPE_UNSPECIFIED => Self::Unspecified,
@@ -129,25 +128,25 @@ impl From<u32> for Nl80211InterfaceType {
     }
 }
 
-impl From<Nl80211InterfaceType> for u32 {
-    fn from(v: Nl80211InterfaceType) -> u32 {
+impl From<Nl80211Iftype> for u32 {
+    fn from(v: Nl80211Iftype) -> u32 {
         match v {
-            Nl80211InterfaceType::Unspecified => NL80211_IFTYPE_UNSPECIFIED,
-            Nl80211InterfaceType::Adhoc => NL80211_IFTYPE_ADHOC,
-            Nl80211InterfaceType::Station => NL80211_IFTYPE_STATION,
-            Nl80211InterfaceType::Ap => NL80211_IFTYPE_AP,
-            Nl80211InterfaceType::ApVlan => NL80211_IFTYPE_AP_VLAN,
-            Nl80211InterfaceType::Wds => NL80211_IFTYPE_WDS,
-            Nl80211InterfaceType::Monitor => NL80211_IFTYPE_MONITOR,
-            Nl80211InterfaceType::MeshPoint => NL80211_IFTYPE_MESH_POINT,
-            Nl80211InterfaceType::P2pClient => NL80211_IFTYPE_P2P_CLIENT,
-            Nl80211InterfaceType::P2pGo => NL80211_IFTYPE_P2P_GO,
-            Nl80211InterfaceType::P2pDevice => NL80211_IFTYPE_P2P_DEVICE,
-            Nl80211InterfaceType::Ocb => NL80211_IFTYPE_OCB,
-            Nl80211InterfaceType::Nan => NL80211_IFTYPE_NAN,
-            Nl80211InterfaceType::NanData => NL80211_IFTYPE_NAN_DATA,
-            Nl80211InterfaceType::Pd => NL80211_IFTYPE_PD,
-            Nl80211InterfaceType::Other(d) => d,
+            Nl80211Iftype::Unspecified => NL80211_IFTYPE_UNSPECIFIED,
+            Nl80211Iftype::Adhoc => NL80211_IFTYPE_ADHOC,
+            Nl80211Iftype::Station => NL80211_IFTYPE_STATION,
+            Nl80211Iftype::Ap => NL80211_IFTYPE_AP,
+            Nl80211Iftype::ApVlan => NL80211_IFTYPE_AP_VLAN,
+            Nl80211Iftype::Wds => NL80211_IFTYPE_WDS,
+            Nl80211Iftype::Monitor => NL80211_IFTYPE_MONITOR,
+            Nl80211Iftype::MeshPoint => NL80211_IFTYPE_MESH_POINT,
+            Nl80211Iftype::P2pClient => NL80211_IFTYPE_P2P_CLIENT,
+            Nl80211Iftype::P2pGo => NL80211_IFTYPE_P2P_GO,
+            Nl80211Iftype::P2pDevice => NL80211_IFTYPE_P2P_DEVICE,
+            Nl80211Iftype::Ocb => NL80211_IFTYPE_OCB,
+            Nl80211Iftype::Nan => NL80211_IFTYPE_NAN,
+            Nl80211Iftype::NanData => NL80211_IFTYPE_NAN_DATA,
+            Nl80211Iftype::Pd => NL80211_IFTYPE_PD,
+            Nl80211Iftype::Other(d) => d,
         }
     }
 }

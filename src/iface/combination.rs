@@ -6,7 +6,7 @@ use netlink_packet_core::{
     ParseableParametrized,
 };
 
-use crate::{bytes::append_u32, Nl80211InterfaceType, Nl80211InterfaceTypes};
+use crate::{bytes::append_u32, Nl80211Iftype, Nl80211Iftypes};
 
 const NL80211_IFACE_COMB_LIMITS: u16 = 1;
 const NL80211_IFACE_COMB_MAXNUM: u16 = 2;
@@ -189,7 +189,7 @@ const NL80211_IFACE_LIMIT_TYPES: u16 = 2;
 #[non_exhaustive]
 pub enum Nl80211IfaceCombLimitAttribute {
     Max(u32),
-    Iftypes(Vec<Nl80211InterfaceType>),
+    Iftypes(Vec<Nl80211Iftype>),
     Other(DefaultNla),
 }
 
@@ -206,7 +206,7 @@ impl Nla for Nl80211IfaceCombLimitAttribute {
         match self {
             Self::Max(d) => append_u32(out, *d),
             Self::Iftypes(v) => {
-                Nl80211InterfaceTypes::from(v).as_slice().emit_nested(out)?
+                Nl80211Iftypes::from(v).as_slice().emit_nested(out)?
             }
             Self::Other(attr) => append_bytes(out, attr.value()),
         }
@@ -222,11 +222,7 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211IfaceCombLimitAttribute {
                 format!("Invalid NL80211_IFACE_LIMIT_MAX {payload:?}"),
             )?),
             NL80211_IFACE_LIMIT_TYPES => Self::Iftypes(
-                Nl80211InterfaceTypes::parse(
-                    payload,
-                    "NL80211_IFACE_LIMIT_TYPES",
-                )?
-                .0,
+                Nl80211Iftypes::parse(payload, "NL80211_IFACE_LIMIT_TYPES")?.0,
             ),
             _ => Self::Other(
                 DefaultNla::parse(buf).context("invalid NLA (unknown kind)")?,

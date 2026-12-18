@@ -8,29 +8,26 @@ use crate::{
     Ieee80211EhtPpeThres, Ieee80211He6GhzCapa, Ieee80211HeMacCapInfo,
     Ieee80211HePhyCapInfo, Ieee80211HePpeThreshold, Ieee80211OperatingClass,
     Nl80211BandIftypeAttr, Nl80211BandIftypeData, Nl80211BandInfo,
-    Nl80211InterfaceType,
+    Nl80211Iftype,
 };
 
 #[test]
 fn interface_type_values_match_kernel() {
-    assert_eq!(13, u32::from(Nl80211InterfaceType::NanData));
-    assert_eq!(14, u32::from(Nl80211InterfaceType::Pd));
-    assert_eq!(
-        Nl80211InterfaceType::NanData,
-        Nl80211InterfaceType::from(13)
-    );
-    assert_eq!(Nl80211InterfaceType::Pd, Nl80211InterfaceType::from(14));
+    assert_eq!(13, u32::from(Nl80211Iftype::NanData));
+    assert_eq!(14, u32::from(Nl80211Iftype::Pd));
+    assert_eq!(Nl80211Iftype::NanData, Nl80211Iftype::from(13));
+    assert_eq!(Nl80211Iftype::Pd, Nl80211Iftype::from(14));
 }
 
 #[test]
 fn nested_interface_type_is_a_zero_length_flag() {
     let mut raw = Vec::new();
-    Nl80211InterfaceType::Station.emit(&mut raw).unwrap();
+    Nl80211Iftype::Station.emit(&mut raw).unwrap();
 
     assert_eq!(4, raw.len());
     assert_eq!(
         u16::from_ne_bytes([raw[2], raw[3]]),
-        u32::from(Nl80211InterfaceType::Station) as u16
+        u32::from(Nl80211Iftype::Station) as u16
     );
 }
 
@@ -63,16 +60,16 @@ fn parse_band_iftype_data_array() {
     assert_eq!(entries[1].attributes.len(), 5);
     assert_eq!(
         entries[0].attributes[0],
-        Nl80211BandIftypeAttr::IfTypes(vec![
-            Nl80211InterfaceType::Station,
-            Nl80211InterfaceType::P2pClient,
+        Nl80211BandIftypeAttr::Iftypes(vec![
+            Nl80211Iftype::Station,
+            Nl80211Iftype::P2pClient,
         ])
     );
     assert_eq!(
         entries[1].attributes[0],
-        Nl80211BandIftypeAttr::IfTypes(vec![
-            Nl80211InterfaceType::Ap,
-            Nl80211InterfaceType::P2pGo,
+        Nl80211BandIftypeAttr::Iftypes(vec![
+            Nl80211Iftype::Ap,
+            Nl80211Iftype::P2pGo,
         ])
     );
     assert!(matches!(
@@ -159,7 +156,7 @@ fn parse_iftype_data_6ghz_mesh_point() {
     assert_eq!(parsed.index, 3);
     assert_eq!(
         parsed.attributes[0],
-        Nl80211BandIftypeAttr::IfTypes(vec![Nl80211InterfaceType::MeshPoint])
+        Nl80211BandIftypeAttr::Iftypes(vec![Nl80211Iftype::MeshPoint])
     );
     assert_eq!(
         parsed.attributes[8],
@@ -277,9 +274,9 @@ fn parse_iftype_data_2ghz_station() {
     assert_eq!(parsed.index, 1);
     assert_eq!(
         parsed.attributes[0],
-        Nl80211BandIftypeAttr::IfTypes(vec![
-            Nl80211InterfaceType::Station,
-            Nl80211InterfaceType::P2pClient,
+        Nl80211BandIftypeAttr::Iftypes(vec![
+            Nl80211Iftype::Station,
+            Nl80211Iftype::P2pClient,
         ])
     );
     assert_eq!(

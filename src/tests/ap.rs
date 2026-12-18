@@ -14,7 +14,7 @@ use crate::{
     Ieee80211HtCaps, Ieee80211HtExtendedCap, Ieee80211HtMcsInfo,
     Ieee80211HtTransmitBeamformingCaps, Ieee80211HtTxParameter,
     Ieee80211VhtCapInfo, Ieee80211VhtMcsInfo, Nl80211AclPolicy, Nl80211Attr,
-    Nl80211AuthType, Nl80211Command, Nl80211HiddenSsid, Nl80211InterfaceType,
+    Nl80211AuthType, Nl80211Command, Nl80211HiddenSsid, Nl80211Iftype,
     Nl80211Ssid, Nl80211StationFlagUpdate, Nl80211StationFlags,
 };
 
@@ -529,7 +529,7 @@ fn test_captured_set_interface_request() {
         parse_attrs(attr_raw),
         vec![
             Nl80211Attr::Wdev(0x17_0000_0001),
-            Nl80211Attr::IfType(Nl80211InterfaceType::Ap),
+            Nl80211Attr::Iftype(Nl80211Iftype::Ap),
         ]
     );
     assert_parse_emit_roundtrip(attr_raw);

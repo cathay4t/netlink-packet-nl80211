@@ -79,7 +79,7 @@ pub use self::{
         Ieee80211RsnCapabilities, Ieee80211RsnExtCapabilities,
     },
     event_status::{Ieee80211ReasonCode, Ieee80211StatusCode},
-    ext_cap::{Ieee80211ExtendedCapability, Nl80211IfTypeExtCapa},
+    ext_cap::{Ieee80211ExtendedCapability, Nl80211IftypeExtCapa},
     feature::{Nl80211ExtFeature, Nl80211Features},
     frame::{
         Ieee80211ActionFrame, Ieee80211ActionFrameBtmRequest,
@@ -99,7 +99,7 @@ pub use self::{
         Ieee80211FrameTypeCtl, Ieee80211FrameTypeData, Ieee80211FrameTypeExt,
         Ieee80211FrameTypeMgmt, Ieee80211MgmtHeader,
         Ieee80211NeighborReportRequest, Ieee80211NeighborReportResponse,
-        Nl80211IfaceFrameType,
+        Nl80211IftypeFrameType,
     },
     ft::{
         Ieee80211ElementFastBssTransition, Ieee80211ElementMobilityDomain,
@@ -109,7 +109,7 @@ pub use self::{
     },
     iface::{
         Nl80211IfaceComb, Nl80211IfaceCombAttribute, Nl80211IfaceCombLimit,
-        Nl80211IfaceCombLimitAttribute, Nl80211InterfaceType,
+        Nl80211IfaceCombLimitAttribute, Nl80211Iftype,
     },
     key::{Nl80211KeyAttr, Nl80211KeyDefaultType, Nl80211KeyType},
     message::Nl80211Message,
@@ -165,6 +165,6 @@ pub use self::{
     },
 };
 pub(crate) use self::{
-    ext_cap::Nl80211IfTypeExtCapas, feature::Nl80211ExtFeatures,
-    iface::Nl80211InterfaceTypes,
+    ext_cap::Nl80211IftypeExtCapas, feature::Nl80211ExtFeatures,
+    iface::Nl80211Iftypes,
 };
