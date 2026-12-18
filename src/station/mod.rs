@@ -9,7 +9,8 @@ pub use self::{
         Nl80211HeRuAllocation, Nl80211RateInfo,
     },
     station_info::{
-        Nl80211MeshPowerMode, Nl80211PeerLinkState, Nl80211StaBssParam,
-        Nl80211StaFlagUpdate, Nl80211StaFlags, Nl80211StaInfo,
+        Nl80211ChainSignal, Nl80211MeshPowerMode, Nl80211PeerLinkState,
+        Nl80211StaBssParam, Nl80211StaFlagUpdate, Nl80211StaFlags,
+        Nl80211StaInfo,
     },
 };

@@ -119,12 +119,12 @@ pub enum Nl80211StaInfo {
     PeerPowerMode(Nl80211MeshPowerMode),
     /// Neighbor mesh station power save mode towards non-peer station
     NonPeerPowerMode(Nl80211MeshPowerMode),
-    /// Per-chain signal strength of last PPDU. Contains a array of
-    /// signal strength attributes (dBm)
-    ChainSignal(Vec<i8>),
+    /// Per-chain signal strength of last PPDU, for the antenna chains it was
+    /// received on
+    ChainSignal(Vec<Nl80211ChainSignal>),
     /// Per-chain signal strength average. Same format as
     /// [`Nl80211StaInfo::ChainSignal`]
-    ChainSignalAvg(Vec<i8>),
+    ChainSignalAvg(Vec<Nl80211ChainSignal>),
     /// Expected throughput considering also the 802.11 header (kbps)
     ExpectedThroughput(u32),
     /// Number of beacons received from this peer
@@ -276,9 +276,7 @@ impl Nla for Nl80211StaInfo {
             }
             Nl80211StaInfo::ChainSignal(d)
             | Nl80211StaInfo::ChainSignalAvg(d) => {
-                for signal in d {
-                    append_u8(out, *signal as u8);
-                }
+                d.as_slice().emit_nested(out)?
             }
             Nl80211StaInfo::TidStats(nlas) => {
                 nlas.as_slice().emit_nested(out)?
@@ -414,12 +412,14 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211StaInfo {
                 parse_u64(payload)
                     .context("Invalid NL80211_STA_INFO_TX_BYTES64 value")?,
             ),
-            NL80211_STA_INFO_CHAIN_SIGNAL => {
-                Self::ChainSignal(payload.iter().map(|d| *d as i8).collect())
-            }
-            NL80211_STA_INFO_CHAIN_SIGNAL_AVG => {
-                Self::ChainSignalAvg(payload.iter().map(|d| *d as i8).collect())
-            }
+            NL80211_STA_INFO_CHAIN_SIGNAL => Self::ChainSignal(
+                Vec::parse(payload)
+                    .context("Invalid NL80211_STA_INFO_CHAIN_SIGNAL")?,
+            ),
+            NL80211_STA_INFO_CHAIN_SIGNAL_AVG => Self::ChainSignalAvg(
+                Vec::parse(payload)
+                    .context("Invalid NL80211_STA_INFO_CHAIN_SIGNAL_AVG")?,
+            ),
             NL80211_STA_INFO_EXPECTED_THROUGHPUT => {
                 Self::ExpectedThroughput(parse_u32(payload).context(
                     "Invalid NL80211_STA_INFO_EXPECTED_THROUGHPUT value",
@@ -495,6 +495,44 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211StaInfo {
             _ => Self::Other(
                 DefaultNla::parse(buf).context("invalid NLA (unknown kind)")?,
             ),
+        })
+    }
+}
+
+/// Signal strength of one antenna chain in [`Nl80211StaInfo::ChainSignal`]
+/// and [`Nl80211StaInfo::ChainSignalAvg`]
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub struct Nl80211ChainSignal {
+    /// Antenna chain number, from 0
+    pub chain: u8,
+    /// Signal strength (dBm)
+    pub signal: i8,
+}
+
+// The kernel reports the signal of each antenna chain in an attribute of the
+// chain number, and skips the chains a frame was not received on.
+impl Nla for Nl80211ChainSignal {
+    fn kind(&self) -> u16 {
+        u16::from(self.chain)
+    }
+
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        append_u8(out, self.signal as u8);
+        Ok(())
+    }
+}
+
+impl<'a> Parseable<NlaBuffer<'a>> for Nl80211ChainSignal {
+    fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
+        let kind = buf.kind_bare();
+        let chain = u8::try_from(kind).map_err(|_| {
+            DecodeError::from(format!("Invalid antenna chain number {kind}"))
+        })?;
+        Ok(Self {
+            chain,
+            signal: parse_i8(buf.value()).with_context(|| {
+                format!("Invalid signal of antenna chain {chain}")
+            })?,
         })
     }
 }

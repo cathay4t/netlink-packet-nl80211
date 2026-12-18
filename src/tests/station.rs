@@ -12,9 +12,9 @@ use netlink_packet_core::{
 use netlink_packet_generic::GenlHeader;
 
 use crate::{
-    Nl80211Attr, Nl80211Command, Nl80211Message, Nl80211RateInfo,
-    Nl80211StaBssParam, Nl80211StaFlagUpdate, Nl80211StaFlags, Nl80211StaInfo,
-    Nl80211TidStats, Nl80211TidStatsEntry, Nl80211TxqStats,
+    Nl80211Attr, Nl80211ChainSignal, Nl80211Command, Nl80211Message,
+    Nl80211RateInfo, Nl80211StaBssParam, Nl80211StaFlagUpdate, Nl80211StaFlags,
+    Nl80211StaInfo, Nl80211TidStats, Nl80211TidStatsEntry, Nl80211TxqStats,
 };
 
 // The NL80211_CMD_NEW_STATION event mac80211 sends when it adds a station:
@@ -222,4 +222,92 @@ fn test_captured_del_station_non_qos_tid_stats() {
     assert_eq!(nla.kind(), 31 | NLA_F_NESTED);
     assert_eq!(nla.value(), &raw[..]);
     assert_eq!(Nl80211StaInfo::parse(&nla).unwrap(), tid_stats);
+}
+
+// NL80211_CMD_NEW_STATION events with NL80211_STA_INFO_CHAIN_SIGNAL and
+// NL80211_STA_INFO_CHAIN_SIGNAL_AVG. mac80211_hwsim reports no per-chain
+// signal, so a test module called cfg80211_new_sta() for a hwsim interface
+// to send them. The kernel reports each antenna chain in an attribute of the
+// chain number, and nests them without NLA_F_NESTED.
+#[cfg(not(target_endian = "big"))]
+#[test]
+fn test_captured_new_station_chain_signal() {
+    let raw = vec![
+        0x13, 0x01, 0x00, 0x00, 0x08, 0x00, 0x03, 0x00, 0x71, 0x00, 0x00, 0x00,
+        0x0c, 0x00, 0x99, 0x00, 0x01, 0x00, 0x00, 0x00, 0x32, 0x00, 0x00, 0x00,
+        0x0a, 0x00, 0x06, 0x00, 0x02, 0x00, 0x00, 0x00, 0x0a, 0x00, 0x00, 0x00,
+        0x08, 0x00, 0x2e, 0x00, 0x00, 0x00, 0x00, 0x00, 0x2c, 0x00, 0x15, 0x80,
+        0x14, 0x00, 0x19, 0x00, 0x05, 0x00, 0x00, 0x00, 0xd0, 0x00, 0x00, 0x00,
+        0x05, 0x00, 0x01, 0x00, 0xcc, 0x00, 0x00, 0x00, 0x14, 0x00, 0x1a, 0x00,
+        0x05, 0x00, 0x00, 0x00, 0xcf, 0x00, 0x00, 0x00, 0x05, 0x00, 0x01, 0x00,
+        0xcb, 0x00, 0x00, 0x00,
+    ];
+    let expected = Nl80211Message {
+        cmd: Nl80211Command::NewStation,
+        attributes: vec![
+            Nl80211Attr::IfIndex(113),
+            Nl80211Attr::Wdev(0x32_0000_0001),
+            Nl80211Attr::Mac([0x02, 0x00, 0x00, 0x00, 0x0a, 0x00]),
+            Nl80211Attr::Generation(0),
+            Nl80211Attr::StaInfo(vec![
+                Nl80211StaInfo::ChainSignal(vec![
+                    Nl80211ChainSignal {
+                        chain: 0,
+                        signal: -48,
+                    },
+                    Nl80211ChainSignal {
+                        chain: 1,
+                        signal: -52,
+                    },
+                ]),
+                Nl80211StaInfo::ChainSignalAvg(vec![
+                    Nl80211ChainSignal {
+                        chain: 0,
+                        signal: -49,
+                    },
+                    Nl80211ChainSignal {
+                        chain: 1,
+                        signal: -53,
+                    },
+                ]),
+            ]),
+        ],
+    };
+    let header = GenlHeader::parse(&raw[..4]).unwrap();
+    assert_eq!(
+        Nl80211Message::parse_with_param(&raw[4..], header).unwrap(),
+        expected
+    );
+    let mut buf = Vec::new();
+    expected.emit(&mut buf).unwrap();
+    assert_eq!(buf, raw[4..]);
+}
+
+// The NL80211_ATTR_STA_INFO of the event for a station heard on antenna chain
+// 1 only: the kernel skips chain 0.
+#[cfg(not(target_endian = "big"))]
+#[test]
+fn test_captured_new_station_sparse_chain_signal() {
+    let raw = vec![
+        0x1c, 0x00, 0x15, 0x80, 0x0c, 0x00, 0x19, 0x00, 0x05, 0x00, 0x01, 0x00,
+        0xc3, 0x00, 0x00, 0x00, 0x0c, 0x00, 0x1a, 0x00, 0x05, 0x00, 0x01, 0x00,
+        0xc4, 0x00, 0x00, 0x00,
+    ];
+    let expected = Nl80211Attr::StaInfo(vec![
+        Nl80211StaInfo::ChainSignal(vec![Nl80211ChainSignal {
+            chain: 1,
+            signal: -61,
+        }]),
+        Nl80211StaInfo::ChainSignalAvg(vec![Nl80211ChainSignal {
+            chain: 1,
+            signal: -60,
+        }]),
+    ]);
+    assert_eq!(
+        Nl80211Attr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap(),
+        expected
+    );
+    let mut buf = Vec::new();
+    expected.emit(&mut buf).unwrap();
+    assert_eq!(buf, raw);
 }
