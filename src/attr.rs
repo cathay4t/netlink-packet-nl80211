@@ -269,16 +269,11 @@ bitflags::bitflags! {
 }
 
 /// One regulatory rule in `NL80211_ATTR_REG_RULES`.
+///
+/// The kernel ignores the type of each rule attribute, and so does the
+/// parser. Emission numbers rules from 0, like the kernel.
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub struct Nl80211RegRule(pub Vec<Nl80211RegRuleAttr>);
-
-impl std::ops::Deref for Nl80211RegRule {
-    type Target = Vec<Nl80211RegRuleAttr>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
 
 /// Attribute of one regulatory rule (`enum nl80211_reg_rule_attr`).
 #[derive(Debug, PartialEq, Eq, Clone)]
@@ -1566,10 +1561,14 @@ impl Nla for Nl80211Attr {
                 Nla80211ScanFreqNlas::from(v).as_slice().emit_nested(out)?
             }
             Self::SchedScanMatch(v) => {
-                NestedIndexedNlaList::from(v).as_slice().emit_nested(out)?
+                NestedIndexedNlaList::new(v.iter().map(|m| m.0.as_slice()))
+                    .as_slice()
+                    .emit_nested(out)?
             }
             Self::SchedScanPlans(v) => {
-                NestedIndexedNlaList::from(v).as_slice().emit_nested(out)?
+                NestedIndexedNlaList::new(v.iter().map(|p| p.0.as_slice()))
+                    .as_slice()
+                    .emit_nested(out)?
             }
             Self::VendorData(v) => out.extend_from_slice(v),
             Self::AuthType(d) => append_u32(out, u32::from(*d)),

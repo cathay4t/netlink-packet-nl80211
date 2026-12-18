@@ -26,14 +26,6 @@ impl Emitable for Ieee80211ExtendedCapability {
     }
 }
 
-impl std::ops::Deref for Ieee80211ExtendedCapability {
-    type Target = Vec<u8>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub(crate) struct Nl80211IftypeExtCapas(pub(crate) Vec<Nl80211IftypeExtCapa>);
 

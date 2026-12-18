@@ -19,25 +19,20 @@ const NL80211_SCHED_SCAN_MATCH_ATTR_BSSID: u16 = 5;
 // Linux kernel has this one marked as obsolete
 // const NL80211_SCHED_SCAN_MATCH_PER_BAND_RSSI: u16 = 6;
 
-// The kernel parses `NL80211_ATTR_SCHED_SCAN_MATCH` as a list of match sets,
-// each match set being a nested attribute holding a group of match
-// attributes (`Nl80211SchedScanMatchAttr`).
+/// One match set of `NL80211_ATTR_SCHED_SCAN_MATCH`: a nested attribute
+/// holding a group of match attributes.
+///
+/// The kernel ignores the type of each match set attribute, and so does
+/// the parser. Emission numbers match sets from 1, with `NLA_F_NESTED`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Nl80211SchedScanMatch(pub Vec<Nl80211SchedScanMatchAttr>);
 
-impl Deref for Nl80211SchedScanMatch {
-    type Target = Vec<Nl80211SchedScanMatchAttr>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-
 // A two-layer nested NLA: a list of attributes wrapped in a nested attribute
-// whose type is the element index. The kernel parses every child of
-// `NL80211_ATTR_SCHED_SCAN_MATCH`/`NL80211_ATTR_SCHED_SCAN_PLANS` as such a
-// nested attribute (match set / scan plan) and ignores the type of it;
-// both wpa_supplicant and iw emit them with type `index + 1`.
+// whose type is the entry number. The kernel ignores that number when
+// parsing `NL80211_ATTR_SCHED_SCAN_MATCH`/`NL80211_ATTR_SCHED_SCAN_PLANS`.
+// Senders number match sets differently: the kernel (net-detect in
+// `NL80211_CMD_GET_WOWLAN`) and iw from 0, wpa_supplicant from 1 (0 is its
+// RSSI-only default match set). All of them number scan plans from 1.
 pub(crate) struct NestedIndexedNla<T> {
     index: u16,
     attrs: Vec<T>,
@@ -70,18 +65,20 @@ impl<T> Deref for NestedIndexedNlaList<T> {
     }
 }
 
-impl<T: Nla + Clone, S: Deref<Target = Vec<T>>> From<&Vec<S>>
-    for NestedIndexedNlaList<T>
-{
-    fn from(attrs: &Vec<S>) -> Self {
-        let mut nlas = Vec::new();
-        for (i, attr) in attrs.iter().enumerate() {
-            nlas.push(NestedIndexedNla {
-                index: i as u16 + 1,
-                attrs: attr.deref().clone(),
-            });
-        }
-        NestedIndexedNlaList(nlas)
+impl<T: Clone> NestedIndexedNlaList<T> {
+    pub(crate) fn new<'a>(entries: impl Iterator<Item = &'a [T]>) -> Self
+    where
+        T: 'a,
+    {
+        Self(
+            entries
+                .enumerate()
+                .map(|(i, attrs)| NestedIndexedNla {
+                    index: i as u16 + 1,
+                    attrs: attrs.to_vec(),
+                })
+                .collect(),
+        )
     }
 }
 
@@ -176,19 +173,13 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211SchedScanMatchAttr {
 const NL80211_SCHED_SCAN_PLAN_INTERVAL: u16 = 1;
 const NL80211_SCHED_SCAN_PLAN_ITERATIONS: u16 = 2;
 
-// The kernel parses `NL80211_ATTR_SCHED_SCAN_PLANS` as a list of scan plans,
-// each scan plan being a nested attribute holding a group of plan attributes
-// (`Nl80211SchedScanPlanAttr`).
+/// One scan plan of `NL80211_ATTR_SCHED_SCAN_PLANS`: a nested attribute
+/// holding a group of plan attributes.
+///
+/// The kernel ignores the type of each scan plan attribute, and so does
+/// the parser. Emission numbers scan plans from 1, with `NLA_F_NESTED`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Nl80211SchedScanPlan(pub Vec<Nl80211SchedScanPlanAttr>);
-
-impl Deref for Nl80211SchedScanPlan {
-    type Target = Vec<Nl80211SchedScanPlanAttr>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
 
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211SchedScanPlan {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
