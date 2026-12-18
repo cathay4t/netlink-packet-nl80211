@@ -9,8 +9,8 @@ use netlink_packet_core::{Emitable, EncodeErrorKind, Parseable};
 
 use crate::{
     Ieee80211AssocRespFrame, Ieee80211CapabilityInfo, Ieee80211Element,
-    Ieee80211FrameTypeMgmt, Ieee80211MgmtHeader, Ieee80211RateAndSelector,
-    Ieee80211StatusCode,
+    Ieee80211Frame, Ieee80211FrameTypeMgmt, Ieee80211MgmtHeader,
+    Ieee80211RateAndSelector, Ieee80211StatusCode,
 };
 
 const AP: [u8; 6] = [0x02, 0x00, 0x00, 0x00, 0x00, 0x00];
@@ -151,4 +151,8 @@ fn test_parse_reassociation_response() {
         ]
     ));
     assert_eq!(emit(&frame), raw);
+    assert_eq!(
+        Ieee80211Frame::parse(&raw).unwrap(),
+        Ieee80211Frame::AssocResp(frame)
+    );
 }

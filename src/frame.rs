@@ -89,6 +89,8 @@ impl Emitable for Ieee80211FrameOther {
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
 pub enum Ieee80211Frame {
+    /// Association Response or Reassociation Response management frame.
+    AssocResp(Ieee80211AssocRespFrame),
     /// Authentication management frame.
     Auth(Ieee80211AuthFrame),
     /// Action management frame.
@@ -101,6 +103,7 @@ impl Ieee80211Frame {
     /// The MAC header.
     pub fn header(&self) -> &Ieee80211MgmtHeader {
         match self {
+            Self::AssocResp(frame) => &frame.header,
             Self::Auth(frame) => frame.header(),
             Self::Action(frame) => frame.header(),
             Self::Other(frame) => &frame.header,
@@ -117,6 +120,12 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211Frame {
         let data = buf.as_ref();
         let (header, body) = parse_mgmt_frame(data)?;
         let typed = match header.subtype {
+            Ieee80211FrameTypeMgmt::AssocResp
+            | Ieee80211FrameTypeMgmt::ReassocResp => {
+                Ieee80211AssocRespFrame::parse(data)
+                    .ok()
+                    .map(Self::AssocResp)
+            }
             Ieee80211FrameTypeMgmt::Auth => {
                 Ieee80211AuthFrame::parse(data).ok().map(Self::Auth)
             }
@@ -134,6 +143,7 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211Frame {
 impl Emitable for Ieee80211Frame {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
+            Self::AssocResp(frame) => frame.emit_nested(out),
             Self::Auth(frame) => frame.emit_nested(out),
             Self::Action(frame) => frame.emit_nested(out),
             Self::Other(frame) => frame.emit_nested(out),

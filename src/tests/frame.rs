@@ -7,9 +7,9 @@
 use netlink_packet_core::{Emitable, EncodeErrorKind, Parseable};
 
 use crate::{
-    Ieee80211ActionFrame, Ieee80211AuthFrame, Ieee80211Frame,
-    Ieee80211FrameControlFlags, Ieee80211FrameType, Ieee80211FrameTypeCtl,
-    Ieee80211FrameTypeMgmt, Ieee80211MgmtHeader,
+    Ieee80211ActionFrame, Ieee80211AssocRespFrame, Ieee80211AuthFrame,
+    Ieee80211Frame, Ieee80211FrameControlFlags, Ieee80211FrameType,
+    Ieee80211FrameTypeCtl, Ieee80211FrameTypeMgmt, Ieee80211MgmtHeader,
 };
 
 const AP: [u8; 6] = [0x02, 0x00, 0x00, 0x00, 0x00, 0x00];
@@ -58,6 +58,34 @@ fn test_parse_unmodelled_frame() {
     assert_eq!(other.body(), [0x03, 0x00]);
     assert_eq!(frame.header(), &other.header);
     assert_eq!(emit(&frame), raw);
+}
+
+// The Association Response tested in assoc.rs. Cut short of the end of its
+// last element, it is kept as Other.
+#[test]
+fn test_parse_association_response_frame() {
+    let raw = vec![
+        0x10, 0x00, 0x3a, 0x01, 0x02, 0x00, 0x00, 0x00, 0x01, 0x00, 0x02, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x30, 0x00,
+        0x11, 0x04, 0x00, 0x00, 0x01, 0xc0, 0x01, 0x08, 0x82, 0x84, 0x8b, 0x96,
+        0x0c, 0x12, 0x18, 0x24, 0x32, 0x04, 0x30, 0x48, 0x60, 0x6c, 0x7f, 0x0b,
+        0x04, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x10, 0x5a,
+        0x03, 0x24, 0x01, 0x00,
+    ];
+    let frame = Ieee80211Frame::parse(&raw).unwrap();
+    let assoc = Ieee80211AssocRespFrame::parse(&raw).unwrap();
+    assert_eq!(frame.header(), &assoc.header);
+    assert_eq!(frame, Ieee80211Frame::AssocResp(assoc));
+    assert_eq!(emit(&frame), raw);
+
+    let truncated = &raw[..63];
+    let frame = Ieee80211Frame::parse(truncated).unwrap();
+    let Ieee80211Frame::Other(other) = &frame else {
+        panic!("not kept as Other: {frame:?}");
+    };
+    assert_eq!(other.header.subtype, Ieee80211FrameTypeMgmt::AssocResp);
+    assert_eq!(other.body(), &raw[24..63]);
+    assert_eq!(emit(&frame), truncated);
 }
 
 // The Open System Authentication frame of hostapd tested in auth.rs. Cut
