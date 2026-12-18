@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.0.0-rc3] - 2026-12-18
+
+### New features
+
+- Model `NL80211_ATTR_WIPHY_TX_POWER_SETTING` as
+  `Nl80211Attr::WiphyTxPowerSetting` with `Nl80211TxPowerSetting` so
+  callers can configure transmit power through `NL80211_CMD_SET_WIPHY`.
+  (`c9b72ec`)
+- Model `NL80211_AUTHTYPE_EPPKE` and `NL80211_AUTHTYPE_IEEE8021X` as
+  `Nl80211AuthType::Eppke` and `Nl80211AuthType::Ieee8021x` so callers can
+  identify authentication types requiring `NL80211_ATTR_AUTH_DATA`.
+  (`8843b57`)
+- Add `Ieee80211Frame::reason_code()` for Deauthentication and
+  Disassociation frames, and `Ieee80211AssocRespFrame::elements_bytes()`
+  for emitting Association Response elements. (`c9b72ec`)
+
+### Bug fixes
+
+- Correct `Nl80211AuthType` documentation: `NL80211_AUTHTYPE_AUTOMATIC`
+  is invalid in netlink rather than version-dependent, and automatic
+  selection on `NL80211_CMD_CONNECT` requires omitting
+  `NL80211_ATTR_AUTH_TYPE`. (`358e8c9`)
+
 ## [1.0.0-rc2] - 2026-12-18
 
 ### Breaking changes
