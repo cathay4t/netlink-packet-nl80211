@@ -184,7 +184,6 @@ const NL80211_HE_MCS_NSS_SUPP_LEN: usize = 12;
 /// The IEEE standard indicates the size is 4, 8, or 12. The kernel
 /// struct is `struct ieee80211_he_mcs_nss_supp` which is always size 12.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
-#[non_exhaustive]
 pub struct Ieee80211HeMcsNssSupp {
     /// Rx MCS map 2 bits for each stream, total 8 streams, for channel widths
     /// less than 80MHz.
@@ -362,6 +361,7 @@ impl Emitable for Ieee80211He6GhzCapa {
 /// ID, Length and Element ID Extension fields: the layout of
 /// `NL80211_ATTR_HE_CAPABILITY`.
 #[derive(Debug, PartialEq, Eq, Clone)]
+#[non_exhaustive]
 pub struct Ieee80211ElementHeCap {
     /// HE MAC Capabilities Info
     pub mac_caps: Ieee80211HeMacCapInfo,
@@ -377,6 +377,20 @@ impl Ieee80211ElementHeCap {
     // Valid size is from 21 to 54 (including the optional PPE Thresholds
     // field, which is at most 25 octets).
     pub const LENGTH: usize = 21;
+
+    pub fn new(
+        mac_caps: Ieee80211HeMacCapInfo,
+        phy_caps: Ieee80211HePhyCapInfo,
+        mcs_nss_set: Ieee80211HeMcsNssSupp,
+        ppe_thresholds: Option<Vec<u8>>,
+    ) -> Self {
+        Self {
+            mac_caps,
+            phy_caps,
+            mcs_nss_set,
+            ppe_thresholds,
+        }
+    }
 
     /// Length of the Supported HE-MCS And NSS Set field in octets, derived
     /// from the Supported Channel Width Set subfield (802.11-2024

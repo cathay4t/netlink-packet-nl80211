@@ -495,8 +495,8 @@ fn test_psk_association_ht_he_ies() {
             pmkids: Vec::new(),
             group_mgmt_cipher: None,
         }),
-        Ieee80211Element::HtCapability(Ieee80211ElementHtCap {
-            caps: Ieee80211HtCaps::SupWidth2040
+        Ieee80211Element::HtCapability(Ieee80211ElementHtCap::new(
+            Ieee80211HtCaps::SupWidth2040
                 | Ieee80211HtCaps::SmPsDynamic
                 | Ieee80211HtCaps::SmPsReserve
                 | Ieee80211HtCaps::HtGreenfield
@@ -506,11 +506,11 @@ fn test_psk_association_ht_he_ies() {
                 | Ieee80211HtCaps::RxStbc1
                 | Ieee80211HtCaps::RxStbc2
                 | Ieee80211HtCaps::Dssscck40,
-            a_mpdu_para: Ieee80211HtAMpduPara {
+            Ieee80211HtAMpduPara {
                 max_len_exponent: 3,
                 min_space: 6,
             },
-            mcs_set: Ieee80211HtMcsInfo {
+            Ieee80211HtMcsInfo {
                 rx_mask: [0xff, 0xff, 0, 0, 0, 0, 0, 0, 0, 0],
                 rx_highest: 0,
                 tx_params: Ieee80211HtTxParameter {
@@ -520,27 +520,24 @@ fn test_psk_association_ht_he_ies() {
                     unequal_modulation_supported: false,
                 },
             },
-            ht_ext_cap: Ieee80211HtExtendedCap {
+            Ieee80211HtExtendedCap {
                 pco: false,
                 pco_trans_time: 0,
                 mcs_feedback: 0,
                 support_ht_control: false,
                 rd_responder: false,
             },
-            transmit_beamforming_cap: Ieee80211HtTransmitBeamformingCaps::empty(
-            ),
-            asel_cap: Ieee80211HtAselCaps::empty(),
-        }),
+            Ieee80211HtTransmitBeamformingCaps::empty(),
+            Ieee80211HtAselCaps::empty(),
+        )),
         Ieee80211Element::Other(127, raw[86..96].to_vec()),
-        Ieee80211Element::HeCapability(Ieee80211ElementHeCap {
-            mac_caps: Ieee80211HeMacCapInfo([
-                0x01, 0x78, 0xc8, 0x1a, 0x40, 0x00,
-            ]),
-            phy_caps: Ieee80211HePhyCapInfo([
+        Ieee80211Element::HeCapability(Ieee80211ElementHeCap::new(
+            Ieee80211HeMacCapInfo([0x01, 0x78, 0xc8, 0x1a, 0x40, 0x00]),
+            Ieee80211HePhyCapInfo([
                 0x02, 0xbf, 0xce, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
                 0x00,
             ]),
-            mcs_nss_set: Ieee80211HeMcsNssSupp {
+            Ieee80211HeMcsNssSupp {
                 rx_mcs_80: 0xfffa,
                 tx_mcs_80: 0xfffa,
                 rx_mcs_160: 0,
@@ -548,8 +545,8 @@ fn test_psk_association_ht_he_ies() {
                 rx_mcs_80p80: 0,
                 tx_mcs_80p80: 0,
             },
-            ppe_thresholds: None,
-        }),
+            None,
+        )),
         // EHT Capabilities
         Ieee80211Element::Other(ELEMENT_ID_EXTENSION, raw[122..139].to_vec()),
         Ieee80211Element::Other(70, raw[141..146].to_vec()),
@@ -617,8 +614,8 @@ fn test_vht_association_vht_he_ies() {
     assert_eq!(elements.0.len(), 9);
     assert_eq!(
         elements.0[5],
-        Ieee80211Element::VhtCapability(Ieee80211ElementVhtCap {
-            caps: Ieee80211VhtCapInfo::MaxMpduLength11454
+        Ieee80211Element::VhtCapability(Ieee80211ElementVhtCap::new(
+            Ieee80211VhtCapInfo::MaxMpduLength11454
                 | Ieee80211VhtCapInfo::SuppChanWidth160With80plus80mhz
                 | Ieee80211VhtCapInfo::Rxldpc
                 | Ieee80211VhtCapInfo::ShortGi80
@@ -626,25 +623,23 @@ fn test_vht_association_vht_he_ies() {
                 | Ieee80211VhtCapInfo::TxStbc
                 | Ieee80211VhtCapInfo::Rxstbc4
                 | Ieee80211VhtCapInfo::MaxAMpduLengthExponentMask,
-            mcs_nss_set: Ieee80211VhtMcsInfo {
+            Ieee80211VhtMcsInfo {
                 rx_mcs_map: 0xaaaa,
                 rx_highest: 0,
                 tx_mcs_map: 0xaaaa,
                 tx_highest: 0,
-            },
-        })
+            }
+        ))
     );
     assert_eq!(
         elements.0[6],
-        Ieee80211Element::HeCapability(Ieee80211ElementHeCap {
-            mac_caps: Ieee80211HeMacCapInfo([
-                0x01, 0x78, 0xc8, 0x1a, 0x40, 0x00,
-            ]),
-            phy_caps: Ieee80211HePhyCapInfo([
+        Ieee80211Element::HeCapability(Ieee80211ElementHeCap::new(
+            Ieee80211HeMacCapInfo([0x01, 0x78, 0xc8, 0x1a, 0x40, 0x00,]),
+            Ieee80211HePhyCapInfo([
                 0x1c, 0xbf, 0xce, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
                 0x00,
             ]),
-            mcs_nss_set: Ieee80211HeMcsNssSupp {
+            Ieee80211HeMcsNssSupp {
                 rx_mcs_80: 0xfffa,
                 tx_mcs_80: 0xfffa,
                 rx_mcs_160: 0xfffa,
@@ -652,8 +647,8 @@ fn test_vht_association_vht_he_ies() {
                 rx_mcs_80p80: 0xfffa,
                 tx_mcs_80p80: 0xfffa,
             },
-            ppe_thresholds: None,
-        })
+            None
+        ))
     );
     let mut buffer = Vec::new();
     elements.emit(&mut buffer).unwrap();

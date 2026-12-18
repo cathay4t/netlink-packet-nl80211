@@ -165,6 +165,7 @@ impl Emitable for Ieee80211VhtCapInfo {
 
 /// IEEE 802-11 2020: 9.4.2.157 VHT Capabilities element
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
+#[non_exhaustive]
 pub struct Ieee80211ElementVhtCap {
     /// Vht Capabilities Info
     pub caps: Ieee80211VhtCapInfo,
@@ -175,6 +176,13 @@ pub struct Ieee80211ElementVhtCap {
 impl Ieee80211ElementVhtCap {
     // Hard coded by IEEE 802.11-2020: 9.4.2.157
     pub const LENGTH: usize = 12;
+
+    pub fn new(
+        caps: Ieee80211VhtCapInfo,
+        mcs_nss_set: Ieee80211VhtMcsInfo,
+    ) -> Self {
+        Self { caps, mcs_nss_set }
+    }
 }
 
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211ElementVhtCap {

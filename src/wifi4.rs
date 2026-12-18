@@ -217,6 +217,7 @@ impl Emitable for Ieee80211HtCapabilityMask {
 /// The reserved bits of the A-MPDU Parameters, Supported MCS Set and HT
 /// Extended Capabilities fields are not kept.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
+#[non_exhaustive]
 pub struct Ieee80211ElementHtCap {
     /// HT Capabilities Info
     pub caps: Ieee80211HtCaps,
@@ -235,6 +236,24 @@ pub struct Ieee80211ElementHtCap {
 impl Ieee80211ElementHtCap {
     // Hard coded to 26 by IEEE 802.11n-2009
     pub const LENGTH: usize = 26;
+
+    pub fn new(
+        caps: Ieee80211HtCaps,
+        a_mpdu_para: Ieee80211HtAMpduPara,
+        mcs_set: Ieee80211HtMcsInfo,
+        ht_ext_cap: Ieee80211HtExtendedCap,
+        transmit_beamforming_cap: Ieee80211HtTransmitBeamformingCaps,
+        asel_cap: Ieee80211HtAselCaps,
+    ) -> Self {
+        Self {
+            caps,
+            a_mpdu_para,
+            mcs_set,
+            ht_ext_cap,
+            transmit_beamforming_cap,
+            asel_cap,
+        }
+    }
 }
 
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211ElementHtCap {

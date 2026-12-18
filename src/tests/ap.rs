@@ -57,13 +57,13 @@ fn captured_nla(raw: &[u8], kind: u16) -> Option<Vec<u8>> {
 // captures, apart from its HT Capability Information field: A-MPDUs of up to
 // 65535 octets with an 8 us MPDU spacing, and HT-MCSs 0 to 15.
 fn hwsim_ht_cap(caps: Ieee80211HtCaps) -> Ieee80211ElementHtCap {
-    Ieee80211ElementHtCap {
+    Ieee80211ElementHtCap::new(
         caps,
-        a_mpdu_para: Ieee80211HtAMpduPara {
+        Ieee80211HtAMpduPara {
             max_len_exponent: 3,
             min_space: 6,
         },
-        mcs_set: Ieee80211HtMcsInfo {
+        Ieee80211HtMcsInfo {
             rx_mask: [0xff, 0xff, 0, 0, 0, 0, 0, 0, 0, 0],
             rx_highest: 0,
             tx_params: Ieee80211HtTxParameter {
@@ -73,16 +73,16 @@ fn hwsim_ht_cap(caps: Ieee80211HtCaps) -> Ieee80211ElementHtCap {
                 unequal_modulation_supported: false,
             },
         },
-        ht_ext_cap: Ieee80211HtExtendedCap {
+        Ieee80211HtExtendedCap {
             pco: false,
             pco_trans_time: 0,
             mcs_feedback: 0,
             support_ht_control: false,
             rd_responder: false,
         },
-        transmit_beamforming_cap: Ieee80211HtTransmitBeamformingCaps::empty(),
-        asel_cap: Ieee80211HtAselCaps::empty(),
-    }
+        Ieee80211HtTransmitBeamformingCaps::empty(),
+        Ieee80211HtAselCaps::empty(),
+    )
 }
 
 // The HE Capabilities element of the mac80211_hwsim stations of the
@@ -90,12 +90,12 @@ fn hwsim_ht_cap(caps: Ieee80211HtCaps) -> Ieee80211ElementHtCap {
 // no HE-MCS maps of 160 MHz and 80+80 MHz channels, and HE-MCSs 0 to 11 for
 // one and two spatial streams.
 fn hwsim_he_cap_2ghz() -> Ieee80211ElementHeCap {
-    Ieee80211ElementHeCap {
-        mac_caps: Ieee80211HeMacCapInfo([0x01, 0x78, 0xc8, 0x1a, 0x40, 0x00]),
-        phy_caps: Ieee80211HePhyCapInfo([
+    Ieee80211ElementHeCap::new(
+        Ieee80211HeMacCapInfo([0x01, 0x78, 0xc8, 0x1a, 0x40, 0x00]),
+        Ieee80211HePhyCapInfo([
             0x02, 0xbf, 0xce, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
         ]),
-        mcs_nss_set: Ieee80211HeMcsNssSupp {
+        Ieee80211HeMcsNssSupp {
             rx_mcs_80: 0xfffa,
             tx_mcs_80: 0xfffa,
             rx_mcs_160: 0,
@@ -103,8 +103,8 @@ fn hwsim_he_cap_2ghz() -> Ieee80211ElementHeCap {
             rx_mcs_80p80: 0,
             tx_mcs_80p80: 0,
         },
-        ppe_thresholds: None,
-    }
+        None,
+    )
 }
 
 fn assert_parse_emit_roundtrip(raw: &[u8]) {
@@ -422,20 +422,20 @@ fn test_captured_set_station_vht_request() {
     let attrs = parse_attrs(attr_raw);
     assert_parse_emit_roundtrip(attr_raw);
 
-    let vht_cap = Ieee80211ElementVhtCap {
-        caps: Ieee80211VhtCapInfo::MaxMpduLength11454
+    let vht_cap = Ieee80211ElementVhtCap::new(
+        Ieee80211VhtCapInfo::MaxMpduLength11454
             | Ieee80211VhtCapInfo::Rxldpc
             | Ieee80211VhtCapInfo::ShortGi80
             | Ieee80211VhtCapInfo::TxStbc
             | Ieee80211VhtCapInfo::Rxstbc4
             | Ieee80211VhtCapInfo::MaxAMpduLengthExponentMask,
-        mcs_nss_set: Ieee80211VhtMcsInfo {
+        Ieee80211VhtMcsInfo {
             rx_mcs_map: 0xaaaa,
             rx_highest: 0,
             tx_mcs_map: 0xaaaa,
             tx_highest: 0,
         },
-    };
+    );
     assert!(attrs.contains(&Nl80211Attr::VhtCapability(vht_cap)));
     assert!(attrs.contains(&Nl80211Attr::StaCapability(
         Ieee80211CapabilityInfo::Privacy
@@ -450,12 +450,12 @@ fn test_captured_set_station_vht_request() {
     ))));
     // An HE station of 160 MHz and 80+80 MHz channels, with the HE-MCS maps
     // of both.
-    let he_cap = Ieee80211ElementHeCap {
-        mac_caps: Ieee80211HeMacCapInfo([0x01, 0x78, 0xc8, 0x1a, 0x40, 0x00]),
-        phy_caps: Ieee80211HePhyCapInfo([
+    let he_cap = Ieee80211ElementHeCap::new(
+        Ieee80211HeMacCapInfo([0x01, 0x78, 0xc8, 0x1a, 0x40, 0x00]),
+        Ieee80211HePhyCapInfo([
             0x1c, 0xbf, 0xce, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
         ]),
-        mcs_nss_set: Ieee80211HeMcsNssSupp {
+        Ieee80211HeMcsNssSupp {
             rx_mcs_80: 0xfffa,
             tx_mcs_80: 0xfffa,
             rx_mcs_160: 0xfffa,
@@ -463,8 +463,8 @@ fn test_captured_set_station_vht_request() {
             rx_mcs_80p80: 0xfffa,
             tx_mcs_80p80: 0xfffa,
         },
-        ppe_thresholds: None,
-    };
+        None,
+    );
     assert!(attrs.contains(&Nl80211Attr::HeCapability(he_cap)));
 }
 

@@ -91,8 +91,8 @@ fn test_captured_wiphy_vht_capability_mask() {
         0x10, 0x00, 0xb0, 0x00, 0xf0, 0x1f, 0x80, 0x33, 0xff, 0xff, 0x00, 0x00,
         0xff, 0xff, 0x00, 0x00,
     ];
-    let expected = Nl80211Attr::VhtCapabilityMask(Ieee80211ElementVhtCap {
-        caps: Ieee80211VhtCapInfo::Rxldpc
+    let expected = Nl80211Attr::VhtCapabilityMask(Ieee80211ElementVhtCap::new(
+        Ieee80211VhtCapInfo::Rxldpc
             | Ieee80211VhtCapInfo::ShortGi80
             | Ieee80211VhtCapInfo::ShortGi160
             | Ieee80211VhtCapInfo::TxStbc
@@ -102,13 +102,13 @@ fn test_captured_wiphy_vht_capability_mask() {
             | Ieee80211VhtCapInfo::MaxAMpduLengthExponentMask
             | Ieee80211VhtCapInfo::RxAntennaPattern
             | Ieee80211VhtCapInfo::TxAntennaPattern,
-        mcs_nss_set: Ieee80211VhtMcsInfo {
+        Ieee80211VhtMcsInfo {
             rx_mcs_map: 0xffff,
             rx_highest: 0,
             tx_mcs_map: 0xffff,
             tx_highest: 0,
         },
-    });
+    ));
     assert_eq!(
         Nl80211Attr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap(),
         expected
