@@ -924,8 +924,13 @@ pub enum Nl80211Attr {
     /// (`NL80211_ATTR_HE_CAPABILITY`), e.g. the one of the (Re)Association
     /// Request frame of a station.
     HeCapability(Ieee80211ElementHeCap),
-    /// EHT Capabilities element body without the Element ID and Element ID
-    /// Extension octets (`NL80211_ATTR_EHT_CAPABILITY`).
+    /// EHT Capabilities element body without its Element ID Extension field
+    /// (`NL80211_ATTR_EHT_CAPABILITY`), e.g. the one of the (Re)Association
+    /// Request frame of a station.
+    ///
+    /// Kept as octets: which EHT-MCS maps the Supported EHT-MCS And NSS Set
+    /// field holds depends on the HE Capabilities element of the station
+    /// (IEEE 802.11be-2024 9.4.2.323.4), carried by [`Self::HeCapability`].
     EhtCapability(Vec<u8>),
     /// How an access point hides its SSID (`NL80211_ATTR_HIDDEN_SSID`).
     HiddenSsid(Nl80211HiddenSsid),
