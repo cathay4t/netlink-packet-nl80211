@@ -267,34 +267,43 @@ impl Nla for Nl80211RegRuleAttr {
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211RegRuleAttr {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
-        let err_msg = format!("Invalid regulatory rule attribute {payload:?}");
         Ok(match buf.kind_bare() {
             NL80211_ATTR_REG_RULE_FLAGS => {
                 Self::Flags(Nl80211RegRuleFlags::from_bits_retain(
-                    parse_u32(payload).context(err_msg)?,
+                    parse_u32(payload)
+                        .context("Invalid NL80211_ATTR_REG_RULE_FLAGS value")?,
                 ))
             }
-            NL80211_ATTR_FREQ_RANGE_START => {
-                Self::FreqRangeStart(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_ATTR_FREQ_RANGE_END => {
-                Self::FreqRangeEnd(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_ATTR_FREQ_RANGE_MAX_BW => {
-                Self::FreqRangeMaxBw(parse_u32(payload).context(err_msg)?)
-            }
+            NL80211_ATTR_FREQ_RANGE_START => Self::FreqRangeStart(
+                parse_u32(payload)
+                    .context("Invalid NL80211_ATTR_FREQ_RANGE_START value")?,
+            ),
+            NL80211_ATTR_FREQ_RANGE_END => Self::FreqRangeEnd(
+                parse_u32(payload)
+                    .context("Invalid NL80211_ATTR_FREQ_RANGE_END value")?,
+            ),
+            NL80211_ATTR_FREQ_RANGE_MAX_BW => Self::FreqRangeMaxBw(
+                parse_u32(payload)
+                    .context("Invalid NL80211_ATTR_FREQ_RANGE_MAX_BW value")?,
+            ),
             NL80211_ATTR_POWER_RULE_MAX_ANT_GAIN => {
-                Self::PowerRuleMaxAntGain(parse_u32(payload).context(err_msg)?)
+                Self::PowerRuleMaxAntGain(parse_u32(payload).context(
+                    "Invalid NL80211_ATTR_POWER_RULE_MAX_ANT_GAIN value",
+                )?)
             }
             NL80211_ATTR_POWER_RULE_MAX_EIRP => {
-                Self::PowerRuleMaxEirp(parse_u32(payload).context(err_msg)?)
+                Self::PowerRuleMaxEirp(parse_u32(payload).context(
+                    "Invalid NL80211_ATTR_POWER_RULE_MAX_EIRP value",
+                )?)
             }
-            NL80211_ATTR_DFS_CAC_TIME => {
-                Self::DfsCacTime(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_ATTR_POWER_RULE_PSD => {
-                Self::PowerRulePsd(parse_i8(payload).context(err_msg)?)
-            }
+            NL80211_ATTR_DFS_CAC_TIME => Self::DfsCacTime(
+                parse_u32(payload)
+                    .context("Invalid NL80211_ATTR_DFS_CAC_TIME value")?,
+            ),
+            NL80211_ATTR_POWER_RULE_PSD => Self::PowerRulePsd(
+                parse_i8(payload)
+                    .context("Invalid NL80211_ATTR_POWER_RULE_PSD value")?,
+            ),
             _ => Self::Other(DefaultNla::parse(buf)?),
         })
     }
@@ -1515,39 +1524,31 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
         Ok(match buf.kind_bare() {
-            NL80211_ATTR_IFINDEX => {
-                let err_msg =
-                    format!("Invalid NL80211_ATTR_IFINDEX value {payload:?}");
-                Self::IfIndex(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_ATTR_WIPHY => {
-                let err_msg =
-                    format!("Invalid NL80211_ATTR_WIPHY value {payload:?}");
-                Self::Wiphy(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_ATTR_WIPHY_NAME => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_WIPHY_NAME value {payload:?}"
-                );
-                Self::WiphyName(parse_string(payload).context(err_msg)?)
-            }
-            NL80211_ATTR_IFNAME => {
-                let err_msg =
-                    format!("Invalid NL80211_ATTR_IFNAME value {payload:?}");
-                Self::IfName(parse_string(payload).context(err_msg)?)
-            }
+            NL80211_ATTR_IFINDEX => Self::IfIndex(
+                parse_u32(payload)
+                    .context("Invalid NL80211_ATTR_IFINDEX value")?,
+            ),
+            NL80211_ATTR_WIPHY => Self::Wiphy(
+                parse_u32(payload)
+                    .context("Invalid NL80211_ATTR_WIPHY value")?,
+            ),
+            NL80211_ATTR_WIPHY_NAME => Self::WiphyName(
+                parse_string(payload)
+                    .context("Invalid NL80211_ATTR_WIPHY_NAME value")?,
+            ),
+            NL80211_ATTR_IFNAME => Self::IfName(
+                parse_string(payload)
+                    .context("Invalid NL80211_ATTR_IFNAME value")?,
+            ),
             NL80211_ATTR_IFTYPE => Self::Iftype(
                 parse_u32(payload)
-                    .context(format!(
-                        "Invalid NL80211_ATTR_IFTYPE value {payload:?}"
-                    ))?
+                    .context("Invalid NL80211_ATTR_IFTYPE value")?
                     .into(),
             ),
-            NL80211_ATTR_WDEV => {
-                let err_msg =
-                    format!("Invalid NL80211_ATTR_WDEV value {payload:?}");
-                Self::Wdev(parse_u64(payload).context(err_msg)?)
-            }
+            NL80211_ATTR_WDEV => Self::Wdev(
+                parse_u64(payload)
+                    .context("Invalid NL80211_ATTR_WDEV value")?,
+            ),
             NL80211_ATTR_MAC => Self::Mac(if payload.len() == ETH_ALEN {
                 let mut ret = [0u8; ETH_ALEN];
                 ret.copy_from_slice(&payload[..ETH_ALEN]);
@@ -1582,17 +1583,16 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
             NL80211_ATTR_AP_ISOLATE => Self::ApIsolate(match payload {
                 [] => true,
                 _ => {
-                    parse_u8(payload).context(format!(
-                        "Invalid NL80211_ATTR_AP_ISOLATE value {payload:?}"
-                    ))? != 0
+                    parse_u8(payload)
+                        .context("Invalid NL80211_ATTR_AP_ISOLATE value")?
+                        != 0
                 }
             }),
-            NL80211_ATTR_ACL_POLICY => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_ACL_POLICY value {payload:?}"
-                );
-                Self::AclPolicy(parse_u32(payload).context(err_msg)?.into())
-            }
+            NL80211_ATTR_ACL_POLICY => Self::AclPolicy(
+                parse_u32(payload)
+                    .context("Invalid NL80211_ATTR_ACL_POLICY value")?
+                    .into(),
+            ),
             NL80211_ATTR_REG_ALPHA2 => {
                 let country = match payload {
                     [first, second] => [*first, *second],
@@ -1610,70 +1610,53 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 Vec::parse(payload)
                     .context("Invalid NL80211_ATTR_REG_RULES")?,
             ),
-            NL80211_ATTR_RADAR_EVENT => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_RADAR_EVENT value {payload:?}"
-                );
-                Self::RadarEvent(parse_u32(payload).context(err_msg)?.into())
-            }
-            NL80211_ATTR_GENERATION => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_GENERATION value {payload:?}"
-                );
-                Self::Generation(parse_u32(payload).context(err_msg)?)
-            }
+            NL80211_ATTR_RADAR_EVENT => Self::RadarEvent(
+                parse_u32(payload)
+                    .context("Invalid NL80211_ATTR_RADAR_EVENT value")?
+                    .into(),
+            ),
+            NL80211_ATTR_GENERATION => Self::Generation(
+                parse_u32(payload)
+                    .context("Invalid NL80211_ATTR_GENERATION value")?,
+            ),
             NL80211_ATTR_BSS => Self::Bss(
                 Vec::parse(payload).context("Invalid NL80211_ATTR_BSS")?,
             ),
-            NL80211_ATTR_4ADDR => {
-                let err_msg =
-                    format!("Invalid NL80211_ATTR_4ADDR value {payload:?}");
-                Self::Use4Addr(parse_u8(payload).context(err_msg)? > 0)
-            }
-            NL80211_ATTR_WIPHY_FREQ => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_WIPHY_FREQ value {payload:?}"
-                );
-                Self::WiphyFreq(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_ATTR_WIPHY_FREQ_OFFSET => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_WIPHY_FREQ_OFFSET value {payload:?}"
-                );
-                Self::WiphyFreqOffset(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_ATTR_WIPHY_CHANNEL_TYPE => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_WIPHY_CHANNEL_TYPE value {payload:?}"
-                );
-                Self::WiphyChannelType(
-                    parse_u32(payload).context(err_msg)?.into(),
-                )
-            }
-            NL80211_ATTR_CHANNEL_WIDTH => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_CHANNEL_WIDTH value {payload:?}"
-                );
-                Self::ChannelWidth(parse_u32(payload).context(err_msg)?.into())
-            }
-            NL80211_ATTR_CENTER_FREQ1 => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_CENTER_FREQ1 value {payload:?}"
-                );
-                Self::CenterFreq1(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_ATTR_CENTER_FREQ2 => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_CENTER_FREQ2 value {payload:?}"
-                );
-                Self::CenterFreq2(parse_u32(payload).context(err_msg)?)
-            }
+            NL80211_ATTR_4ADDR => Self::Use4Addr(
+                parse_u8(payload)
+                    .context("Invalid NL80211_ATTR_4ADDR value")?
+                    > 0,
+            ),
+            NL80211_ATTR_WIPHY_FREQ => Self::WiphyFreq(
+                parse_u32(payload)
+                    .context("Invalid NL80211_ATTR_WIPHY_FREQ value")?,
+            ),
+            NL80211_ATTR_WIPHY_FREQ_OFFSET => Self::WiphyFreqOffset(
+                parse_u32(payload)
+                    .context("Invalid NL80211_ATTR_WIPHY_FREQ_OFFSET value")?,
+            ),
+            NL80211_ATTR_WIPHY_CHANNEL_TYPE => Self::WiphyChannelType(
+                parse_u32(payload)
+                    .context("Invalid NL80211_ATTR_WIPHY_CHANNEL_TYPE value")?
+                    .into(),
+            ),
+            NL80211_ATTR_CHANNEL_WIDTH => Self::ChannelWidth(
+                parse_u32(payload)
+                    .context("Invalid NL80211_ATTR_CHANNEL_WIDTH value")?
+                    .into(),
+            ),
+            NL80211_ATTR_CENTER_FREQ1 => Self::CenterFreq1(
+                parse_u32(payload)
+                    .context("Invalid NL80211_ATTR_CENTER_FREQ1 value")?,
+            ),
+            NL80211_ATTR_CENTER_FREQ2 => Self::CenterFreq2(
+                parse_u32(payload)
+                    .context("Invalid NL80211_ATTR_CENTER_FREQ2 value")?,
+            ),
             NL80211_ATTR_WIPHY_TX_POWER_LEVEL => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_WIPHY_TX_POWER_LEVEL value \
-                     {payload:?}"
-                );
-                Self::WiphyTxPowerLevel(parse_u32(payload).context(err_msg)?)
+                Self::WiphyTxPowerLevel(parse_u32(payload).context(
+                    "Invalid NL80211_ATTR_WIPHY_TX_POWER_LEVEL value",
+                )?)
             }
             NL80211_ATTR_SSID => {
                 // NL80211_ATTR_SSID is a binary attribute (0..32 octets),
@@ -1682,34 +1665,27 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 // must not fail the whole message.
                 Self::Ssid(Nl80211Ssid::from(payload))
             }
-            NL80211_ATTR_BEACON_INTERVAL => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_BEACON_INTERVAL value {payload:?}"
-                );
-                Self::BeaconInterval(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_ATTR_DTIM_PERIOD => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_DTIM_PERIOD value {payload:?}"
-                );
-                Self::DtimPeriod(parse_u32(payload).context(err_msg)?)
-            }
+            NL80211_ATTR_BEACON_INTERVAL => Self::BeaconInterval(
+                parse_u32(payload)
+                    .context("Invalid NL80211_ATTR_BEACON_INTERVAL value")?,
+            ),
+            NL80211_ATTR_DTIM_PERIOD => Self::DtimPeriod(
+                parse_u32(payload)
+                    .context("Invalid NL80211_ATTR_DTIM_PERIOD value")?,
+            ),
             NL80211_ATTR_BEACON_HEAD => Self::BeaconHead(payload.to_vec()),
             NL80211_ATTR_BEACON_TAIL => Self::BeaconTail(payload.to_vec()),
             NL80211_ATTR_BSS_BASIC_RATES => {
                 Self::BssBasicRates(payload.to_vec())
             }
-            NL80211_ATTR_STA_AID => {
-                let err_msg =
-                    format!("Invalid NL80211_ATTR_STA_AID value {payload:?}");
-                Self::StaAid(parse_u16(payload).context(err_msg)?)
-            }
+            NL80211_ATTR_STA_AID => Self::StaAid(
+                parse_u16(payload)
+                    .context("Invalid NL80211_ATTR_STA_AID value")?,
+            ),
             NL80211_ATTR_STA_LISTEN_INTERVAL => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_STA_LISTEN_INTERVAL value \
-                     {payload:?}"
-                );
-                Self::StaListenInterval(parse_u16(payload).context(err_msg)?)
+                Self::StaListenInterval(parse_u16(payload).context(
+                    "Invalid NL80211_ATTR_STA_LISTEN_INTERVAL value",
+                )?)
             }
             NL80211_ATTR_STA_SUPPORTED_RATES => {
                 Self::StaSupportedRates(payload.to_vec())
@@ -1722,25 +1698,22 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                     )
                     .into());
                 }
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_STA_FLAGS2 value {payload:?}"
-                );
-                let mask =
-                    parse_u32(&payload[0..4]).context(err_msg.clone())?;
-                let set = parse_u32(&payload[4..8]).context(err_msg)?;
+                let mask = parse_u32(&payload[0..4])
+                    .context("Invalid NL80211_ATTR_STA_FLAGS2 value")?;
+                let set = parse_u32(&payload[4..8])
+                    .context("Invalid NL80211_ATTR_STA_FLAGS2 value")?;
                 Self::StaFlags2(Nl80211StaFlagUpdate {
                     mask: Nl80211StaFlags::from_bits_retain(mask),
                     set: Nl80211StaFlags::from_bits_retain(set),
                 })
             }
-            NL80211_ATTR_STA_CAPABILITY => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_STA_CAPABILITY value {payload:?}"
-                );
-                Self::StaCapability(
-                    Ieee80211CapabilityInfo::parse(payload).context(err_msg)?,
-                )
-            }
+            NL80211_ATTR_STA_CAPABILITY => Self::StaCapability(
+                Ieee80211CapabilityInfo::parse(payload).with_context(|| {
+                    format!(
+                        "Invalid NL80211_ATTR_STA_CAPABILITY value {payload:?}"
+                    )
+                })?,
+            ),
             NL80211_ATTR_STA_EXT_CAPABILITY => {
                 Self::StaExtCapability(payload.to_vec())
             }
@@ -1760,28 +1733,23 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 Self::EhtCapability(payload.to_vec())
             }
             NL80211_ATTR_HIDDEN_SSID => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_HIDDEN_SSID value {payload:?}"
-                );
                 Self::HiddenSsid(Nl80211HiddenSsid::from(
-                    parse_u32(payload).context(err_msg)?,
+                    parse_u32(payload)
+                        .context("Invalid NL80211_ATTR_HIDDEN_SSID value")?,
                 ))
             }
             NL80211_ATTR_IE_PROBE_RESP => Self::IeProbeResp(payload.to_vec()),
             NL80211_ATTR_IE_ASSOC_RESP => Self::IeAssocResp(payload.to_vec()),
             NL80211_ATTR_PROBE_RESP => Self::ProbeResp(payload.to_vec()),
-            NL80211_ATTR_INACTIVITY_TIMEOUT => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_INACTIVITY_TIMEOUT value {payload:?}"
-                );
-                Self::InactivityTimeout(parse_u16(payload).context(err_msg)?)
-            }
+            NL80211_ATTR_INACTIVITY_TIMEOUT => Self::InactivityTimeout(
+                parse_u16(payload)
+                    .context("Invalid NL80211_ATTR_INACTIVITY_TIMEOUT value")?,
+            ),
             NL80211_ATTR_AP_SETTINGS_FLAGS => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_AP_SETTINGS_FLAGS value {payload:?}"
-                );
                 Self::ApSettingsFlags(Nl80211ApSettingsFlags::from_bits_retain(
-                    parse_u32(payload).context(err_msg)?,
+                    parse_u32(payload).context(
+                        "Invalid NL80211_ATTR_AP_SETTINGS_FLAGS value",
+                    )?,
                 ))
             }
             NL80211_ATTR_CONTROL_PORT => Self::ControlPort,
@@ -1797,32 +1765,26 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 Vec::parse(payload)
                     .context("Invalid NL80211_ATTR_TXQ_STATS")?,
             ),
-            NL80211_ATTR_TXQ_LIMIT => {
-                Self::TxqLimit(parse_u32(payload).context(format!(
-                    "Invalid NL80211_ATTR_TXQ_LIMIT {payload:?}"
-                ))?)
-            }
-            NL80211_ATTR_TXQ_MEMORY_LIMIT => {
-                Self::TxqMemoryLimit(parse_u32(payload).context(format!(
-                    "Invalid NL80211_ATTR_TXQ_MEMORY_LIMIT {payload:?}"
-                ))?)
-            }
-            NL80211_ATTR_TXQ_QUANTUM => {
-                Self::TxqQuantum(parse_u32(payload).context(format!(
-                    "Invalid NL80211_ATTR_TXQ_QUANTUM {payload:?}"
-                ))?)
-            }
+            NL80211_ATTR_TXQ_LIMIT => Self::TxqLimit(
+                parse_u32(payload)
+                    .context("Invalid NL80211_ATTR_TXQ_LIMIT value")?,
+            ),
+            NL80211_ATTR_TXQ_MEMORY_LIMIT => Self::TxqMemoryLimit(
+                parse_u32(payload)
+                    .context("Invalid NL80211_ATTR_TXQ_MEMORY_LIMIT value")?,
+            ),
+            NL80211_ATTR_TXQ_QUANTUM => Self::TxqQuantum(
+                parse_u32(payload)
+                    .context("Invalid NL80211_ATTR_TXQ_QUANTUM value")?,
+            ),
             NL80211_ATTR_MLO_LINKS => Self::MloLinks(
                 Vec::<Nl80211MloLink>::parse(buf)
                     .context("Invalid NL80211_ATTR_MLO_LINKS value")?,
             ),
-            NL80211_ATTR_MLO_LINK_ID => {
-                Self::MloLinkId(parse_u8(payload).with_context(|| {
-                    format!(
-                        "Invalid NL80211_ATTR_MLO_LINK_ID value {payload:?}"
-                    )
-                })?)
-            }
+            NL80211_ATTR_MLO_LINK_ID => Self::MloLinkId(
+                parse_u8(payload)
+                    .context("Invalid NL80211_ATTR_MLO_LINK_ID value")?,
+            ),
             NL80211_ATTR_MLD_ADDR => {
                 Self::MldAddr(payload.try_into().map_err(|_| {
                     format!(
@@ -1831,71 +1793,51 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                     )
                 })?)
             }
-            NL80211_ATTR_WIPHY_RETRY_SHORT => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_WIPHY_RETRY_SHORT value {payload:?}"
-                );
-                Self::WiphyRetryShort(parse_u8(payload).context(err_msg)?)
-            }
-            NL80211_ATTR_WIPHY_RETRY_LONG => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_WIPHY_RETRY_LONG value {payload:?}"
-                );
-                Self::WiphyRetryLong(parse_u8(payload).context(err_msg)?)
-            }
+            NL80211_ATTR_WIPHY_RETRY_SHORT => Self::WiphyRetryShort(
+                parse_u8(payload)
+                    .context("Invalid NL80211_ATTR_WIPHY_RETRY_SHORT value")?,
+            ),
+            NL80211_ATTR_WIPHY_RETRY_LONG => Self::WiphyRetryLong(
+                parse_u8(payload)
+                    .context("Invalid NL80211_ATTR_WIPHY_RETRY_LONG value")?,
+            ),
             NL80211_ATTR_WIPHY_FRAG_THRESHOLD => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_WIPHY_FRAG_THRESHOLD value \
-                     {payload:?}"
-                );
-                Self::WiphyFragThreshold(parse_u32(payload).context(err_msg)?)
+                Self::WiphyFragThreshold(parse_u32(payload).context(
+                    "Invalid NL80211_ATTR_WIPHY_FRAG_THRESHOLD value",
+                )?)
             }
             NL80211_ATTR_WIPHY_RTS_THRESHOLD => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_WIPHY_RTS_THRESHOLD value \
-                     {payload:?}"
-                );
-                Self::WiphyRtsThreshold(parse_u32(payload).context(err_msg)?)
+                Self::WiphyRtsThreshold(parse_u32(payload).context(
+                    "Invalid NL80211_ATTR_WIPHY_RTS_THRESHOLD value",
+                )?)
             }
             NL80211_ATTR_WIPHY_COVERAGE_CLASS => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_WIPHY_COVERAGE_CLASS value \
-                     {payload:?}"
-                );
-                Self::WiphyCoverageClass(parse_u8(payload).context(err_msg)?)
+                Self::WiphyCoverageClass(parse_u8(payload).context(
+                    "Invalid NL80211_ATTR_WIPHY_COVERAGE_CLASS value",
+                )?)
             }
-            NL80211_ATTR_MAX_NUM_SCAN_SSIDS => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_MAX_NUM_SCAN_SSIDS value {payload:?}"
-                );
-                Self::MaxNumScanSsids(parse_u8(payload).context(err_msg)?)
-            }
+            NL80211_ATTR_MAX_NUM_SCAN_SSIDS => Self::MaxNumScanSsids(
+                parse_u8(payload)
+                    .context("Invalid NL80211_ATTR_MAX_NUM_SCAN_SSIDS value")?,
+            ),
             NL80211_ATTR_MAX_NUM_SCHED_SCAN_SSIDS => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_MAX_NUM_SCHED_SCAN_SSIDS value \
-                     {payload:?}"
-                );
-                Self::MaxNumSchedScanSsids(parse_u8(payload).context(err_msg)?)
+                Self::MaxNumSchedScanSsids(parse_u8(payload).context(
+                    "Invalid NL80211_ATTR_MAX_NUM_SCHED_SCAN_SSIDS value",
+                )?)
             }
-            NL80211_ATTR_MAX_SCAN_IE_LEN => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_MAX_SCAN_IE_LEN value {payload:?}"
-                );
-                Self::MaxScanIeLen(parse_u16(payload).context(err_msg)?)
-            }
+            NL80211_ATTR_MAX_SCAN_IE_LEN => Self::MaxScanIeLen(
+                parse_u16(payload)
+                    .context("Invalid NL80211_ATTR_MAX_SCAN_IE_LEN value")?,
+            ),
             NL80211_ATTR_MAX_SCHED_SCAN_IE_LEN => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_MAX_SCHED_SCAN_IE_LEN value \
-                     {payload:?}"
-                );
-                Self::MaxSchedScanIeLen(parse_u16(payload).context(err_msg)?)
+                Self::MaxSchedScanIeLen(parse_u16(payload).context(
+                    "Invalid NL80211_ATTR_MAX_SCHED_SCAN_IE_LEN value",
+                )?)
             }
-            NL80211_ATTR_MAX_MATCH_SETS => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_MAX_MATCH_SETS value {payload:?}"
-                );
-                Self::MaxMatchSets(parse_u8(payload).context(err_msg)?)
-            }
+            NL80211_ATTR_MAX_MATCH_SETS => Self::MaxMatchSets(
+                parse_u8(payload)
+                    .context("Invalid NL80211_ATTR_MAX_MATCH_SETS value")?,
+            ),
             NL80211_ATTR_SUPPORT_IBSS_RSN => Self::SupportIbssRsn,
             NL80211_ATTR_SUPPORT_MESH_AUTH => Self::SupportMeshAuth,
             NL80211_ATTR_SUPPORT_AP_UAPSD => Self::SupportApUapsd,
@@ -1905,12 +1847,10 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
             NL80211_ATTR_CIPHER_SUITES => {
                 Self::CipherSuites(parse_cipher_suites(payload)?)
             }
-            NL80211_ATTR_MAX_NUM_PMKIDS => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_MAX_NUM_PMKIDS value {payload:?}"
-                );
-                Self::MaxNumPmkids(parse_u8(payload).context(err_msg)?)
-            }
+            NL80211_ATTR_MAX_NUM_PMKIDS => Self::MaxNumPmkids(
+                parse_u8(payload)
+                    .context("Invalid NL80211_ATTR_MAX_NUM_PMKIDS value")?,
+            ),
             NL80211_ATTR_CONTROL_PORT_ETHERTYPE => {
                 // Dual-purpose attribute: a u16 ethertype on connect/associate,
                 // but a zero-length FLAG in wiphy information, where it means
@@ -1921,51 +1861,38 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 if payload.is_empty() {
                     Self::ControlPortEthertypeSupported
                 } else {
-                    let err_msg = format!(
-                        "Invalid NL80211_ATTR_CONTROL_PORT_ETHERTYPE \
-                         {payload:?}"
-                    );
                     Self::ControlPortEthertype(EthernetProtocol::from(
-                        parse_u16(payload).context(err_msg)?,
+                        parse_u16(payload).context(
+                            "Invalid NL80211_ATTR_CONTROL_PORT_ETHERTYPE value",
+                        )?,
                     ))
                 }
             }
             NL80211_ATTR_WIPHY_ANTENNA_AVAIL_TX => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_WIPHY_ANTENNA_AVAIL_TX value \
-                     {payload:?}"
-                );
-                Self::WiphyAntennaAvailTx(parse_u32(payload).context(err_msg)?)
+                Self::WiphyAntennaAvailTx(parse_u32(payload).context(
+                    "Invalid NL80211_ATTR_WIPHY_ANTENNA_AVAIL_TX value",
+                )?)
             }
             NL80211_ATTR_WIPHY_ANTENNA_AVAIL_RX => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_WIPHY_ANTENNA_AVAIL_RX value \
-                     {payload:?}"
-                );
-                Self::WiphyAntennaAvailRx(parse_u32(payload).context(err_msg)?)
+                Self::WiphyAntennaAvailRx(parse_u32(payload).context(
+                    "Invalid NL80211_ATTR_WIPHY_ANTENNA_AVAIL_RX value",
+                )?)
             }
-            NL80211_ATTR_PROBE_RESP_OFFLOAD => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_PROBE_RESP_OFFLOAD value {payload:?}"
-                );
-                Self::ProbeRespOffload(
-                    Nl80211ProbeRespOffloadSupport::from_bits_retain(
-                        parse_u32(payload).context(err_msg)?,
-                    ),
-                )
-            }
-            NL80211_ATTR_WIPHY_ANTENNA_TX => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_WIPHY_ANTENNA_TX value {payload:?}"
-                );
-                Self::WiphyAntennaTx(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_ATTR_WIPHY_ANTENNA_RX => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_WIPHY_ANTENNA_RX value {payload:?}"
-                );
-                Self::WiphyAntennaRx(parse_u32(payload).context(err_msg)?)
-            }
+            NL80211_ATTR_PROBE_RESP_OFFLOAD => Self::ProbeRespOffload(
+                Nl80211ProbeRespOffloadSupport::from_bits_retain(
+                    parse_u32(payload).context(
+                        "Invalid NL80211_ATTR_PROBE_RESP_OFFLOAD value",
+                    )?,
+                ),
+            ),
+            NL80211_ATTR_WIPHY_ANTENNA_TX => Self::WiphyAntennaTx(
+                parse_u32(payload)
+                    .context("Invalid NL80211_ATTR_WIPHY_ANTENNA_TX value")?,
+            ),
+            NL80211_ATTR_WIPHY_ANTENNA_RX => Self::WiphyAntennaRx(
+                parse_u32(payload)
+                    .context("Invalid NL80211_ATTR_WIPHY_ANTENNA_RX value")?,
+            ),
             NL80211_ATTR_SUPPORTED_IFTYPES => Self::SupportedIftypes(
                 Vec::parse(payload)
                     .context("Invalid NL80211_ATTR_SUPPORTED_IFTYPES")?,
@@ -1982,13 +1909,9 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 .context("Invalid NL80211_ATTR_SUPPORTED_COMMANDS")?,
             ),
             NL80211_ATTR_MAX_REMAIN_ON_CHANNEL_DURATION => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_MAX_REMAIN_ON_CHANNEL_DURATION \
-                     {payload:?}"
-                );
-                Self::MaxRemainOnChannelDuration(
-                    parse_u32(payload).context(err_msg)?,
-                )
+                Self::MaxRemainOnChannelDuration(parse_u32(payload).context(
+                    "Invalid NL80211_ATTR_MAX_REMAIN_ON_CHANNEL_DURATION value",
+                )?)
             }
             NL80211_ATTR_WOWLAN_TRIGGERS_SUPPORTED => {
                 Self::WowlanTriggersSupported(Vec::parse(payload).context(
@@ -2004,11 +1927,12 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 Vec::parse(payload)
                     .context("Invalid NL80211_ATTR_SOFTWARE_IFTYPES")?,
             ),
-            NL80211_ATTR_FEATURE_FLAGS => Self::FeatureFlags(
-                Nl80211Features::from_bits_retain(parse_u32(payload).context(
-                    format!("Invalid NL80211_ATTR_FEATURE_FLAGS {payload:?}"),
-                )?),
-            ),
+            NL80211_ATTR_FEATURE_FLAGS => {
+                Self::FeatureFlags(Nl80211Features::from_bits_retain(
+                    parse_u32(payload)
+                        .context("Invalid NL80211_ATTR_FEATURE_FLAGS value")?,
+                ))
+            }
             NL80211_ATTR_EXT_FEATURES => {
                 Self::ExtFeatures(Nl80211ExtFeatures::parse(payload)?.0)
             }
@@ -2030,23 +1954,17 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
             ),
             NL80211_ATTR_MAX_NUM_SCHED_SCAN_PLANS => {
                 Self::MaxNumSchedScanPlans(parse_u32(payload).context(
-                    format!(
-                        "Invalid NL80211_ATTR_MAX_NUM_SCHED_SCAN_PLANS \
-                         {payload:?}"
-                    ),
+                    "Invalid NL80211_ATTR_MAX_NUM_SCHED_SCAN_PLANS value",
                 )?)
             }
-            NL80211_ATTR_MAX_SCAN_PLAN_INTERVAL => Self::MaxScanPlanInterval(
-                parse_u32(payload).context(format!(
-                    "Invalid NL80211_ATTR_MAX_SCAN_PLAN_INTERVAL {payload:?}"
-                ))?,
-            ),
+            NL80211_ATTR_MAX_SCAN_PLAN_INTERVAL => {
+                Self::MaxScanPlanInterval(parse_u32(payload).context(
+                    "Invalid NL80211_ATTR_MAX_SCAN_PLAN_INTERVAL value",
+                )?)
+            }
             NL80211_ATTR_MAX_SCAN_PLAN_ITERATIONS => {
                 Self::MaxScanPlanIterations(parse_u32(payload).context(
-                    format!(
-                        "Invalid NL80211_ATTR_MAX_SCAN_PLAN_ITERATIONS \
-                         {payload:?}"
-                    ),
+                    "Invalid NL80211_ATTR_MAX_SCAN_PLAN_ITERATIONS value",
                 )?)
             }
             NL80211_ATTR_EXT_CAPA => {
@@ -2061,44 +1979,40 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
             NL80211_ATTR_VHT_CAPABILITY_MASK => {
                 Self::VhtCapabilityMask(Ieee80211ElementVhtCap::parse(payload)?)
             }
-            NL80211_ATTR_MAX_CSA_COUNTERS => {
-                Self::MaxCsaCounters(parse_u8(payload).context(format!(
-                    "Invalid NL80211_ATTR_MAX_CSA_COUNTERS {payload:?}"
-                ))?)
-            }
+            NL80211_ATTR_MAX_CSA_COUNTERS => Self::MaxCsaCounters(
+                parse_u8(payload)
+                    .context("Invalid NL80211_ATTR_MAX_CSA_COUNTERS value")?,
+            ),
             NL80211_ATTR_WIPHY_SELF_MANAGED_REG => Self::WiphySelfManagedReg,
             NL80211_ATTR_SCHED_SCAN_MAX_REQS => {
-                Self::SchedScanMaxReqs(parse_u32(payload).context(format!(
-                    "Invalid NL80211_ATTR_SCHED_SCAN_MAX_REQS {payload:?}"
-                ))?)
+                Self::SchedScanMaxReqs(parse_u32(payload).context(
+                    "Invalid NL80211_ATTR_SCHED_SCAN_MAX_REQS value",
+                )?)
             }
             NL80211_ATTR_IFTYPE_EXT_CAPA => Self::IftypeExtCapa(
                 Vec::parse(payload)
                     .context("Invalid NL80211_ATTR_IFTYPE_EXT_CAPA")?,
             ),
-            NL80211_ATTR_EML_CAPABILITY => {
-                Self::EmlCapability(parse_u16(payload).context(format!(
-                    "Invalid NL80211_ATTR_EML_CAPABILITY {payload:?}"
-                ))?)
-            }
-            NL80211_ATTR_MLD_CAPA_AND_OPS => {
-                Self::MldCapaAndOps(parse_u16(payload).context(format!(
-                    "Invalid NL80211_ATTR_MLD_CAPA_AND_OPS {payload:?}"
-                ))?)
-            }
+            NL80211_ATTR_EML_CAPABILITY => Self::EmlCapability(
+                parse_u16(payload)
+                    .context("Invalid NL80211_ATTR_EML_CAPABILITY value")?,
+            ),
+            NL80211_ATTR_MLD_CAPA_AND_OPS => Self::MldCapaAndOps(
+                parse_u16(payload)
+                    .context("Invalid NL80211_ATTR_MLD_CAPA_AND_OPS value")?,
+            ),
             NL80211_ATTR_BANDS => {
                 Self::Bands(Nl80211BandTypes::parse(payload)?)
             }
-            NL80211_ATTR_MAX_NUM_AKM_SUITES => {
-                Self::MaxNumAkmSuites(parse_u16(payload).context(format!(
-                    "Invalid NL80211_ATTR_MAX_NUM_AKM_SUITES {payload:?}"
-                ))?)
-            }
-            NL80211_ATTR_MAX_HW_TIMESTAMP_PEERS => Self::MaxHwTimestampPeers(
-                parse_u16(payload).context(format!(
-                    "Invalid NL80211_ATTR_MAX_HW_TIMESTAMP_PEERS {payload:?}"
-                ))?,
+            NL80211_ATTR_MAX_NUM_AKM_SUITES => Self::MaxNumAkmSuites(
+                parse_u16(payload)
+                    .context("Invalid NL80211_ATTR_MAX_NUM_AKM_SUITES value")?,
             ),
+            NL80211_ATTR_MAX_HW_TIMESTAMP_PEERS => {
+                Self::MaxHwTimestampPeers(parse_u16(payload).context(
+                    "Invalid NL80211_ATTR_MAX_HW_TIMESTAMP_PEERS value",
+                )?)
+            }
             NL80211_ATTR_SCAN_SSIDS => {
                 // Each child NLA holds SSID octets verbatim, IEEE 802.11
                 // does not require the SSID to be valid UTF-8, converting
@@ -2112,25 +2026,19 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 Self::ScanFlags(Nl80211ScanFlags::parse(payload)?)
             }
             NL80211_ATTR_MEASUREMENT_DURATION => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_MEASUREMENT_DURATION value \
-                     {payload:?}"
-                );
-                Self::MeasurementDuration(parse_u16(payload).context(err_msg)?)
+                Self::MeasurementDuration(parse_u16(payload).context(
+                    "Invalid NL80211_ATTR_MEASUREMENT_DURATION value",
+                )?)
             }
             NL80211_ATTR_SCHED_SCAN_INTERVAL => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_SCHED_SCAN_INTERVAL value \
-                     {payload:?}"
-                );
-                Self::SchedScanInterval(parse_u32(payload).context(err_msg)?)
+                Self::SchedScanInterval(parse_u32(payload).context(
+                    "Invalid NL80211_ATTR_SCHED_SCAN_INTERVAL value",
+                )?)
             }
-            NL80211_ATTR_SCHED_SCAN_DELAY => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_SCHED_SCAN_DELAY value {payload:?}"
-                );
-                Self::SchedScanDelay(parse_u32(payload).context(err_msg)?)
-            }
+            NL80211_ATTR_SCHED_SCAN_DELAY => Self::SchedScanDelay(
+                parse_u32(payload)
+                    .context("Invalid NL80211_ATTR_SCHED_SCAN_DELAY value")?,
+            ),
             NL80211_ATTR_SCAN_FREQUENCIES => Self::ScanFrequencies(
                 parse_indexed_array(payload, parse_u32)
                     .context("Invalid NL80211_ATTR_SCAN_FREQUENCIES")?,
@@ -2143,64 +2051,48 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 Vec::parse(payload)
                     .context("Invalid NL80211_ATTR_SCHED_SCAN_PLANS")?,
             ),
-            NL80211_ATTR_VENDOR_ID => {
-                Self::VendorId(parse_u32(payload).context(format!(
-                    "Invalid NL80211_ATTR_VENDOR_ID {payload:?}"
-                ))?)
-            }
-            NL80211_ATTR_VENDOR_SUBCMD => {
-                Self::VendorSubcmd(parse_u32(payload).context(format!(
-                    "Invalid NL80211_ATTR_VENDOR_SUBCMD {payload:?}"
-                ))?)
-            }
+            NL80211_ATTR_VENDOR_ID => Self::VendorId(
+                parse_u32(payload)
+                    .context("Invalid NL80211_ATTR_VENDOR_ID value")?,
+            ),
+            NL80211_ATTR_VENDOR_SUBCMD => Self::VendorSubcmd(
+                parse_u32(payload)
+                    .context("Invalid NL80211_ATTR_VENDOR_SUBCMD value")?,
+            ),
             NL80211_ATTR_VENDOR_DATA => Self::VendorData(payload.to_vec()),
-            NL80211_ATTR_AUTH_TYPE => {
-                let err_msg =
-                    format!("Invalid NL80211_ATTR_AUTH_TYPE value {payload:?}");
-                Self::AuthType(Nl80211AuthType::from(
-                    parse_u32(payload).context(err_msg)?,
-                ))
-            }
+            NL80211_ATTR_AUTH_TYPE => Self::AuthType(Nl80211AuthType::from(
+                parse_u32(payload)
+                    .context("Invalid NL80211_ATTR_AUTH_TYPE value")?,
+            )),
             NL80211_ATTR_REASON_CODE => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_REASON_CODE value {payload:?}"
-                );
                 Self::ReasonCode(Ieee80211ReasonCode::from(
-                    parse_u16(payload).context(err_msg)?,
+                    parse_u16(payload)
+                        .context("Invalid NL80211_ATTR_REASON_CODE value")?,
                 ))
             }
             NL80211_ATTR_STATUS_CODE => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_STATUS_CODE value {payload:?}"
-                );
                 Self::StatusCode(Ieee80211StatusCode::from(
-                    parse_u16(payload).context(err_msg)?,
+                    parse_u16(payload)
+                        .context("Invalid NL80211_ATTR_STATUS_CODE value")?,
                 ))
             }
             NL80211_ATTR_TIMED_OUT => Self::TimedOut,
             NL80211_ATTR_TIMEOUT_REASON => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_TIMEOUT_REASON value {payload:?}"
-                );
                 Self::TimeoutReason(Nl80211TimeoutReason::from(
-                    parse_u32(payload).context(err_msg)?,
+                    parse_u32(payload)
+                        .context("Invalid NL80211_ATTR_TIMEOUT_REASON value")?,
                 ))
             }
-            NL80211_ATTR_USE_MFP => {
-                let err_msg =
-                    format!("Invalid NL80211_ATTR_USE_MFP value {payload:?}");
-                Self::UseMfp(Nl80211UseMfp::from(
-                    parse_u32(payload).context(err_msg)?,
-                ))
-            }
+            NL80211_ATTR_USE_MFP => Self::UseMfp(Nl80211UseMfp::from(
+                parse_u32(payload)
+                    .context("Invalid NL80211_ATTR_USE_MFP value")?,
+            )),
             NL80211_ATTR_DISCONNECTED_BY_AP => Self::DisconnectedByAp,
             NL80211_ATTR_PRIVACY => Self::Privacy,
             NL80211_ATTR_WPA_VERSIONS => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_WPA_VERSIONS value {payload:?}"
-                );
                 Self::WpaVersions(Nl80211WpaVersions::from_bits_retain(
-                    parse_u32(payload).context(err_msg)?,
+                    parse_u32(payload)
+                        .context("Invalid NL80211_ATTR_WPA_VERSIONS value")?,
                 ))
             }
             NL80211_ATTR_CIPHER_SUITES_PAIRWISE => {
@@ -2236,18 +2128,15 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                     .context("Invalid NL80211_ATTR_REKEY_DATA")?,
             ),
             NL80211_ATTR_FRAME_TYPE => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_FRAME_TYPE value {payload:?}"
-                );
                 Self::FrameType(Ieee80211FrameType::from(
-                    parse_u16(payload).context(err_msg)?,
+                    parse_u16(payload)
+                        .context("Invalid NL80211_ATTR_FRAME_TYPE value")?,
                 ))
             }
-            NL80211_ATTR_COOKIE => {
-                let err_msg =
-                    format!("Invalid NL80211_ATTR_COOKIE value {payload:?}");
-                Self::Cookie(parse_u64(payload).context(err_msg)?)
-            }
+            NL80211_ATTR_COOKIE => Self::Cookie(
+                parse_u64(payload)
+                    .context("Invalid NL80211_ATTR_COOKIE value")?,
+            ),
             NL80211_ATTR_ACK => Self::Ack,
             NL80211_ATTR_BSSID => {
                 Self::Bssid(payload.try_into().map_err(|_| {
@@ -2277,28 +2166,20 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 Self::Pmkid(Ieee80211Pmkid::parse(payload)?)
             }
             NL80211_ATTR_PMK => Self::Pmk(payload.to_vec()),
-            NL80211_ATTR_PMK_LIFETIME => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_PMK_LIFETIME value {payload:?}"
-                );
-                Self::PmkLifetime(parse_u32(payload).context(err_msg)?)
-            }
+            NL80211_ATTR_PMK_LIFETIME => Self::PmkLifetime(
+                parse_u32(payload)
+                    .context("Invalid NL80211_ATTR_PMK_LIFETIME value")?,
+            ),
             NL80211_ATTR_PMK_REAUTH_THRESHOLD => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_PMK_REAUTH_THRESHOLD value \
-                     {payload:?}"
-                );
-                Self::PmkReauthThreshold(parse_u8(payload).context(err_msg)?)
+                Self::PmkReauthThreshold(parse_u8(payload).context(
+                    "Invalid NL80211_ATTR_PMK_REAUTH_THRESHOLD value",
+                )?)
             }
-            NL80211_ATTR_EXTERNAL_AUTH_ACTION => {
-                let err_msg = format!(
-                    "Invalid NL80211_ATTR_EXTERNAL_AUTH_ACTION value \
-                     {payload:?}"
-                );
-                Self::ExternalAuthAction(Nl80211ExternalAuthAction::from(
-                    parse_u32(payload).context(err_msg)?,
-                ))
-            }
+            NL80211_ATTR_EXTERNAL_AUTH_ACTION => Self::ExternalAuthAction(
+                Nl80211ExternalAuthAction::from(parse_u32(payload).context(
+                    "Invalid NL80211_ATTR_EXTERNAL_AUTH_ACTION value",
+                )?),
+            ),
             NL80211_ATTR_EXTERNAL_AUTH_SUPPORT => Self::ExternalAuthSupport,
             NL80211_ATTR_CONTROL_PORT_OVER_NL80211 => {
                 Self::ControlPortOverNl80211
