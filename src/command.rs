@@ -156,12 +156,6 @@ const NL80211_CMD_SET_HW_TIMESTAMP: u8 = 153;
 const NL80211_CMD_LINKS_REMOVED: u8 = 154;
 const NL80211_CMD_SET_TID_TO_LINK_MAPPING: u8 = 155;
 
-const NL80211_CMD_NEW_BEACON: u8 = NL80211_CMD_START_AP;
-const NL80211_CMD_DEL_BEACON: u8 = NL80211_CMD_STOP_AP;
-const NL80211_CMD_REGISTER_ACTION: u8 = NL80211_CMD_REGISTER_FRAME;
-const NL80211_CMD_ACTION: u8 = NL80211_CMD_FRAME;
-const NL80211_CMD_ACTION_TX_STATUS: u8 = NL80211_CMD_FRAME_TX_STATUS;
-
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 #[non_exhaustive]
 pub enum Nl80211Command {
@@ -321,13 +315,25 @@ pub enum Nl80211Command {
     LinksRemoved,
     SetTidToLinkMapping,
     Other(u8),
+}
 
-    // Below are aliases
-    NewBeacon,
-    DelBeacon,
-    RegisterAction,
-    Action,
-    ActionTxStatus,
+/// The former kernel names of renamed commands. Each constant is the
+/// variant of the current name, so it compares equal to, and matches,
+/// the command of a parsed message.
+#[allow(non_upper_case_globals)]
+impl Nl80211Command {
+    /// `NL80211_CMD_NEW_BEACON`, the former name of `NL80211_CMD_START_AP`.
+    pub const NewBeacon: Self = Self::StartAp;
+    /// `NL80211_CMD_DEL_BEACON`, the former name of `NL80211_CMD_STOP_AP`.
+    pub const DelBeacon: Self = Self::StopAp;
+    /// `NL80211_CMD_REGISTER_ACTION`, the former name of
+    /// `NL80211_CMD_REGISTER_FRAME`.
+    pub const RegisterAction: Self = Self::RegisterFrame;
+    /// `NL80211_CMD_ACTION`, the former name of `NL80211_CMD_FRAME`.
+    pub const Action: Self = Self::Frame;
+    /// `NL80211_CMD_ACTION_TX_STATUS`, the former name of
+    /// `NL80211_CMD_FRAME_TX_STATUS`.
+    pub const ActionTxStatus: Self = Self::FrameTxStatus;
 }
 
 impl From<u8> for Nl80211Command {
@@ -704,12 +710,6 @@ impl From<Nl80211Command> for u8 {
                 NL80211_CMD_SET_TID_TO_LINK_MAPPING
             }
             Nl80211Command::Other(d) => d,
-
-            Nl80211Command::NewBeacon => NL80211_CMD_NEW_BEACON,
-            Nl80211Command::DelBeacon => NL80211_CMD_DEL_BEACON,
-            Nl80211Command::RegisterAction => NL80211_CMD_REGISTER_ACTION,
-            Nl80211Command::Action => NL80211_CMD_ACTION,
-            Nl80211Command::ActionTxStatus => NL80211_CMD_ACTION_TX_STATUS,
         }
     }
 }

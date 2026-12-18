@@ -6,6 +6,7 @@ mod assoc;
 mod auth;
 mod auth_assoc;
 mod band;
+mod command;
 mod connect;
 mod control_port_frame;
 mod cqm;
