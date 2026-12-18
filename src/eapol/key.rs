@@ -4,6 +4,7 @@ use std::mem::size_of;
 
 use netlink_packet_core::{
     DecodeError, EmitWriter, Emitable, EncodeError, Parseable,
+    ParseableParametrized,
 };
 use zerocopy::{
     byteorder::big_endian::{U16, U64},
@@ -21,6 +22,9 @@ const KEY_RSC_LEN: usize = 8;
 const KEY_RESERVED_LEN: usize = 8;
 /// Size of the Key MIC field for most AKMs (IEEE 802.11-2024 Table 12-11).
 const KEY_MIC_LEN_16: usize = 16;
+/// Sizes of the Key MIC field of the AKMs using one (IEEE 802.11-2024 Table
+/// 12-11), most common first.
+const KEY_MIC_LENS: [usize; 3] = [KEY_MIC_LEN_16, 24, 32];
 const KEY_DATA_LENGTH_LEN: usize = size_of::<u16>();
 
 // Key Information bit positions (16-bit field, big-endian on the wire)
@@ -120,10 +124,12 @@ impl Ieee80211EapolKeyFrame {
         Self::default()
     }
 
-    /// Parse an EAPOL-Key PDU whose Key MIC field is `mic_len` octets long.
+    /// Parse an EAPOL-Key PDU whose Key MIC field is `mic_len` octets long,
+    /// or as long as the first size of [`KEY_MIC_LENS`] that fits the Key
+    /// Data Length field when `mic_len` is `None`.
     fn parse_with_mic_len(
         buf: &[u8],
-        mic_len: usize,
+        mic_len: Option<usize>,
     ) -> Result<Self, DecodeError> {
         let (header, body) = Ieee80211EapolHeaderBuffer::split(buf)?;
         if header.packet_type != EAPOL_PACKET_TYPE_KEY {
@@ -142,28 +148,18 @@ impl Ieee80211EapolKeyFrame {
                 key.descriptor_type
             )));
         }
-        let truncated = || {
-            DecodeError::from(format!(
-                "Truncated EAPOL-Key PDU: expecting at least {} octets of \
-                 Packet Body with a {mic_len}-octet Key MIC, got {}",
-                EAPOL_KEY_LEN + mic_len + KEY_DATA_LENGTH_LEN,
-                body.len()
-            ))
+        let (key_mic, key_data) = match mic_len {
+            Some(mic_len) => split_key_mic(rest, mic_len)?,
+            None => KEY_MIC_LENS
+                .iter()
+                .find_map(|&mic_len| split_key_mic(rest, mic_len).ok())
+                .ok_or_else(|| {
+                    DecodeError::from(format!(
+                        "The Key Data Length field of the EAPOL-Key PDU fits \
+                         no Key MIC field of {KEY_MIC_LENS:?} octets"
+                    ))
+                })?,
         };
-        let key_mic = rest.get(..mic_len).ok_or_else(truncated)?;
-        let (key_data_length, key_data) = rest[mic_len..]
-            .split_first_chunk::<KEY_DATA_LENGTH_LEN>()
-            .ok_or_else(truncated)?;
-        // No octet may follow the Key Data field in the Packet Body field
-        // (IEEE 802.11-2024 12.7.2).
-        let key_data_length = usize::from(u16::from_be_bytes(*key_data_length));
-        if key_data_length != key_data.len() {
-            return Err(DecodeError::from(format!(
-                "Key Data Length {key_data_length} of the EAPOL-Key PDU does \
-                 not match the {} octets after a {mic_len}-octet Key MIC",
-                key_data.len()
-            )));
-        }
         Ok(Self {
             protocol_version: header.protocol_version,
             key_info: key.key_info.get(),
@@ -236,11 +232,62 @@ impl Ieee80211EapolKeyFrame {
     }
 }
 
+/// Split the octets after the Reserved field of an EAPOL-Key PDU into its
+/// Key MIC field of `mic_len` octets and its Key Data field.
+fn split_key_mic(
+    buf: &[u8],
+    mic_len: usize,
+) -> Result<(&[u8], &[u8]), DecodeError> {
+    let truncated = || {
+        DecodeError::from(format!(
+            "Truncated EAPOL-Key PDU: expecting at least {} octets after the \
+             Reserved field with a {mic_len}-octet Key MIC, got {}",
+            mic_len + KEY_DATA_LENGTH_LEN,
+            buf.len()
+        ))
+    };
+    let key_mic = buf.get(..mic_len).ok_or_else(truncated)?;
+    let (key_data_length, key_data) = buf[mic_len..]
+        .split_first_chunk::<KEY_DATA_LENGTH_LEN>()
+        .ok_or_else(truncated)?;
+    // No octet may follow the Key Data field in the Packet Body field
+    // (IEEE 802.11-2024 12.7.2).
+    let key_data_length = usize::from(u16::from_be_bytes(*key_data_length));
+    if key_data_length != key_data.len() {
+        return Err(DecodeError::from(format!(
+            "Key Data Length {key_data_length} of the EAPOL-Key PDU does not \
+             match the {} octets after a {mic_len}-octet Key MIC",
+            key_data.len()
+        )));
+    }
+    Ok((key_mic, key_data))
+}
+
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211EapolKeyFrame {
-    /// Parse an EAPOL-Key PDU with a 16-octet Key MIC. The octets after its
-    /// Packet Body field are ignored.
+    /// Parse an EAPOL-Key PDU whose Key MIC field is 16, 24 or 32 octets
+    /// long: the first of those sizes for which the Key Data Length field
+    /// gives the length of the rest of the Packet Body field. The octets
+    /// after the Packet Body field are ignored.
+    ///
+    /// The Key MIC field of a PDU sent with a 24- or 32-octet MIC can pass
+    /// that test for a shorter size, which a random Key MIC does up to about
+    /// once in 32768 PDUs. Parse with [`ParseableParametrized`] and the size
+    /// of the Key MIC field of the negotiated AKM when it is known; that is
+    /// also the only way to parse a PDU without a Key MIC field.
     fn parse(buf: &T) -> Result<Self, DecodeError> {
-        Self::parse_with_mic_len(buf.as_ref(), KEY_MIC_LEN_16)
+        Self::parse_with_mic_len(buf.as_ref(), None)
+    }
+}
+
+impl<T: AsRef<[u8]> + ?Sized> ParseableParametrized<T, usize>
+    for Ieee80211EapolKeyFrame
+{
+    /// Parse an EAPOL-Key PDU whose Key MIC field is `mic_len` octets long:
+    /// the size IEEE 802.11-2024 Table 12-11 gives for the negotiated AKM,
+    /// or 0 with an AEAD cipher. The octets after the Packet Body field are
+    /// ignored.
+    fn parse_with_param(buf: &T, mic_len: usize) -> Result<Self, DecodeError> {
+        Self::parse_with_mic_len(buf.as_ref(), Some(mic_len))
     }
 }
 
