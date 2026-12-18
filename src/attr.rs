@@ -42,17 +42,18 @@ use crate::{
     wiphy::Nl80211Commands,
     Ieee80211AkmSuite, Ieee80211CipherSuite, Ieee80211ElementVhtCap,
     Ieee80211ExtendedCapability, Ieee80211HtCapabilityMask,
-    Ieee80211ReasonCode, Ieee80211StatusCode, Nl80211AuthType, Nl80211Band,
-    Nl80211BandTypes, Nl80211BssInfo, Nl80211ChannelWidth, Nl80211Command,
-    Nl80211CqmAttr, Nl80211ExtFeature, Nl80211ExtFeatures,
-    Nl80211ExternalAuthAction, Nl80211Features, Nl80211HiddenSsid,
-    Nl80211HtWiphyChannelType, Nl80211IfTypeExtCapa, Nl80211IfTypeExtCapas,
-    Nl80211IfaceComb, Nl80211IfaceFrameType, Nl80211InterfaceType,
-    Nl80211InterfaceTypes, Nl80211KeyAttr, Nl80211MloLink, Nl80211RekeyData,
-    Nl80211ScanFlags, Nl80211SchedScanMatch, Nl80211SchedScanPlan, Nl80211Ssid,
-    Nl80211StationFlagUpdate, Nl80211StationFlags, Nl80211StationInfo,
-    Nl80211SurveyInfo, Nl80211TimeoutReason, Nl80211TransmitQueueStat,
-    Nl80211UseMfp, Nl80211WowlanTriggersSupport, Nl80211WpaVersions,
+    Ieee80211ReasonCode, Ieee80211StatusCode, Nl80211ApSettingsFlags,
+    Nl80211AuthType, Nl80211Band, Nl80211BandTypes, Nl80211BssInfo,
+    Nl80211ChannelWidth, Nl80211Command, Nl80211CqmAttr, Nl80211ExtFeature,
+    Nl80211ExtFeatures, Nl80211ExternalAuthAction, Nl80211Features,
+    Nl80211HiddenSsid, Nl80211HtWiphyChannelType, Nl80211IfTypeExtCapa,
+    Nl80211IfTypeExtCapas, Nl80211IfaceComb, Nl80211IfaceFrameType,
+    Nl80211InterfaceType, Nl80211InterfaceTypes, Nl80211KeyAttr,
+    Nl80211MloLink, Nl80211RekeyData, Nl80211ScanFlags, Nl80211SchedScanMatch,
+    Nl80211SchedScanPlan, Nl80211Ssid, Nl80211StationFlagUpdate,
+    Nl80211StationFlags, Nl80211StationInfo, Nl80211SurveyInfo,
+    Nl80211TimeoutReason, Nl80211TransmitQueueStat, Nl80211UseMfp,
+    Nl80211WowlanTriggersSupport, Nl80211WpaVersions,
 };
 
 fn parse_cipher_suites(
@@ -835,8 +836,9 @@ pub enum Nl80211Attr {
     ProbeResp(Vec<u8>),
     /// Inactivity timeout in seconds (`NL80211_ATTR_INACTIVITY_TIMEOUT`).
     InactivityTimeout(u16),
-    /// AP settings flags (`NL80211_ATTR_AP_SETTINGS_FLAGS`).
-    ApSettingsFlags(u32),
+    /// Flags userspace sets on the access point it starts
+    /// (`NL80211_ATTR_AP_SETTINGS_FLAGS`).
+    ApSettingsFlags(Nl80211ApSettingsFlags),
     StationInfo(Vec<Nl80211StationInfo>),
     SurveyInfo(Vec<Nl80211SurveyInfo>),
     TransmitQueueStats(Vec<Nl80211TransmitQueueStat>),
@@ -1370,7 +1372,7 @@ impl Nla for Nl80211Attr {
                 out.extend_from_slice(&d.set.bits().to_ne_bytes());
             }
             Self::HiddenSsid(d) => append_u32(out, u32::from(*d)),
-            Self::ApSettingsFlags(d) => append_u32(out, *d),
+            Self::ApSettingsFlags(d) => append_u32(out, d.bits()),
             Self::Use4Addr(d) => out.push(*d as u8),
             Self::ControlPortEthertype(d) => append_u16(out, d.value()),
             Self::SupportIbssRsn
@@ -1765,7 +1767,9 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 let err_msg = format!(
                     "Invalid NL80211_ATTR_AP_SETTINGS_FLAGS value {payload:?}"
                 );
-                Self::ApSettingsFlags(parse_u32(payload).context(err_msg)?)
+                Self::ApSettingsFlags(Nl80211ApSettingsFlags::from_bits_retain(
+                    parse_u32(payload).context(err_msg)?,
+                ))
             }
             NL80211_ATTR_CONTROL_PORT => Self::ControlPort,
             NL80211_ATTR_STA_INFO => {

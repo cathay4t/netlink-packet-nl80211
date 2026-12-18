@@ -11,6 +11,7 @@
 //! attributes have their own types. Unknown attributes and values are
 //! preserved whenever their wire representation is available.
 
+mod ap;
 mod attr;
 mod band;
 pub(crate) mod bytes;
@@ -49,6 +50,7 @@ mod wiphy;
 mod tests;
 
 pub use self::{
+    ap::Nl80211ApSettingsFlags,
     attr::{
         Nl80211AclPolicy, Nl80211Attr, Nl80211RadarEvent, Nl80211RegRule,
         Nl80211RegRuleAttr,
