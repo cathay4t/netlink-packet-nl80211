@@ -54,8 +54,8 @@ use crate::{
     Nl80211RekeyData, Nl80211ScanFlags, Nl80211SchedScanMatch,
     Nl80211SchedScanPlan, Nl80211Ssid, Nl80211StationFlagUpdate,
     Nl80211StationFlags, Nl80211StationInfo, Nl80211SurveyInfo,
-    Nl80211TimeoutReason, Nl80211TransmitQueueStat, Nl80211UseMfp,
-    Nl80211WowlanTrigger, Nl80211WowlanTriggerSupport, Nl80211WpaVersions,
+    Nl80211TimeoutReason, Nl80211TxqStats, Nl80211UseMfp, Nl80211WowlanTrigger,
+    Nl80211WowlanTriggerSupport, Nl80211WpaVersions,
 };
 
 fn parse_cipher_suites(
@@ -949,10 +949,10 @@ pub enum Nl80211Attr {
     ApSettingsFlags(Nl80211ApSettingsFlags),
     StationInfo(Vec<Nl80211StationInfo>),
     SurveyInfo(Vec<Nl80211SurveyInfo>),
-    TransmitQueueStats(Vec<Nl80211TransmitQueueStat>),
-    TransmitQueueLimit(u32),
-    TransmitQueueMemoryLimit(u32),
-    TransmitQueueQuantum(u32),
+    TxqStats(Vec<Nl80211TxqStats>),
+    TxqLimit(u32),
+    TxqMemoryLimit(u32),
+    TxqQuantum(u32),
     MloLinks(Vec<Nl80211MloLink>),
     /// MLD address, e.g. the AP MLD address of `NL80211_CMD_AUTHENTICATE`,
     /// `NL80211_CMD_ASSOCIATE` and `NL80211_CMD_EXTERNAL_AUTH`, or the MLD
@@ -1267,10 +1267,10 @@ impl Nla for Nl80211Attr {
             Self::StationInfo(_) => NL80211_ATTR_STA_INFO,
             Self::SurveyInfo(_) => NL80211_ATTR_SURVEY_INFO,
             Self::SurveyRadioStats => NL80211_ATTR_SURVEY_RADIO_STATS,
-            Self::TransmitQueueStats(_) => NL80211_ATTR_TXQ_STATS,
-            Self::TransmitQueueLimit(_) => NL80211_ATTR_TXQ_LIMIT,
-            Self::TransmitQueueMemoryLimit(_) => NL80211_ATTR_TXQ_MEMORY_LIMIT,
-            Self::TransmitQueueQuantum(_) => NL80211_ATTR_TXQ_QUANTUM,
+            Self::TxqStats(_) => NL80211_ATTR_TXQ_STATS,
+            Self::TxqLimit(_) => NL80211_ATTR_TXQ_LIMIT,
+            Self::TxqMemoryLimit(_) => NL80211_ATTR_TXQ_MEMORY_LIMIT,
+            Self::TxqQuantum(_) => NL80211_ATTR_TXQ_QUANTUM,
             Self::MloLinks(_) => NL80211_ATTR_MLO_LINKS,
             Self::MldAddr(_) => NL80211_ATTR_MLD_ADDR,
             Self::WiphyRetryShort(_) => NL80211_ATTR_WIPHY_RETRY_SHORT,
@@ -1423,9 +1423,9 @@ impl Nla for Nl80211Attr {
             | Self::MaxScanPlanInterval(d)
             | Self::MaxScanPlanIterations(d)
             | Self::SchedScanMaxReqs(d)
-            | Self::TransmitQueueLimit(d)
-            | Self::TransmitQueueMemoryLimit(d)
-            | Self::TransmitQueueQuantum(d)
+            | Self::TxqLimit(d)
+            | Self::TxqMemoryLimit(d)
+            | Self::TxqQuantum(d)
             | Self::SchedScanInterval(d)
             | Self::SchedScanDelay(d)
             | Self::PmkLifetime(d)
@@ -1500,9 +1500,7 @@ impl Nla for Nl80211Attr {
             Self::ChannelWidth(d) => append_u32(out, (*d).into()),
             Self::StationInfo(nlas) => nlas.as_slice().emit_nested(out)?,
             Self::SurveyInfo(nlas) => nlas.as_slice().emit_nested(out)?,
-            Self::TransmitQueueStats(nlas) => {
-                nlas.as_slice().emit_nested(out)?
-            }
+            Self::TxqStats(nlas) => nlas.as_slice().emit_nested(out)?,
             Self::MloLinks(links) => links.as_slice().emit_nested(out)?,
             Self::WiphyRetryShort(d)
             | Self::WiphyRetryLong(d)
@@ -1925,26 +1923,26 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 let mut nlas = Vec::new();
                 for nla in NlasIterator::new(payload)? {
                     nlas.push(
-                        Nl80211TransmitQueueStat::parse(&nla)
+                        Nl80211TxqStats::parse(&nla)
                             .context(err_msg.clone())?,
                     );
                 }
-                Self::TransmitQueueStats(nlas)
+                Self::TxqStats(nlas)
             }
             NL80211_ATTR_TXQ_LIMIT => {
-                Self::TransmitQueueLimit(parse_u32(payload).context(
-                    format!("Invalid NL80211_ATTR_TXQ_LIMIT {payload:?}"),
-                )?)
+                Self::TxqLimit(parse_u32(payload).context(format!(
+                    "Invalid NL80211_ATTR_TXQ_LIMIT {payload:?}"
+                ))?)
             }
-            NL80211_ATTR_TXQ_MEMORY_LIMIT => Self::TransmitQueueMemoryLimit(
-                parse_u32(payload).context(format!(
+            NL80211_ATTR_TXQ_MEMORY_LIMIT => {
+                Self::TxqMemoryLimit(parse_u32(payload).context(format!(
                     "Invalid NL80211_ATTR_TXQ_MEMORY_LIMIT {payload:?}"
-                ))?,
-            ),
+                ))?)
+            }
             NL80211_ATTR_TXQ_QUANTUM => {
-                Self::TransmitQueueQuantum(parse_u32(payload).context(
-                    format!("Invalid NL80211_ATTR_TXQ_QUANTUM {payload:?}"),
-                )?)
+                Self::TxqQuantum(parse_u32(payload).context(format!(
+                    "Invalid NL80211_ATTR_TXQ_QUANTUM {payload:?}"
+                ))?)
             }
             NL80211_ATTR_MLO_LINKS => {
                 let err_msg =

@@ -134,7 +134,7 @@ pub use self::{
         Nl80211RateInfo, Nl80211StationBssParam, Nl80211StationFlagUpdate,
         Nl80211StationFlags, Nl80211StationInfo,
     },
-    stats::{NestedNl80211TidStats, Nl80211TidStats, Nl80211TransmitQueueStat},
+    stats::{NestedNl80211TidStats, Nl80211TidStats, Nl80211TxqStats},
     survey::Nl80211SurveyInfo,
     wifi4::{
         Ieee80211ElementHtCap, Ieee80211HtAMpduPara, Ieee80211HtAselCaps,

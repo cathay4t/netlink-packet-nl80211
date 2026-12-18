@@ -3,7 +3,10 @@
 // Attributes of the NL80211_CMD_NEW_WIPHY dump replies sent by Linux 7.3
 // for mac80211_hwsim radios, captured on an `nlmon` interface.
 
-use netlink_packet_core::{Emitable, Nla, NlaBuffer, NlasIterator, Parseable};
+use netlink_packet_core::{
+    Emitable, Nla, NlaBuffer, NlasIterator, Parseable, ParseableParametrized,
+};
+use netlink_packet_generic::GenlHeader;
 
 use crate::{
     Ieee80211ElementVhtCap, Ieee80211ExtendedCapability, Ieee80211FrameType,
@@ -13,7 +16,7 @@ use crate::{
     Nl80211Features, Nl80211Frequency, Nl80211FrequencyInfo, Nl80211IfaceComb,
     Nl80211IfaceCombAttribute, Nl80211IfaceCombLimit,
     Nl80211IfaceCombLimitAttribute, Nl80211Iftype, Nl80211IftypeExtCapa,
-    Nl80211IftypeFrameType,
+    Nl80211IftypeFrameType, Nl80211Message, Nl80211TxqStats,
 };
 
 // NL80211_ATTR_MAC_ADDRS of hwsim radio 0: the kernel nests the three
@@ -490,4 +493,51 @@ fn test_captured_wiphy_rx_frame_types() {
     let mut buf = Vec::new();
     expected.emit(&mut buf).unwrap();
     assert_eq!(buf, raw);
+}
+
+// A part of the split NL80211_CMD_NEW_WIPHY dump of a mac80211_hwsim radio
+// holding the statistics and the limits of the mac80211 transmit queues.
+#[cfg(not(target_endian = "big"))]
+#[test]
+fn test_captured_wiphy_txq() {
+    let raw = vec![
+        0x03, 0x01, 0x00, 0x00, 0x08, 0x00, 0x01, 0x00, 0x2f, 0x00, 0x00, 0x00,
+        0x0a, 0x00, 0x02, 0x00, 0x70, 0x68, 0x79, 0x34, 0x37, 0x00, 0x00, 0x00,
+        0x08, 0x00, 0x2e, 0x00, 0x5f, 0x00, 0x00, 0x00, 0x08, 0x00, 0xef, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x34, 0x00, 0x09, 0x01, 0x08, 0x00, 0x01, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x08, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x08, 0x00, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08, 0x00, 0x07, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x08, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x08, 0x00, 0x0b, 0x00, 0x00, 0x10, 0x00, 0x00, 0x08, 0x00, 0x0a, 0x01,
+        0x00, 0x20, 0x00, 0x00, 0x08, 0x00, 0x0b, 0x01, 0x00, 0x00, 0x00, 0x01,
+        0x08, 0x00, 0x0c, 0x01, 0x2c, 0x01, 0x00, 0x00,
+    ];
+    let expected = Nl80211Message {
+        cmd: Nl80211Command::NewWiphy,
+        attributes: vec![
+            Nl80211Attr::Wiphy(47),
+            Nl80211Attr::WiphyName("phy47".to_string()),
+            Nl80211Attr::Generation(95),
+            Nl80211Attr::Bands(Nl80211BandTypes::empty()),
+            Nl80211Attr::TxqStats(vec![
+                Nl80211TxqStats::BacklogBytes(0),
+                Nl80211TxqStats::BacklogPackets(0),
+                Nl80211TxqStats::Overlimit(0),
+                Nl80211TxqStats::Overmemory(0),
+                Nl80211TxqStats::Collisions(0),
+                Nl80211TxqStats::MaxFlows(4096),
+            ]),
+            Nl80211Attr::TxqLimit(8192),
+            Nl80211Attr::TxqMemoryLimit(16 << 20),
+            Nl80211Attr::TxqQuantum(300),
+        ],
+    };
+    let header = GenlHeader::parse(&raw[..4]).unwrap();
+    assert_eq!(
+        Nl80211Message::parse_with_param(&raw[4..], header).unwrap(),
+        expected
+    );
+    let mut buf = Vec::new();
+    expected.emit(&mut buf).unwrap();
+    assert_eq!(buf, raw[4..]);
 }

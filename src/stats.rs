@@ -52,7 +52,7 @@ pub enum Nl80211TidStats {
     TxMsduRetries(u64),
     /// Number of failed transmitted MSDUs
     TxMsduFailed(u64),
-    TransmitQueueStats(Vec<Nl80211TransmitQueueStat>),
+    TxqStats(Vec<Nl80211TxqStats>),
 
     Other(DefaultNla),
 }
@@ -64,7 +64,7 @@ impl Nla for Nl80211TidStats {
             Self::TxMsdu(_) => NL80211_TID_STATS_TX_MSDU,
             Self::TxMsduRetries(_) => NL80211_TID_STATS_TX_MSDU_RETRIES,
             Self::TxMsduFailed(_) => NL80211_TID_STATS_TX_MSDU_FAILED,
-            Self::TransmitQueueStats(_) => NL80211_TID_STATS_TXQ_STATS,
+            Self::TxqStats(_) => NL80211_TID_STATS_TXQ_STATS,
             Self::Other(attr) => attr.kind(),
         }
     }
@@ -75,9 +75,7 @@ impl Nla for Nl80211TidStats {
             | Self::TxMsdu(d)
             | Self::TxMsduRetries(d)
             | Self::TxMsduFailed(d) => append_u64(out, *d),
-            Self::TransmitQueueStats(nlas) => {
-                nlas.as_slice().emit_nested(out)?
-            }
+            Self::TxqStats(nlas) => nlas.as_slice().emit_nested(out)?,
             Self::Other(attr) => attr.emit_value(out)?,
         }
         Ok(())
@@ -121,11 +119,11 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211TidStats {
                 let mut nlas = Vec::new();
                 for nla in NlasIterator::new(payload)? {
                     nlas.push(
-                        Nl80211TransmitQueueStat::parse(&nla)
+                        Nl80211TxqStats::parse(&nla)
                             .context(err_msg.clone())?,
                     );
                 }
-                Self::TransmitQueueStats(nlas)
+                Self::TxqStats(nlas)
             }
             _ => Self::Other(
                 DefaultNla::parse(buf).context("invalid NLA (unknown kind)")?,
@@ -148,7 +146,7 @@ const NL80211_TXQ_STATS_MAX_FLOWS: u16 = 11;
 
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
-pub enum Nl80211TransmitQueueStat {
+pub enum Nl80211TxqStats {
     BacklogBytes(u32),
     BacklogPackets(u32),
     Flows(u32),
@@ -163,7 +161,7 @@ pub enum Nl80211TransmitQueueStat {
     Other(DefaultNla),
 }
 
-impl Nla for Nl80211TransmitQueueStat {
+impl Nla for Nl80211TxqStats {
     fn kind(&self) -> u16 {
         match self {
             Self::BacklogBytes(_) => NL80211_TXQ_STATS_BACKLOG_BYTES,
@@ -199,7 +197,7 @@ impl Nla for Nl80211TransmitQueueStat {
     }
 }
 
-impl<'a> Parseable<NlaBuffer<'a>> for Nl80211TransmitQueueStat {
+impl<'a> Parseable<NlaBuffer<'a>> for Nl80211TxqStats {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
         Ok(match buf.kind_bare() {
