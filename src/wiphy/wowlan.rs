@@ -420,7 +420,7 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211WowlanNetDetectMatch {
 /// Supported WoWLAN trigger
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
-pub enum Nl80211WowlanTriggersSupport {
+pub enum Nl80211WowlanTriggerSupport {
     /// Wake up on any activity, do not really put the chip into a special
     /// state -- works best with chips that have support for low-power
     /// operation already.
@@ -437,7 +437,7 @@ pub enum Nl80211WowlanTriggersSupport {
     /// The matching is done on the MSDU, i.e.  as though the packet was an
     /// 802.3 packet, so the pattern matching is done after the packet is
     /// converted to the MSDU.
-    PktPattern(Nl80211WowlanTriggerPatternSupport),
+    PktPattern(Nl80211PatternSupport),
     /// Not a real trigger, and cannot be used when setting, used only to
     /// indicate that GTK rekeying is supported by the device.
     GtkRekeySupported,
@@ -458,7 +458,7 @@ pub enum Nl80211WowlanTriggersSupport {
     Other(DefaultNla),
 }
 
-impl Nla for Nl80211WowlanTriggersSupport {
+impl Nla for Nl80211WowlanTriggerSupport {
     fn kind(&self) -> u16 {
         match self {
             Self::Any => NL80211_WOWLAN_TRIG_ANY,
@@ -497,7 +497,7 @@ impl Nla for Nl80211WowlanTriggersSupport {
     }
 }
 
-impl<'a> Parseable<NlaBuffer<'a>> for Nl80211WowlanTriggersSupport {
+impl<'a> Parseable<NlaBuffer<'a>> for Nl80211WowlanTriggerSupport {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
         Ok(match buf.kind_bare() {
@@ -509,9 +509,9 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211WowlanTriggersSupport {
             NL80211_WOWLAN_TRIG_EAP_IDENT_REQUEST => Self::EapIdentRequest,
             NL80211_WOWLAN_TRIG_4WAY_HANDSHAKE => Self::FourWayHandshake,
             NL80211_WOWLAN_TRIG_RFKILL_RELEASE => Self::RfkillRelease,
-            NL80211_WOWLAN_TRIG_PKT_PATTERN => Self::PktPattern(
-                Nl80211WowlanTriggerPatternSupport::parse(payload)?,
-            ),
+            NL80211_WOWLAN_TRIG_PKT_PATTERN => {
+                Self::PktPattern(Nl80211PatternSupport::parse(payload)?)
+            }
             NL80211_WOWLAN_TRIG_NET_DETECT => {
                 Self::NetDetect(parse_u32(payload).context(format!(
                     "Invalid NL80211_WOWLAN_TRIG_NET_DETECT {payload:?}"
@@ -528,22 +528,25 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211WowlanTriggersSupport {
     }
 }
 
-/// Support status of WoWLAN trigger pattern
+/// Packet pattern support information (`struct nl80211_pattern_support`) of
+/// [Nl80211WowlanTriggerSupport::PktPattern].
 #[derive(Debug, PartialEq, Eq, Clone)]
-pub struct Nl80211WowlanTriggerPatternSupport {
+pub struct Nl80211PatternSupport {
+    /// Maximum number of patterns supported.
     pub max_patterns: u32,
+    /// Minimum length of each pattern.
     pub min_pattern_len: u32,
+    /// Maximum length of each pattern.
     pub max_pattern_len: u32,
+    /// Maximum Rx packet offset.
     pub max_pkt_offset: u32,
 }
 
-impl Nl80211WowlanTriggerPatternSupport {
+impl Nl80211PatternSupport {
     const LENGTH: usize = 16;
 }
 
-impl<T: AsRef<[u8]> + ?Sized> Parseable<T>
-    for Nl80211WowlanTriggerPatternSupport
-{
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Nl80211PatternSupport {
     fn parse(buf: &T) -> Result<Self, DecodeError> {
         let payload: &[u8] = buf.as_ref();
         if payload.len() < Self::LENGTH {
@@ -565,7 +568,7 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T>
     }
 }
 
-impl Emitable for Nl80211WowlanTriggerPatternSupport {
+impl Emitable for Nl80211PatternSupport {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         append_u32(out, self.max_patterns);
         append_u32(out, self.min_pattern_len);
@@ -780,7 +783,7 @@ impl Emitable for Nl80211WowlanTcpDataToken {
 }
 
 /// Feature of the TCP connection wakeup of
-/// [Nl80211WowlanTriggersSupport::TcpConnection].
+/// [Nl80211WowlanTriggerSupport::TcpConnection].
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
 pub enum Nl80211WowlanTcpSupport {

@@ -6,12 +6,11 @@ use netlink_packet_core::{Nla, NlaBuffer, Parseable};
 
 use crate::{
     Nl80211Attr, Nl80211PacketPattern, Nl80211PacketPatternAttr,
-    Nl80211SchedScanMatch, Nl80211SchedScanMatchAttr, Nl80211SchedScanPlan,
-    Nl80211SchedScanPlanAttr, Nl80211Ssid, Nl80211WowlanNetDetectMatch,
-    Nl80211WowlanTcpAttr, Nl80211WowlanTcpDataSeq, Nl80211WowlanTcpDataToken,
-    Nl80211WowlanTcpDataTokenFeature, Nl80211WowlanTcpSupport,
-    Nl80211WowlanTrigger, Nl80211WowlanTriggerPatternSupport,
-    Nl80211WowlanTriggersSupport,
+    Nl80211PatternSupport, Nl80211SchedScanMatch, Nl80211SchedScanMatchAttr,
+    Nl80211SchedScanPlan, Nl80211SchedScanPlanAttr, Nl80211Ssid,
+    Nl80211WowlanNetDetectMatch, Nl80211WowlanTcpAttr, Nl80211WowlanTcpDataSeq,
+    Nl80211WowlanTcpDataToken, Nl80211WowlanTcpDataTokenFeature,
+    Nl80211WowlanTcpSupport, Nl80211WowlanTrigger, Nl80211WowlanTriggerSupport,
 };
 
 fn assert_roundtrip(expected: &Nl80211Attr, raw: &[u8]) {
@@ -379,18 +378,16 @@ fn test_captured_wowlan_triggers_supported() {
         0x08, 0x00, 0x12, 0x00, 0x0a, 0x00, 0x00, 0x00,
     ];
     let expected = Nl80211Attr::WowlanTriggersSupport(vec![
-        Nl80211WowlanTriggersSupport::Disconnect,
-        Nl80211WowlanTriggersSupport::MagicPkt,
-        Nl80211WowlanTriggersSupport::GtkRekeySupported,
-        Nl80211WowlanTriggersSupport::PktPattern(
-            Nl80211WowlanTriggerPatternSupport {
-                max_patterns: 1,
-                min_pattern_len: 1,
-                max_pattern_len: 128,
-                max_pkt_offset: 0,
-            },
-        ),
-        Nl80211WowlanTriggersSupport::NetDetect(10),
+        Nl80211WowlanTriggerSupport::Disconnect,
+        Nl80211WowlanTriggerSupport::MagicPkt,
+        Nl80211WowlanTriggerSupport::GtkRekeySupported,
+        Nl80211WowlanTriggerSupport::PktPattern(Nl80211PatternSupport {
+            max_patterns: 1,
+            min_pattern_len: 1,
+            max_pattern_len: 128,
+            max_pkt_offset: 0,
+        }),
+        Nl80211WowlanTriggerSupport::NetDetect(10),
     ]);
     assert_eq!(
         expected,
@@ -401,7 +398,7 @@ fn test_captured_wowlan_triggers_supported() {
     assert_eq!(buf, raw);
 
     // The pattern support is the 16-octet struct nl80211_pattern_support.
-    assert!(Nl80211WowlanTriggerPatternSupport::parse(&raw[20..35]).is_err());
+    assert!(Nl80211PatternSupport::parse(&raw[20..35]).is_err());
 }
 
 // NL80211_ATTR_WOWLAN_TRIGGERS_SUPPORTED of a wiphy registered by a test
@@ -424,24 +421,22 @@ fn test_captured_wowlan_triggers_supported_tcp() {
     ];
     assert_roundtrip(
         &Nl80211Attr::WowlanTriggersSupport(vec![
-            Nl80211WowlanTriggersSupport::Any,
-            Nl80211WowlanTriggersSupport::Disconnect,
-            Nl80211WowlanTriggersSupport::MagicPkt,
-            Nl80211WowlanTriggersSupport::GtkRekeySupported,
-            Nl80211WowlanTriggersSupport::GtkRekeyFailure,
-            Nl80211WowlanTriggersSupport::EapIdentRequest,
-            Nl80211WowlanTriggersSupport::FourWayHandshake,
-            Nl80211WowlanTriggersSupport::RfkillRelease,
-            Nl80211WowlanTriggersSupport::PktPattern(
-                Nl80211WowlanTriggerPatternSupport {
-                    max_patterns: 4,
-                    min_pattern_len: 1,
-                    max_pattern_len: 64,
-                    max_pkt_offset: 32,
-                },
-            ),
-            Nl80211WowlanTriggersSupport::NetDetect(8),
-            Nl80211WowlanTriggersSupport::TcpConnection(vec![
+            Nl80211WowlanTriggerSupport::Any,
+            Nl80211WowlanTriggerSupport::Disconnect,
+            Nl80211WowlanTriggerSupport::MagicPkt,
+            Nl80211WowlanTriggerSupport::GtkRekeySupported,
+            Nl80211WowlanTriggerSupport::GtkRekeyFailure,
+            Nl80211WowlanTriggerSupport::EapIdentRequest,
+            Nl80211WowlanTriggerSupport::FourWayHandshake,
+            Nl80211WowlanTriggerSupport::RfkillRelease,
+            Nl80211WowlanTriggerSupport::PktPattern(Nl80211PatternSupport {
+                max_patterns: 4,
+                min_pattern_len: 1,
+                max_pattern_len: 64,
+                max_pkt_offset: 32,
+            }),
+            Nl80211WowlanTriggerSupport::NetDetect(8),
+            Nl80211WowlanTriggerSupport::TcpConnection(vec![
                 // The kernel reports the maximum data payload length twice.
                 Nl80211WowlanTcpSupport::DataPayload(64),
                 Nl80211WowlanTcpSupport::DataPayload(64),

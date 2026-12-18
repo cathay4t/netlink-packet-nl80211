@@ -55,7 +55,7 @@ use crate::{
     Nl80211SchedScanPlan, Nl80211Ssid, Nl80211StationFlagUpdate,
     Nl80211StationFlags, Nl80211StationInfo, Nl80211SurveyInfo,
     Nl80211TimeoutReason, Nl80211TransmitQueueStat, Nl80211UseMfp,
-    Nl80211WowlanTrigger, Nl80211WowlanTriggersSupport, Nl80211WpaVersions,
+    Nl80211WowlanTrigger, Nl80211WowlanTriggerSupport, Nl80211WpaVersions,
 };
 
 fn parse_cipher_suites(
@@ -1010,7 +1010,7 @@ pub enum Nl80211Attr {
     MaxRemainOnChannelDuration(u32),
     OffchannelTxOk,
     SurveyRadioStats,
-    WowlanTriggersSupport(Vec<Nl80211WowlanTriggersSupport>),
+    WowlanTriggersSupport(Vec<Nl80211WowlanTriggerSupport>),
     /// Triggers to arm with `NL80211_CMD_SET_WOWLAN`, the armed triggers in
     /// a `NL80211_CMD_GET_WOWLAN` reply, or the triggers which caused a
     /// wakeup in the `NL80211_CMD_SET_WOWLAN` notification of the kernel.
@@ -2129,7 +2129,7 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
             NL80211_ATTR_WOWLAN_TRIGGERS_SUPPORTED => {
                 let mut nlas = Vec::new();
                 for nla in NlasIterator::new(payload)? {
-                    nlas.push(Nl80211WowlanTriggersSupport::parse(&nla)?);
+                    nlas.push(Nl80211WowlanTriggerSupport::parse(&nla)?);
                 }
                 Self::WowlanTriggersSupport(nlas)
             }
