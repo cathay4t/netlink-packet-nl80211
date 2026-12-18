@@ -7,8 +7,8 @@ use crate::{
     Ieee80211EhtMcsNssSuppMoreThan20Mhz, Ieee80211EhtPhyCapInfo,
     Ieee80211EhtPpeThres, Ieee80211He6GhzCapa, Ieee80211HeMacCapInfo,
     Ieee80211HePhyCapInfo, Ieee80211HePpeThreshold, Ieee80211OperatingClass,
-    Nl80211BandIftypeAttr, Nl80211BandIftypeData, Nl80211BandInfo,
-    Nl80211Iftype,
+    Ieee80211VhtCapInfo, Nl80211BandAttr, Nl80211BandIftypeAttr,
+    Nl80211BandIftypeData, Nl80211BitrateAttr, Nl80211Iftype,
 };
 
 #[test]
@@ -48,8 +48,8 @@ fn parse_band_iftype_data_array() {
     .unwrap();
 
     let parsed =
-        Nl80211BandInfo::parse(&NlaBuffer::new(&raw).unwrap()).unwrap();
-    let Nl80211BandInfo::IftypeData(entries) = &parsed else {
+        Nl80211BandAttr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap();
+    let Nl80211BandAttr::IftypeData(entries) = &parsed else {
         panic!("expected NL80211_BAND_ATTR_IFTYPE_DATA, got {parsed:?}");
     };
 
@@ -348,4 +348,80 @@ fn operating_class_channel_to_freq_6ghz() {
 fn operating_class_channel_to_freq_unknown() {
     assert_eq!(Ieee80211OperatingClass::from(200).channel_to_freq(1), None);
     assert_eq!(Ieee80211OperatingClass::from(0).channel_to_freq(6), None);
+}
+
+// NL80211_BAND_ATTR_VHT_CAPA of the 5 GHz band of a mac80211_hwsim radio of
+// Linux 7.3, from a captured NL80211_CMD_NEW_WIPHY dump.
+#[cfg(not(target_endian = "big"))]
+#[test]
+fn test_captured_band_vht_capa() {
+    let raw = vec![0x08, 0x00, 0x08, 0x00, 0xfa, 0x04, 0x80, 0x03];
+    let expected = Nl80211BandAttr::VhtCapa(
+        Ieee80211VhtCapInfo::MaxMpduLength11454
+            | Ieee80211VhtCapInfo::SuppChanWidth160With80plus80mhz
+            | Ieee80211VhtCapInfo::Rxldpc
+            | Ieee80211VhtCapInfo::ShortGi80
+            | Ieee80211VhtCapInfo::ShortGi160
+            | Ieee80211VhtCapInfo::TxStbc
+            | Ieee80211VhtCapInfo::Rxstbc4
+            | Ieee80211VhtCapInfo::MaxAMpduLengthExponentMask,
+    );
+    assert_eq!(
+        Nl80211BandAttr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap(),
+        expected
+    );
+    let mut buf = Vec::new();
+    expected.emit(&mut buf).unwrap();
+    assert_eq!(buf, raw);
+}
+
+// NL80211_BAND_ATTR_RATES of the 2.4 GHz band in the same dump, in units of
+// 100 kbps. The kernel numbers the bitrates from 0.
+#[cfg(not(target_endian = "big"))]
+#[test]
+fn test_captured_band_rates() {
+    let raw = vec![
+        0xa0, 0x00, 0x02, 0x00, 0x0c, 0x00, 0x00, 0x00, 0x08, 0x00, 0x01, 0x00,
+        0x0a, 0x00, 0x00, 0x00, 0x10, 0x00, 0x01, 0x00, 0x08, 0x00, 0x01, 0x00,
+        0x14, 0x00, 0x00, 0x00, 0x04, 0x00, 0x02, 0x00, 0x10, 0x00, 0x02, 0x00,
+        0x08, 0x00, 0x01, 0x00, 0x37, 0x00, 0x00, 0x00, 0x04, 0x00, 0x02, 0x00,
+        0x10, 0x00, 0x03, 0x00, 0x08, 0x00, 0x01, 0x00, 0x6e, 0x00, 0x00, 0x00,
+        0x04, 0x00, 0x02, 0x00, 0x0c, 0x00, 0x04, 0x00, 0x08, 0x00, 0x01, 0x00,
+        0x3c, 0x00, 0x00, 0x00, 0x0c, 0x00, 0x05, 0x00, 0x08, 0x00, 0x01, 0x00,
+        0x5a, 0x00, 0x00, 0x00, 0x0c, 0x00, 0x06, 0x00, 0x08, 0x00, 0x01, 0x00,
+        0x78, 0x00, 0x00, 0x00, 0x0c, 0x00, 0x07, 0x00, 0x08, 0x00, 0x01, 0x00,
+        0xb4, 0x00, 0x00, 0x00, 0x0c, 0x00, 0x08, 0x00, 0x08, 0x00, 0x01, 0x00,
+        0xf0, 0x00, 0x00, 0x00, 0x0c, 0x00, 0x09, 0x00, 0x08, 0x00, 0x01, 0x00,
+        0x68, 0x01, 0x00, 0x00, 0x0c, 0x00, 0x0a, 0x00, 0x08, 0x00, 0x01, 0x00,
+        0xe0, 0x01, 0x00, 0x00, 0x0c, 0x00, 0x0b, 0x00, 0x08, 0x00, 0x01, 0x00,
+        0x1c, 0x02, 0x00, 0x00,
+    ];
+    let rate = |rate| vec![Nl80211BitrateAttr::Rate(rate)];
+    let short_preamble = |rate| {
+        vec![
+            Nl80211BitrateAttr::Rate(rate),
+            Nl80211BitrateAttr::Support2GhzShortpreamble,
+        ]
+    };
+    let expected = Nl80211BandAttr::Rates(vec![
+        rate(10),
+        short_preamble(20),
+        short_preamble(55),
+        short_preamble(110),
+        rate(60),
+        rate(90),
+        rate(120),
+        rate(180),
+        rate(240),
+        rate(360),
+        rate(480),
+        rate(540),
+    ]);
+    assert_eq!(
+        Nl80211BandAttr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap(),
+        expected
+    );
+    let mut buf = Vec::new();
+    expected.emit(&mut buf).unwrap();
+    assert_eq!(buf, raw);
 }

@@ -154,14 +154,15 @@ pub use self::{
         Ieee80211EhtPpeThres,
     },
     wiphy::{
-        Nl80211Band, Nl80211BandIftypeAttr, Nl80211BandIftypeData,
-        Nl80211BandInfo, Nl80211BandType, Nl80211BandTypes, Nl80211DfsState,
-        Nl80211Frequency, Nl80211FrequencyInfo, Nl80211PacketPattern,
-        Nl80211PacketPatternAttr, Nl80211PatternSupport, Nl80211Rate,
-        Nl80211WmmRule, Nl80211WowlanNetDetectMatch, Nl80211WowlanTcpAttr,
-        Nl80211WowlanTcpDataSeq, Nl80211WowlanTcpDataToken,
-        Nl80211WowlanTcpDataTokenFeature, Nl80211WowlanTcpSupport,
-        Nl80211WowlanTrigger, Nl80211WowlanTriggerSupport,
+        Nl80211Band, Nl80211BandAttr, Nl80211BandIftypeAttr,
+        Nl80211BandIftypeData, Nl80211BandType, Nl80211BandTypes,
+        Nl80211BitrateAttr, Nl80211DfsState, Nl80211Frequency,
+        Nl80211FrequencyAttr, Nl80211PacketPattern, Nl80211PacketPatternAttr,
+        Nl80211PatternSupport, Nl80211WmmRule, Nl80211WowlanNetDetectMatch,
+        Nl80211WowlanTcpAttr, Nl80211WowlanTcpDataSeq,
+        Nl80211WowlanTcpDataToken, Nl80211WowlanTcpDataTokenFeature,
+        Nl80211WowlanTcpSupport, Nl80211WowlanTrigger,
+        Nl80211WowlanTriggerSupport,
     },
 };
 pub(crate) use self::{

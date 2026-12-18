@@ -47,7 +47,7 @@ use crate::{
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub struct Nl80211Band {
     pub kind: Nl80211BandType,
-    pub info: Vec<Nl80211BandInfo>,
+    pub attributes: Vec<Nl80211BandAttr>,
 }
 
 impl Nla for Nl80211Band {
@@ -56,7 +56,7 @@ impl Nla for Nl80211Band {
     }
 
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
-        self.info.as_slice().emit_nested(out)
+        self.attributes.as_slice().emit_nested(out)
     }
 }
 
@@ -68,11 +68,11 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Band {
         for nla in NlasIterator::new(payload)? {
             let err_msg =
                 format!("Invalid NL80211_ATTR_WIPHY_BANDS value {nla:?}");
-            nlas.push(Nl80211BandInfo::parse(&nla).context(err_msg)?);
+            nlas.push(Nl80211BandAttr::parse(&nla).context(err_msg)?);
         }
         Ok(Self {
             kind: band_type,
-            info: nlas,
+            attributes: nlas,
         })
     }
 }
@@ -180,11 +180,11 @@ const NL80211_BAND_ATTR_EDMG_BW_CONFIG: u16 = 11;
 
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
-pub enum Nl80211BandInfo {
+pub enum Nl80211BandAttr {
     /// Supported frequencies in this band.
     Freqs(Vec<Nl80211Frequency>),
     /// Supported bitrates in this band.
-    Rates(Vec<Vec<Nl80211Rate>>),
+    Rates(Vec<Vec<Nl80211BitrateAttr>>),
     /// The MCS set as defined in 802.11n(WIFI 4).
     HtMcsSet(Ieee80211HtMcsInfo),
     /// HT capabilities, as in the HT information IE.
@@ -196,7 +196,7 @@ pub enum Nl80211BandInfo {
     /// The MCS set as defined in 802.11ac(WIFI 5).
     VhtMcsSet(Ieee80211VhtMcsInfo),
     /// VHT capabilities, as in the HT information IE
-    VhtCap(Ieee80211VhtCapInfo),
+    VhtCapa(Ieee80211VhtCapInfo),
     /// Interface type data
     IftypeData(Vec<Nl80211BandIftypeData>),
     /// Bitmap that indicates the 2.16 GHz channel(s) that are allowed to be
@@ -209,7 +209,7 @@ pub enum Nl80211BandInfo {
     Other(DefaultNla),
 }
 
-impl Nla for Nl80211BandInfo {
+impl Nla for Nl80211BandAttr {
     fn kind(&self) -> u16 {
         match self {
             Self::Freqs(_) => NL80211_BAND_ATTR_FREQS,
@@ -219,7 +219,7 @@ impl Nla for Nl80211BandInfo {
             Self::HtAmpduFactor(_) => NL80211_BAND_ATTR_HT_AMPDU_FACTOR,
             Self::HtAmpduDensity(_) => NL80211_BAND_ATTR_HT_AMPDU_DENSITY,
             Self::VhtMcsSet(_) => NL80211_BAND_ATTR_VHT_MCS_SET,
-            Self::VhtCap(_) => NL80211_BAND_ATTR_VHT_CAPA,
+            Self::VhtCapa(_) => NL80211_BAND_ATTR_VHT_CAPA,
             Self::IftypeData(_) => NL80211_BAND_ATTR_IFTYPE_DATA,
             Self::EdmgChannels(_) => NL80211_BAND_ATTR_EDMG_CHANNELS,
             Self::EdmgBwConfig(_) => NL80211_BAND_ATTR_EDMG_BW_CONFIG,
@@ -240,7 +240,7 @@ impl Nla for Nl80211BandInfo {
                 Ok(())
             }
             Self::VhtMcsSet(d) => d.emit_nested(out),
-            Self::VhtCap(d) => d.emit_nested(out),
+            Self::VhtCapa(d) => d.emit_nested(out),
             Self::IftypeData(d) => d.as_slice().emit_nested(out),
             Self::EdmgChannels(d) | Self::EdmgBwConfig(d) => {
                 append_u8(out, *d);
@@ -251,7 +251,7 @@ impl Nla for Nl80211BandInfo {
     }
 }
 
-impl<'a> Parseable<NlaBuffer<'a>> for Nl80211BandInfo {
+impl<'a> Parseable<NlaBuffer<'a>> for Nl80211BandAttr {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
         Ok(match buf.kind_bare() {
@@ -306,7 +306,7 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211BandInfo {
                 Self::VhtMcsSet(Ieee80211VhtMcsInfo::parse(payload)?)
             }
             NL80211_BAND_ATTR_VHT_CAPA => {
-                Self::VhtCap(Ieee80211VhtCapInfo::parse(payload)?)
+                Self::VhtCapa(Ieee80211VhtCapInfo::parse(payload)?)
             }
             NL80211_BAND_ATTR_IFTYPE_DATA => {
                 let err_msg = format!(
@@ -498,8 +498,9 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211BandIftypeAttr {
 
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub struct Nl80211Frequency {
+    /// Zero-based netlink attribute kind for this array entry.
     pub index: u16,
-    pub info: Vec<Nl80211FrequencyInfo>,
+    pub attributes: Vec<Nl80211FrequencyAttr>,
 }
 
 impl Nla for Nl80211Frequency {
@@ -508,7 +509,7 @@ impl Nla for Nl80211Frequency {
     }
 
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
-        self.info.as_slice().emit_nested(out)
+        self.attributes.as_slice().emit_nested(out)
     }
 }
 
@@ -520,9 +521,12 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Frequency {
         for nla in NlasIterator::new(payload)? {
             let err_msg =
                 format!("Invalid NL80211_BAND_ATTR_FREQS value {nla:?}");
-            nlas.push(Nl80211FrequencyInfo::parse(&nla).context(err_msg)?);
+            nlas.push(Nl80211FrequencyAttr::parse(&nla).context(err_msg)?);
         }
-        Ok(Self { index, info: nlas })
+        Ok(Self {
+            index,
+            attributes: nlas,
+        })
     }
 }
 
@@ -562,7 +566,7 @@ const NL80211_FREQUENCY_ATTR_CAN_MONITOR: u16 = 32;
 
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
-pub enum Nl80211FrequencyInfo {
+pub enum Nl80211FrequencyAttr {
     /// Frequency in MHz
     Freq(u32),
     /// Channel is disabled in current regulatory domain
@@ -571,7 +575,7 @@ pub enum Nl80211FrequencyInfo {
     /// this includes sending probe requests, or modes of operation that
     /// require beaconing.
     NoIr,
-    /// Obsoleted, same as [Nl80211FrequencyInfo::NoIr]
+    /// Obsoleted, same as [Nl80211FrequencyAttr::NoIr]
     NoIbss,
     /// Radar detection is mandatory on this channel in current regulatory
     /// domain.
@@ -661,7 +665,7 @@ pub enum Nl80211FrequencyInfo {
     Other(DefaultNla),
 }
 
-impl Nla for Nl80211FrequencyInfo {
+impl Nla for Nl80211FrequencyAttr {
     fn kind(&self) -> u16 {
         match self {
             Self::Freq(_) => NL80211_FREQUENCY_ATTR_FREQ,
@@ -753,7 +757,7 @@ impl Nla for Nl80211FrequencyInfo {
     }
 }
 
-impl<'a> Parseable<NlaBuffer<'a>> for Nl80211FrequencyInfo {
+impl<'a> Parseable<NlaBuffer<'a>> for Nl80211FrequencyAttr {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
         Ok(match buf.kind_bare() {
@@ -861,8 +865,8 @@ impl std::ops::Deref for Nl80211RateAttrsList {
     }
 }
 
-impl From<&Vec<Vec<Nl80211Rate>>> for Nl80211RateAttrsList {
-    fn from(attributes: &Vec<Vec<Nl80211Rate>>) -> Self {
+impl From<&Vec<Vec<Nl80211BitrateAttr>>> for Nl80211RateAttrsList {
+    fn from(attributes: &Vec<Vec<Nl80211BitrateAttr>>) -> Self {
         Self(
             attributes
                 .iter()
@@ -882,7 +886,7 @@ impl From<&Vec<Vec<Nl80211Rate>>> for Nl80211RateAttrsList {
 #[derive(Debug, PartialEq, Eq, Clone)]
 struct Nl80211RateAttrs {
     index: u16,
-    attributes: Vec<Nl80211Rate>,
+    attributes: Vec<Nl80211BitrateAttr>,
 }
 
 impl Nla for Nl80211RateAttrs {
@@ -905,7 +909,9 @@ impl<'a> ParseableParametrized<NlaBuffer<'a>, u16> for Nl80211RateAttrs {
             format!("Invalid NL80211_BAND_ATTR_RATES value {payload:?}");
         let mut attributes = Vec::new();
         for nla in NlasIterator::new(payload)? {
-            attributes.push(Nl80211Rate::parse(&nla).context(err_msg.clone())?);
+            attributes.push(
+                Nl80211BitrateAttr::parse(&nla).context(err_msg.clone())?,
+            );
         }
         Ok(Self { index, attributes })
     }
@@ -916,7 +922,7 @@ const NL80211_BITRATE_ATTR_2GHZ_SHORTPREAMBLE: u16 = 2;
 
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
-pub enum Nl80211Rate {
+pub enum Nl80211BitrateAttr {
     /// Bitrate in units of 100 kbps.
     Rate(u32),
     /// Short preamble supported in 2.4 GHz band.
@@ -924,7 +930,7 @@ pub enum Nl80211Rate {
     Other(DefaultNla),
 }
 
-impl Nla for Nl80211Rate {
+impl Nla for Nl80211BitrateAttr {
     fn kind(&self) -> u16 {
         match self {
             Self::Rate(_) => NL80211_BITRATE_ATTR_RATE,
@@ -947,7 +953,7 @@ impl Nla for Nl80211Rate {
     }
 }
 
-impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Rate {
+impl<'a> Parseable<NlaBuffer<'a>> for Nl80211BitrateAttr {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
         Ok(match buf.kind_bare() {

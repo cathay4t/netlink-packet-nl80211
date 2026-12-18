@@ -11,9 +11,9 @@ use netlink_packet_generic::GenlHeader;
 use crate::{
     Ieee80211ElementVhtCap, Ieee80211ExtendedCapability, Ieee80211FrameType,
     Ieee80211FrameTypeMgmt, Ieee80211HtCapabilityMask, Ieee80211VhtCapInfo,
-    Ieee80211VhtMcsInfo, Nl80211Attr, Nl80211Band, Nl80211BandInfo,
+    Ieee80211VhtMcsInfo, Nl80211Attr, Nl80211Band, Nl80211BandAttr,
     Nl80211BandType, Nl80211BandTypes, Nl80211Command, Nl80211DfsState,
-    Nl80211Features, Nl80211Frequency, Nl80211FrequencyInfo, Nl80211IfaceComb,
+    Nl80211Features, Nl80211Frequency, Nl80211FrequencyAttr, Nl80211IfaceComb,
     Nl80211IfaceCombAttr, Nl80211IfaceLimit, Nl80211IfaceLimitAttr,
     Nl80211Iftype, Nl80211IftypeExtCapa, Nl80211IftypeFrameType,
     Nl80211Message, Nl80211TxqStats,
@@ -135,19 +135,19 @@ fn test_captured_wiphy_dfs_channel() {
     ];
     let expected = Nl80211Attr::WiphyBands(vec![Nl80211Band {
         kind: Nl80211BandType::Band5GHz,
-        info: vec![Nl80211BandInfo::Freqs(vec![Nl80211Frequency {
+        attributes: vec![Nl80211BandAttr::Freqs(vec![Nl80211Frequency {
             index: 4,
-            info: vec![
-                Nl80211FrequencyInfo::Freq(5260),
-                Nl80211FrequencyInfo::Offset(0),
-                Nl80211FrequencyInfo::NoIr,
-                Nl80211FrequencyInfo::NoIbss,
-                Nl80211FrequencyInfo::Radar,
-                Nl80211FrequencyInfo::DfsState(Nl80211DfsState::Usable),
-                Nl80211FrequencyInfo::DfsTime(57956),
-                Nl80211FrequencyInfo::DfsCacTime(60000),
-                Nl80211FrequencyInfo::No320Mhz,
-                Nl80211FrequencyInfo::MaxTxPower(2000),
+            attributes: vec![
+                Nl80211FrequencyAttr::Freq(5260),
+                Nl80211FrequencyAttr::Offset(0),
+                Nl80211FrequencyAttr::NoIr,
+                Nl80211FrequencyAttr::NoIbss,
+                Nl80211FrequencyAttr::Radar,
+                Nl80211FrequencyAttr::DfsState(Nl80211DfsState::Usable),
+                Nl80211FrequencyAttr::DfsTime(57956),
+                Nl80211FrequencyAttr::DfsCacTime(60000),
+                Nl80211FrequencyAttr::No320Mhz,
+                Nl80211FrequencyAttr::MaxTxPower(2000),
             ],
         }])],
     }]);
