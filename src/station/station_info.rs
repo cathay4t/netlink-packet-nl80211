@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 
-use std::{convert::TryInto, fmt::Debug};
+use std::fmt::Debug;
 
 use netlink_packet_core::{
     append_bytes, append_i64, append_u16, append_u32, append_u64, append_u8,
-    parse_u16, parse_u32, parse_u64, parse_u8, DecodeError, DefaultNla,
-    EmitWriter, Emitable, EncodeError, ErrorContext, Nla, NlaBuffer, Parseable,
-    NLA_F_NESTED,
+    parse_i64, parse_i8, parse_u16, parse_u32, parse_u64, parse_u8,
+    DecodeError, DefaultNla, EmitWriter, Emitable, EncodeError, ErrorContext,
+    Nla, NlaBuffer, Parseable, NLA_F_NESTED,
 };
 
 use super::Nl80211RateInfo;
@@ -294,85 +294,64 @@ impl Nla for Nl80211StaInfo {
 }
 
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211StaInfo {
-    fn parse(
-        buf: &NlaBuffer<'a>,
-    ) -> Result<Self, netlink_packet_core::DecodeError> {
+    fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
         Ok(match buf.kind_bare() {
-            NL80211_STA_INFO_INACTIVE_TIME => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_INACTIVE_TIME value {payload:?}"
-                );
-                Self::InactiveTime(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_STA_INFO_RX_BYTES => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_RX_BYTES value {payload:?}"
-                );
-                Self::RxBytes(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_STA_INFO_TX_BYTES => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_TX_BYTES value {payload:?}"
-                );
-                Self::TxBytes(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_STA_INFO_LLID => {
-                let err_msg =
-                    format!("Invalid NL80211_STA_INFO_LLID value {payload:?}");
-                Self::Llid(parse_u16(payload).context(err_msg)?)
-            }
-            NL80211_STA_INFO_PLID => {
-                let err_msg =
-                    format!("Invalid NL80211_STA_INFO_PLID value {payload:?}");
-                Self::Plid(parse_u16(payload).context(err_msg)?)
-            }
-            NL80211_STA_INFO_PLINK_STATE => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_PLINK_STATE value {payload:?}"
-                );
-                Self::PeerLinkState(parse_u8(payload).context(err_msg)?.into())
-            }
-            NL80211_STA_INFO_SIGNAL => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_SIGNAL value {payload:?}"
-                );
-                Self::Signal(parse_u8(payload).context(err_msg)? as i8)
-            }
+            NL80211_STA_INFO_INACTIVE_TIME => Self::InactiveTime(
+                parse_u32(payload)
+                    .context("Invalid NL80211_STA_INFO_INACTIVE_TIME value")?,
+            ),
+            NL80211_STA_INFO_RX_BYTES => Self::RxBytes(
+                parse_u32(payload)
+                    .context("Invalid NL80211_STA_INFO_RX_BYTES value")?,
+            ),
+            NL80211_STA_INFO_TX_BYTES => Self::TxBytes(
+                parse_u32(payload)
+                    .context("Invalid NL80211_STA_INFO_TX_BYTES value")?,
+            ),
+            NL80211_STA_INFO_LLID => Self::Llid(
+                parse_u16(payload)
+                    .context("Invalid NL80211_STA_INFO_LLID value")?,
+            ),
+            NL80211_STA_INFO_PLID => Self::Plid(
+                parse_u16(payload)
+                    .context("Invalid NL80211_STA_INFO_PLID value")?,
+            ),
+            NL80211_STA_INFO_PLINK_STATE => Self::PeerLinkState(
+                parse_u8(payload)
+                    .context("Invalid NL80211_STA_INFO_PLINK_STATE value")?
+                    .into(),
+            ),
+            NL80211_STA_INFO_SIGNAL => Self::Signal(
+                parse_u8(payload)
+                    .context("Invalid NL80211_STA_INFO_SIGNAL value")?
+                    as i8,
+            ),
             NL80211_STA_INFO_TX_BITRATE => Self::TxBitrate(
                 Vec::parse(payload)
                     .context("Invalid NL80211_STA_INFO_TX_BITRATE")?,
             ),
-            NL80211_STA_INFO_RX_PACKETS => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_RX_PACKETS value {payload:?}"
-                );
-                Self::RxPackets(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_STA_INFO_TX_PACKETS => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_TX_PACKETS value {payload:?}"
-                );
-                Self::TxPackets(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_STA_INFO_TX_RETRIES => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_TX_RETRIES value {payload:?}"
-                );
-                Self::TxRetries(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_STA_INFO_TX_FAILED => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_TX_FAILED value {payload:?}"
-                );
-                Self::TxFailed(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_STA_INFO_SIGNAL_AVG => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_SIGNAL_AVG value {payload:?}"
-                );
-                Self::SignalAvg(parse_u8(payload).context(err_msg)? as i8)
-            }
+            NL80211_STA_INFO_RX_PACKETS => Self::RxPackets(
+                parse_u32(payload)
+                    .context("Invalid NL80211_STA_INFO_RX_PACKETS value")?,
+            ),
+            NL80211_STA_INFO_TX_PACKETS => Self::TxPackets(
+                parse_u32(payload)
+                    .context("Invalid NL80211_STA_INFO_TX_PACKETS value")?,
+            ),
+            NL80211_STA_INFO_TX_RETRIES => Self::TxRetries(
+                parse_u32(payload)
+                    .context("Invalid NL80211_STA_INFO_TX_RETRIES value")?,
+            ),
+            NL80211_STA_INFO_TX_FAILED => Self::TxFailed(
+                parse_u32(payload)
+                    .context("Invalid NL80211_STA_INFO_TX_FAILED value")?,
+            ),
+            NL80211_STA_INFO_SIGNAL_AVG => Self::SignalAvg(
+                parse_u8(payload)
+                    .context("Invalid NL80211_STA_INFO_SIGNAL_AVG value")?
+                    as i8,
+            ),
             NL80211_STA_INFO_RX_BITRATE => Self::RxBitrate(
                 Vec::parse(payload)
                     .context("Invalid NL80211_STA_INFO_RX_BITRATE")?,
@@ -381,20 +360,16 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211StaInfo {
                 Vec::parse(payload)
                     .context("Invalid NL80211_STA_INFO_BSS_PARAM")?,
             ),
-            NL80211_STA_INFO_CONNECTED_TIME => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_CONNECTED_TIME value {payload:?}"
-                );
-                Self::ConnectedTime(parse_u32(payload).context(err_msg)?)
-            }
+            NL80211_STA_INFO_CONNECTED_TIME => Self::ConnectedTime(
+                parse_u32(payload)
+                    .context("Invalid NL80211_STA_INFO_CONNECTED_TIME value")?,
+            ),
             NL80211_STA_INFO_STA_FLAGS => {
                 Self::StaFlags(if payload.len() == 8 {
-                    let err_msg = format!(
-                        "Invalid NL80211_STA_INFO_STA_FLAGS value {payload:?}"
-                    );
-                    let mask =
-                        parse_u32(&payload[0..4]).context(err_msg.clone())?;
-                    let set = parse_u32(&payload[4..8]).context(err_msg)?;
+                    let mask = parse_u32(&payload[0..4])
+                        .context("Invalid NL80211_STA_INFO_STA_FLAGS value")?;
+                    let set = parse_u32(&payload[4..8])
+                        .context("Invalid NL80211_STA_INFO_STA_FLAGS value")?;
                     Nl80211StaFlagUpdate {
                         mask: Nl80211StaFlags::from_bits_retain(mask),
                         set: Nl80211StaFlags::from_bits_retain(set),
@@ -408,59 +383,37 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211StaInfo {
                     .into());
                 })
             }
-            NL80211_STA_INFO_BEACON_LOSS => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_BEACON_LOSS value {payload:?}"
-                );
-                Self::BeaconLoss(parse_u32(payload).context(err_msg)?)
-            }
-            NL80211_STA_INFO_T_OFFSET => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_T_OFFSET value {payload:?}"
-                );
-                Self::TimingOffset(i64::from_ne_bytes(
-                    payload
-                        .try_into()
-                        .map_err(|e: std::array::TryFromSliceError| {
-                            DecodeError::from(e.to_string())
-                        })
-                        .context(err_msg)?,
-                ))
-            }
-            NL80211_STA_INFO_LOCAL_PM => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_LOCAL_PM value {payload:?}"
-                );
-                Self::LocalPowerMode(
-                    parse_u32(payload).context(err_msg)?.into(),
-                )
-            }
-            NL80211_STA_INFO_PEER_PM => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_PEER_PM value {payload:?}"
-                );
-                Self::PeerPowerMode(parse_u32(payload).context(err_msg)?.into())
-            }
-            NL80211_STA_INFO_NONPEER_PM => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_NONPEER_PM value {payload:?}"
-                );
-                Self::NonPeerPowerMode(
-                    parse_u32(payload).context(err_msg)?.into(),
-                )
-            }
-            NL80211_STA_INFO_RX_BYTES64 => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_RX_BYTES64 value {payload:?}"
-                );
-                Self::RxBytes64(parse_u64(payload).context(err_msg)?)
-            }
-            NL80211_STA_INFO_TX_BYTES64 => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_TX_BYTES64 value {payload:?}"
-                );
-                Self::TxBytes64(parse_u64(payload).context(err_msg)?)
-            }
+            NL80211_STA_INFO_BEACON_LOSS => Self::BeaconLoss(
+                parse_u32(payload)
+                    .context("Invalid NL80211_STA_INFO_BEACON_LOSS value")?,
+            ),
+            NL80211_STA_INFO_T_OFFSET => Self::TimingOffset(
+                parse_i64(payload)
+                    .context("Invalid NL80211_STA_INFO_T_OFFSET value")?,
+            ),
+            NL80211_STA_INFO_LOCAL_PM => Self::LocalPowerMode(
+                parse_u32(payload)
+                    .context("Invalid NL80211_STA_INFO_LOCAL_PM value")?
+                    .into(),
+            ),
+            NL80211_STA_INFO_PEER_PM => Self::PeerPowerMode(
+                parse_u32(payload)
+                    .context("Invalid NL80211_STA_INFO_PEER_PM value")?
+                    .into(),
+            ),
+            NL80211_STA_INFO_NONPEER_PM => Self::NonPeerPowerMode(
+                parse_u32(payload)
+                    .context("Invalid NL80211_STA_INFO_NONPEER_PM value")?
+                    .into(),
+            ),
+            NL80211_STA_INFO_RX_BYTES64 => Self::RxBytes64(
+                parse_u64(payload)
+                    .context("Invalid NL80211_STA_INFO_RX_BYTES64 value")?,
+            ),
+            NL80211_STA_INFO_TX_BYTES64 => Self::TxBytes64(
+                parse_u64(payload)
+                    .context("Invalid NL80211_STA_INFO_TX_BYTES64 value")?,
+            ),
             NL80211_STA_INFO_CHAIN_SIGNAL => {
                 Self::ChainSignal(payload.iter().map(|d| *d as i8).collect())
             }
@@ -468,112 +421,77 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211StaInfo {
                 Self::ChainSignalAvg(payload.iter().map(|d| *d as i8).collect())
             }
             NL80211_STA_INFO_EXPECTED_THROUGHPUT => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_EXPECTED_THROUGHPUT value \
-                     {payload:?}"
-                );
-                Self::ExpectedThroughput(parse_u32(payload).context(err_msg)?)
+                Self::ExpectedThroughput(parse_u32(payload).context(
+                    "Invalid NL80211_STA_INFO_EXPECTED_THROUGHPUT value",
+                )?)
             }
-            NL80211_STA_INFO_RX_DROP_MISC => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_RX_DROP_MISC value {payload:?}"
-                );
-                Self::RxDropMisc(parse_u64(payload).context(err_msg)?)
-            }
-            NL80211_STA_INFO_BEACON_RX => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_BEACON_RX value {payload:?}"
-                );
-                Self::BeaconRx(parse_u64(payload).context(err_msg)?)
-            }
+            NL80211_STA_INFO_RX_DROP_MISC => Self::RxDropMisc(
+                parse_u64(payload)
+                    .context("Invalid NL80211_STA_INFO_RX_DROP_MISC value")?,
+            ),
+            NL80211_STA_INFO_BEACON_RX => Self::BeaconRx(
+                parse_u64(payload)
+                    .context("Invalid NL80211_STA_INFO_BEACON_RX value")?,
+            ),
             NL80211_STA_INFO_BEACON_SIGNAL_AVG => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_BEACON_SIGNAL_AVG value \
-                     {payload:?}"
-                );
-                Self::BeaconSignalAvg(parse_u8(payload).context(err_msg)? as i8)
+                Self::BeaconSignalAvg(parse_u8(payload).context(
+                    "Invalid NL80211_STA_INFO_BEACON_SIGNAL_AVG value",
+                )? as i8)
             }
             NL80211_STA_INFO_TID_STATS => Self::TidStats(
                 Vec::<Nl80211TidStatsEntry>::parse(buf)
                     .context("Invalid NL80211_STA_INFO_TID_STATS value")?,
             ),
-            NL80211_STA_INFO_RX_DURATION => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_RX_DURATION value {payload:?}"
-                );
-                Self::RxDuration(parse_u64(payload).context(err_msg)?)
-            }
-            NL80211_STA_INFO_ACK_SIGNAL => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_ACK_SIGNAL value {payload:?}"
-                );
-                Self::AckSignal(parse_u8(payload).context(err_msg)? as i8)
-            }
-            NL80211_STA_INFO_ACK_SIGNAL_AVG => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_ACK_SIGNAL_AVG value {payload:?}"
-                );
-                Self::AckSignalAvg(
-                    *payload.first().ok_or(DecodeError::from(err_msg))? as i8,
-                )
-            }
-            NL80211_STA_INFO_RX_MPDUS => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_RX_MPDUS value {payload:?}"
-                );
-                Self::RxMpdus(parse_u32(payload).context(err_msg)?)
-            }
+            NL80211_STA_INFO_RX_DURATION => Self::RxDuration(
+                parse_u64(payload)
+                    .context("Invalid NL80211_STA_INFO_RX_DURATION value")?,
+            ),
+            NL80211_STA_INFO_ACK_SIGNAL => Self::AckSignal(
+                parse_u8(payload)
+                    .context("Invalid NL80211_STA_INFO_ACK_SIGNAL value")?
+                    as i8,
+            ),
+            NL80211_STA_INFO_ACK_SIGNAL_AVG => Self::AckSignalAvg(
+                parse_i8(payload)
+                    .context("Invalid NL80211_STA_INFO_ACK_SIGNAL_AVG value")?,
+            ),
+            NL80211_STA_INFO_RX_MPDUS => Self::RxMpdus(
+                parse_u32(payload)
+                    .context("Invalid NL80211_STA_INFO_RX_MPDUS value")?,
+            ),
             NL80211_STA_INFO_FCS_ERROR_COUNT => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_FCS_ERROR_COUNT value \
-                     {payload:?}"
-                );
-                Self::FcsErrorCount(parse_u32(payload).context(err_msg)?)
+                Self::FcsErrorCount(parse_u32(payload).context(
+                    "Invalid NL80211_STA_INFO_FCS_ERROR_COUNT value",
+                )?)
             }
-            NL80211_STA_INFO_CONNECTED_TO_GATE => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_CONNECTED_TO_GATE value \
-                     {payload:?}"
-                );
-                Self::ConnectedToGate(parse_u8(payload).context(err_msg)? == 1)
-            }
-            NL80211_STA_INFO_TX_DURATION => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_TX_DURATION value {payload:?}"
-                );
-                Self::TxDuration(parse_u64(payload).context(err_msg)?)
-            }
-            NL80211_STA_INFO_AIRTIME_WEIGHT => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_AIRTIME_WEIGHT value {payload:?}"
-                );
-                Self::AirtimeWeight(parse_u16(payload).context(err_msg)?)
-            }
+            NL80211_STA_INFO_CONNECTED_TO_GATE => Self::ConnectedToGate(
+                parse_u8(payload).context(
+                    "Invalid NL80211_STA_INFO_CONNECTED_TO_GATE value",
+                )? == 1,
+            ),
+            NL80211_STA_INFO_TX_DURATION => Self::TxDuration(
+                parse_u64(payload)
+                    .context("Invalid NL80211_STA_INFO_TX_DURATION value")?,
+            ),
+            NL80211_STA_INFO_AIRTIME_WEIGHT => Self::AirtimeWeight(
+                parse_u16(payload)
+                    .context("Invalid NL80211_STA_INFO_AIRTIME_WEIGHT value")?,
+            ),
             NL80211_STA_INFO_AIRTIME_LINK_METRIC => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_AIRTIME_LINK_METRIC value \
-                     {payload:?}"
-                );
-                Self::AirtimeLinkMetric(parse_u16(payload).context(err_msg)?)
+                Self::AirtimeLinkMetric(parse_u16(payload).context(
+                    "Invalid NL80211_STA_INFO_AIRTIME_LINK_METRIC value",
+                )?)
             }
             NL80211_STA_INFO_ASSOC_AT_BOOTTIME => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_ASSOC_AT_BOOTTIME value \
-                     {payload:?}"
-                );
-                Self::AssociationAtBoottime(
-                    parse_u64(payload).context(err_msg)?,
-                )
+                Self::AssociationAtBoottime(parse_u64(payload).context(
+                    "Invalid NL80211_STA_INFO_ASSOC_AT_BOOTTIME value",
+                )?)
             }
-            NL80211_STA_INFO_CONNECTED_TO_AS => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_INFO_CONNECTED_TO_AS value \
-                     {payload:?}"
-                );
-                Self::ConnectedToAuthServer(
-                    parse_u8(payload).context(err_msg)? == 1,
-                )
-            }
+            NL80211_STA_INFO_CONNECTED_TO_AS => Self::ConnectedToAuthServer(
+                parse_u8(payload).context(
+                    "Invalid NL80211_STA_INFO_CONNECTED_TO_AS value",
+                )? == 1,
+            ),
             _ => Self::Other(
                 DefaultNla::parse(buf).context("invalid NLA (unknown kind)")?,
             ),
@@ -690,27 +608,21 @@ impl Nla for Nl80211StaBssParam {
 }
 
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211StaBssParam {
-    fn parse(
-        buf: &NlaBuffer<'a>,
-    ) -> Result<Self, netlink_packet_core::DecodeError> {
+    fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
         Ok(match buf.kind_bare() {
             NL80211_STA_BSS_PARAM_CTS_PROT => Self::CtsProtection,
             NL80211_STA_BSS_PARAM_SHORT_PREAMBLE => Self::ShortPreamble,
             NL80211_STA_BSS_PARAM_SHORT_SLOT_TIME => Self::ShortSlotTime,
             NL80211_STA_BSS_PARAM_DTIM_PERIOD => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_BSS_PARAM_DTIM_PERIOD value \
-                     {payload:?}"
-                );
-                Self::DtimPeriod(parse_u8(payload).context(err_msg)?)
+                Self::DtimPeriod(parse_u8(payload).context(
+                    "Invalid NL80211_STA_BSS_PARAM_DTIM_PERIOD value",
+                )?)
             }
             NL80211_STA_BSS_PARAM_BEACON_INTERVAL => {
-                let err_msg = format!(
-                    "Invalid NL80211_STA_BSS_PARAM_BEACON_INTERVAL value \
-                     {payload:?}"
-                );
-                Self::BeaconInterval(parse_u16(payload).context(err_msg)?)
+                Self::BeaconInterval(parse_u16(payload).context(
+                    "Invalid NL80211_STA_BSS_PARAM_BEACON_INTERVAL value",
+                )?)
             }
             _ => Self::Other(
                 DefaultNla::parse(buf).context("invalid NLA (unknown kind)")?,
