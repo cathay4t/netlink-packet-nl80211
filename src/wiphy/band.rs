@@ -126,8 +126,8 @@ impl From<Nl80211BandType> for u16 {
 }
 
 bitflags::bitflags! {
-    /// If not bands are set, it means don't care and the device will decide
-    /// what to use
+    /// Bands, as a bitmask of `1 << NL80211_BAND_*`. If no bands are set,
+    /// it means don't care and the device will decide what to use.
     #[derive(Debug, Default, PartialEq, Eq, Clone, Copy)]
     #[non_exhaustive]
     pub struct Nl80211BandTypes: u32 {
@@ -135,9 +135,10 @@ bitflags::bitflags! {
         const Band5GHz = 1 << NL80211_BAND_5GHZ;
         const Band60GHz = 1 << NL80211_BAND_60GHZ;
         const Band6GHz = 1 << NL80211_BAND_6GHZ;
-        const BandS1GHz = 1<< NL80211_BAND_S1GHZ;
+        const BandS1GHz = 1 << NL80211_BAND_S1GHZ;
         /// light communication band (placeholder)
         const BandLc = 1 << NL80211_BAND_LC;
+        const _ = !0;
     }
 }
 
