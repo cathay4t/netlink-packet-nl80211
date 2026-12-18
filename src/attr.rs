@@ -42,17 +42,17 @@ use crate::{
     wiphy::Nl80211Commands,
     Ieee80211AkmSuite, Ieee80211CipherSuite, Ieee80211ElementVhtCap,
     Ieee80211ExtendedCapability, Ieee80211HtCapabilityMask,
-    Ieee80211StatusCode, Nl80211AuthType, Nl80211Band, Nl80211BandTypes,
-    Nl80211BssInfo, Nl80211ChannelWidth, Nl80211Command, Nl80211CqmAttr,
-    Nl80211ExtFeature, Nl80211ExtFeatures, Nl80211ExternalAuthAction,
-    Nl80211Features, Nl80211HtWiphyChannelType, Nl80211IfTypeExtCapa,
-    Nl80211IfTypeExtCapas, Nl80211IfaceComb, Nl80211IfaceFrameType,
-    Nl80211InterfaceType, Nl80211InterfaceTypes, Nl80211KeyAttr,
-    Nl80211MloLink, Nl80211RekeyData, Nl80211ScanFlags, Nl80211SchedScanMatch,
-    Nl80211SchedScanPlan, Nl80211Ssid, Nl80211StationFlagUpdate,
-    Nl80211StationFlags, Nl80211StationInfo, Nl80211SurveyInfo,
-    Nl80211TransmitQueueStat, Nl80211UseMfp, Nl80211WowlanTriggersSupport,
-    Nl80211WpaVersions,
+    Ieee80211ReasonCode, Ieee80211StatusCode, Nl80211AuthType, Nl80211Band,
+    Nl80211BandTypes, Nl80211BssInfo, Nl80211ChannelWidth, Nl80211Command,
+    Nl80211CqmAttr, Nl80211ExtFeature, Nl80211ExtFeatures,
+    Nl80211ExternalAuthAction, Nl80211Features, Nl80211HtWiphyChannelType,
+    Nl80211IfTypeExtCapa, Nl80211IfTypeExtCapas, Nl80211IfaceComb,
+    Nl80211IfaceFrameType, Nl80211InterfaceType, Nl80211InterfaceTypes,
+    Nl80211KeyAttr, Nl80211MloLink, Nl80211RekeyData, Nl80211ScanFlags,
+    Nl80211SchedScanMatch, Nl80211SchedScanPlan, Nl80211Ssid,
+    Nl80211StationFlagUpdate, Nl80211StationFlags, Nl80211StationInfo,
+    Nl80211SurveyInfo, Nl80211TransmitQueueStat, Nl80211UseMfp,
+    Nl80211WowlanTriggersSupport, Nl80211WpaVersions,
 };
 
 fn parse_cipher_suites(
@@ -964,9 +964,13 @@ pub enum Nl80211Attr {
     /// Authentication type. Used by the `NL80211_CMD_CONNECT` and
     /// `NL80211_CMD_AUTHENTICATE` commands.
     AuthType(Nl80211AuthType),
-    /// IEEE 802.11 reason code for `NL80211_CMD_DISCONNECT` /
-    /// `NL80211_CMD_DEAUTHENTICATE`. Default is unspecified (3).
-    ReasonCode(u16),
+    /// IEEE 802.11 reason code of `NL80211_CMD_DEAUTHENTICATE`,
+    /// `NL80211_CMD_DISASSOCIATE`, `NL80211_CMD_DEL_STATION` and
+    /// `NL80211_CMD_DISCONNECT`. Without it, the kernel uses
+    /// [`Ieee80211ReasonCode::PrevAuthNotValid`] for
+    /// `NL80211_CMD_DEL_STATION` and [`Ieee80211ReasonCode::DeauthLeaving`]
+    /// for `NL80211_CMD_DISCONNECT`.
+    ReasonCode(Ieee80211ReasonCode),
     /// IEEE 802.11 status code reported by the access point, e.g. as part of
     /// the result of a `NL80211_CMD_CONNECT`.
     StatusCode(Ieee80211StatusCode),
@@ -1453,7 +1457,7 @@ impl Nla for Nl80211Attr {
             Self::AuthType(d) => append_u32(out, u32::from(*d)),
             Self::UseMfp(d) => append_u32(out, u32::from(*d)),
             Self::WpaVersions(d) => append_u32(out, d.bits()),
-            Self::ReasonCode(d) => append_u16(out, *d),
+            Self::ReasonCode(d) => append_u16(out, u16::from(*d)),
             Self::StatusCode(d) => append_u16(out, u16::from(*d)),
             Self::FrameType(d) => append_u16(out, *d),
             Self::Cookie(d) => append_u64(out, *d),
@@ -2211,7 +2215,9 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 let err_msg = format!(
                     "Invalid NL80211_ATTR_REASON_CODE value {payload:?}"
                 );
-                Self::ReasonCode(parse_u16(payload).context(err_msg)?)
+                Self::ReasonCode(Ieee80211ReasonCode::from(
+                    parse_u16(payload).context(err_msg)?,
+                ))
             }
             NL80211_ATTR_STATUS_CODE => {
                 let err_msg = format!(

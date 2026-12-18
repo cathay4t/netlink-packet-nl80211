@@ -1334,8 +1334,7 @@ impl std::str::FromStr for Ieee80211StatusCode {
     }
 }
 
-/// The reason for a `NL80211_CMD_DISCONNECT` event, from the
-/// IEEE 802.11 reason code carried in the event.
+/// An IEEE 802.11 reason code, as carried by `NL80211_ATTR_REASON_CODE`.
 ///
 /// Variants cover the IEEE 802.11-2020/2024 reason code table; the
 /// variant name follows the Linux kernel constant (`WLAN_REASON_*`, see
@@ -1629,6 +1628,158 @@ impl From<u16> for Ieee80211ReasonCode {
             IEEE_TIME_SYNC_LOST => Self::TimeSyncLost,
             IEEE_POOR_RSSI_CONDITIONS => Self::PoorRssiConditions,
             _ => Self::Other(v),
+        }
+    }
+}
+
+impl From<Ieee80211ReasonCode> for u16 {
+    /// The raw IEEE 802.11 reason code value.
+    fn from(reason: Ieee80211ReasonCode) -> u16 {
+        match reason {
+            Ieee80211ReasonCode::Unspecified => IEEE_UNSPECIFIED_REASON,
+            Ieee80211ReasonCode::PrevAuthNotValid => {
+                IEEE_INVALID_AUTHENTICATION
+            }
+            Ieee80211ReasonCode::DeauthLeaving => IEEE_LEAVING_NETWORK_DEAUTH,
+            Ieee80211ReasonCode::DisassocDueToInactivity => {
+                IEEE_REASON_INACTIVITY
+            }
+            Ieee80211ReasonCode::DisassocApBusy => IEEE_NO_MORE_STAS,
+            Ieee80211ReasonCode::Class2FrameFromNonAuthSta => {
+                IEEE_INVALID_CLASS2_FRAME
+            }
+            Ieee80211ReasonCode::Class3FrameFromNonAssocSta => {
+                IEEE_INVALID_CLASS3_FRAME
+            }
+            Ieee80211ReasonCode::DisassocStaHasLeft => {
+                IEEE_LEAVING_NETWORK_DISASS
+            }
+            Ieee80211ReasonCode::StaReqAssocWithoutAuth => {
+                IEEE_NOT_AUTHENTICATED
+            }
+            Ieee80211ReasonCode::DisassocBadPower => {
+                IEEE_UNACCEPTABLE_POWER_CAPABILITY
+            }
+            Ieee80211ReasonCode::DisassocBadSuppChan => {
+                IEEE_UNACCEPTABLE_SUPPORTED_CHANNELS
+            }
+            Ieee80211ReasonCode::BssTransitionDisassoc => {
+                IEEE_BSS_TRANSITION_DISASSOC
+            }
+            Ieee80211ReasonCode::InvalidIe => IEEE_REASON_INVALID_ELEMENT,
+            Ieee80211ReasonCode::MicFailure => IEEE_MIC_FAILURE,
+            Ieee80211ReasonCode::FourWayHandshakeTimeout => {
+                IEEE_4WAY_HANDSHAKE_TIMEOUT
+            }
+            Ieee80211ReasonCode::GroupKeyHandshakeTimeout => {
+                IEEE_GK_HANDSHAKE_TIMEOUT
+            }
+            Ieee80211ReasonCode::IeDifferent => IEEE_HANDSHAKE_ELEMENT_MISMATCH,
+            Ieee80211ReasonCode::InvalidGroupCipher => {
+                IEEE_REASON_INVALID_GROUP_CIPHER
+            }
+            Ieee80211ReasonCode::InvalidPairwiseCipher => {
+                IEEE_REASON_INVALID_PAIRWISE_CIPHER
+            }
+            Ieee80211ReasonCode::InvalidAkm => IEEE_REASON_INVALID_AKMP,
+            Ieee80211ReasonCode::UnsuppRsnVersion => {
+                IEEE_REASON_UNSUPPORTED_RSNE_VERSION
+            }
+            Ieee80211ReasonCode::InvalidRsnIeCap => {
+                IEEE_REASON_INVALID_RSNE_CAPABILITIES
+            }
+            Ieee80211ReasonCode::Ieee8021xFailed => IEEE_802_1_X_AUTH_FAILED,
+            Ieee80211ReasonCode::CipherSuiteRejected => {
+                IEEE_REASON_CIPHER_OUT_OF_POLICY
+            }
+            Ieee80211ReasonCode::TdlsTeardownUnreachable => {
+                IEEE_TDLS_PEER_UNREACHABLE
+            }
+            Ieee80211ReasonCode::TdlsTeardownUnspecified => {
+                IEEE_TDLS_UNSPECIFIED_REASON
+            }
+            Ieee80211ReasonCode::SspRequestedDisassoc => {
+                IEEE_SSP_REQUESTED_DISASSOC
+            }
+            Ieee80211ReasonCode::NoSspRoamingAgreement => {
+                IEEE_NO_SSP_ROAMING_AGREEMENT
+            }
+            Ieee80211ReasonCode::BadCipherOrAkm => IEEE_BAD_CIPHER_OR_AKM,
+            Ieee80211ReasonCode::NotAuthorizedThisLocation => {
+                IEEE_NOT_AUTHORIZED_THIS_LOCATION
+            }
+            Ieee80211ReasonCode::ServiceChangePrecludesTs => {
+                IEEE_SERVICE_CHANGE_PRECLUDES_TS
+            }
+            Ieee80211ReasonCode::DisassocUnspecifiedQos => {
+                IEEE_UNSPECIFIED_QOS_REASON
+            }
+            Ieee80211ReasonCode::DisassocQapNoBandwidth => {
+                IEEE_DISASSOC_QAP_NO_BANDWIDTH
+            }
+            Ieee80211ReasonCode::DisassocLowAck => IEEE_MISSING_ACKS,
+            Ieee80211ReasonCode::DisassocQapExceedTxop => IEEE_EXCEEDED_TXOP,
+            Ieee80211ReasonCode::QstaLeaveQbss => IEEE_STA_LEAVING,
+            Ieee80211ReasonCode::QstaNotUse => IEEE_END_TS,
+            Ieee80211ReasonCode::QstaRequireSetup => IEEE_UNKNOWN_TS,
+            Ieee80211ReasonCode::QstaTimeout => IEEE_TIMEOUT,
+            Ieee80211ReasonCode::QstaCipherNotSupp => IEEE_QSTA_CIPHER_NOT_SUPP,
+            Ieee80211ReasonCode::PeerInitiated => IEEE_PEER_INITIATED,
+            Ieee80211ReasonCode::ApInitiated => IEEE_AP_INITIATED,
+            Ieee80211ReasonCode::InvalidFtActionFrameCount => {
+                IEEE_INVALID_FT_ACTION_FRAME_COUNT
+            }
+            Ieee80211ReasonCode::ReasonInvalidPmkid => {
+                IEEE_REASON_INVALID_PMKID
+            }
+            Ieee80211ReasonCode::ReasonInvalidMde => IEEE_REASON_INVALID_MDE,
+            Ieee80211ReasonCode::ReasonInvalidFte => IEEE_REASON_INVALID_FTE,
+            Ieee80211ReasonCode::MeshPeerCanceled => IEEE_MESH_PEERING_CANCELED,
+            Ieee80211ReasonCode::MeshMaxPeers => IEEE_MESH_MAX_PEERS,
+            Ieee80211ReasonCode::MeshConfig => {
+                IEEE_MESH_CONFIGURATION_POLICY_VIOLATION
+            }
+            Ieee80211ReasonCode::MeshClose => IEEE_MESH_CLOSE_RCVD,
+            Ieee80211ReasonCode::MeshMaxRetries => IEEE_MESH_MAX_RETRIES,
+            Ieee80211ReasonCode::MeshConfirmTimeout => {
+                IEEE_MESH_CONFIRM_TIMEOUT
+            }
+            Ieee80211ReasonCode::MeshInvalidGtk => IEEE_MESH_INVALID_GTK,
+            Ieee80211ReasonCode::MeshInconsistentParam => {
+                IEEE_MESH_INCONSISTENT_PARAMETERS
+            }
+            Ieee80211ReasonCode::MeshInvalidSecurity => {
+                IEEE_MESH_INVALID_SECURITY_CAPABILITY
+            }
+            Ieee80211ReasonCode::MeshPathError => {
+                IEEE_MESH_PATH_ERROR_NO_PROXY_INFORMATION
+            }
+            Ieee80211ReasonCode::MeshPathNoForward => {
+                IEEE_MESH_PATH_ERROR_NO_FORWARDING_INFORMATION
+            }
+            Ieee80211ReasonCode::MeshPathDestUnreachable => {
+                IEEE_MESH_PATH_ERROR_DEST_UNREACHABLE
+            }
+            Ieee80211ReasonCode::MacExistsInMbss => {
+                IEEE_MAC_ADDRESS_ALREADY_EXISTS_IN_MBSS
+            }
+            Ieee80211ReasonCode::MeshChanRegulatory => {
+                IEEE_MESH_CHANNEL_SWITCH_REGULATORY_REQUIREMENTS
+            }
+            Ieee80211ReasonCode::MeshChan => {
+                IEEE_MESH_CHANNEL_SWITCH_UNSPECIFIED
+            }
+            Ieee80211ReasonCode::TransmissionLinkEstablishmentFailed => {
+                IEEE_TRANSMISSION_LINK_ESTABLISHMENT_FAILED
+            }
+            Ieee80211ReasonCode::AlternativeChannelOccupied => {
+                IEEE_ALTERNATIVE_CHANNEL_OCCUPIED
+            }
+            Ieee80211ReasonCode::TimeSyncLost => IEEE_TIME_SYNC_LOST,
+            Ieee80211ReasonCode::PoorRssiConditions => {
+                IEEE_POOR_RSSI_CONDITIONS
+            }
+            Ieee80211ReasonCode::Other(v) => v,
         }
     }
 }
