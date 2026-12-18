@@ -170,6 +170,102 @@ const NL80211_ATTR_POWER_RULE_MAX_EIRP: u16 = 6;
 const NL80211_ATTR_DFS_CAC_TIME: u16 = 7;
 const NL80211_ATTR_POWER_RULE_PSD: u16 = 8;
 
+const NL80211_RRF_NO_OFDM: u32 = 1 << 0;
+const NL80211_RRF_NO_CCK: u32 = 1 << 1;
+const NL80211_RRF_NO_INDOOR: u32 = 1 << 2;
+const NL80211_RRF_NO_OUTDOOR: u32 = 1 << 3;
+const NL80211_RRF_DFS: u32 = 1 << 4;
+const NL80211_RRF_PTP_ONLY: u32 = 1 << 5;
+const NL80211_RRF_PTMP_ONLY: u32 = 1 << 6;
+const NL80211_RRF_NO_IR: u32 = 1 << 7;
+const NL80211_RRF_AUTO_BW: u32 = 1 << 11;
+const NL80211_RRF_IR_CONCURRENT: u32 = 1 << 12;
+const NL80211_RRF_NO_HT40MINUS: u32 = 1 << 13;
+const NL80211_RRF_NO_HT40PLUS: u32 = 1 << 14;
+const NL80211_RRF_NO_80MHZ: u32 = 1 << 15;
+const NL80211_RRF_NO_160MHZ: u32 = 1 << 16;
+const NL80211_RRF_NO_HE: u32 = 1 << 17;
+const NL80211_RRF_NO_320MHZ: u32 = 1 << 18;
+const NL80211_RRF_NO_EHT: u32 = 1 << 19;
+const NL80211_RRF_PSD: u32 = 1 << 20;
+const NL80211_RRF_DFS_CONCURRENT: u32 = 1 << 21;
+const NL80211_RRF_NO_6GHZ_VLP_CLIENT: u32 = 1 << 22;
+const NL80211_RRF_NO_6GHZ_AFC_CLIENT: u32 = 1 << 23;
+const NL80211_RRF_ALLOW_6GHZ_VLP_AP: u32 = 1 << 24;
+const NL80211_RRF_ALLOW_20MHZ_ACTIVITY: u32 = 1 << 25;
+const NL80211_RRF_NO_UHR: u32 = 1 << 26;
+
+bitflags::bitflags! {
+    /// Restrictions and permissions of a regulatory rule, carried by
+    /// `NL80211_ATTR_REG_RULE_FLAGS`.
+    ///
+    /// Mirrors the kernel `enum nl80211_reg_rule_flags`. The obsolete
+    /// `__NL80211_RRF_NO_IBSS` bit, which means the same as
+    /// [`Nl80211RegRuleFlags::NoIr`], is retained as an unnamed bit.
+    #[derive(Debug, Default, PartialEq, Eq, Clone, Copy)]
+    #[non_exhaustive]
+    pub struct Nl80211RegRuleFlags: u32 {
+        /// OFDM modulation is not allowed.
+        const NoOfdm = NL80211_RRF_NO_OFDM;
+        /// CCK modulation is not allowed.
+        const NoCck = NL80211_RRF_NO_CCK;
+        /// Indoor operation is not allowed.
+        const NoIndoor = NL80211_RRF_NO_INDOOR;
+        /// Outdoor operation is not allowed.
+        const NoOutdoor = NL80211_RRF_NO_OUTDOOR;
+        /// DFS support is required.
+        const Dfs = NL80211_RRF_DFS;
+        /// Only point-to-point links are allowed.
+        const PtpOnly = NL80211_RRF_PTP_ONLY;
+        /// Only point-to-multipoint links are allowed.
+        const PtmpOnly = NL80211_RRF_PTMP_ONLY;
+        /// No mechanism that initiates radiation is allowed, including
+        /// Probe Requests and the modes that need beaconing.
+        const NoIr = NL80211_RRF_NO_IR;
+        /// The maximum bandwidth is calculated over contiguous rules, so
+        /// wider channels may cross contiguous or overlapping frequency
+        /// ranges.
+        const AutoBw = NL80211_RRF_AUTO_BW;
+        /// Initiating radiation is allowed while concurrently connected to
+        /// an AP, see `NL80211_FREQUENCY_ATTR_IR_CONCURRENT`.
+        const IrConcurrent = NL80211_RRF_IR_CONCURRENT;
+        /// HT40- operation is not allowed.
+        const NoHt40Minus = NL80211_RRF_NO_HT40MINUS;
+        /// HT40+ operation is not allowed.
+        const NoHt40Plus = NL80211_RRF_NO_HT40PLUS;
+        /// 80 MHz operation is not allowed.
+        const No80Mhz = NL80211_RRF_NO_80MHZ;
+        /// 160 MHz operation is not allowed.
+        const No160Mhz = NL80211_RRF_NO_160MHZ;
+        /// HE operation is not allowed.
+        const NoHe = NL80211_RRF_NO_HE;
+        /// 320 MHz operation is not allowed.
+        const No320Mhz = NL80211_RRF_NO_320MHZ;
+        /// EHT operation is not allowed.
+        const NoEht = NL80211_RRF_NO_EHT;
+        /// The rule has a power spectral density limit, see
+        /// [`Nl80211RegRuleAttr::PowerRulePsd`].
+        const Psd = NL80211_RRF_PSD;
+        /// Peer-to-peer or ad hoc operation is allowed under the control of
+        /// a DFS master operating on the same channel. Used together with
+        /// [`Nl80211RegRuleFlags::Dfs`] only.
+        const DfsConcurrent = NL80211_RRF_DFS_CONCURRENT;
+        /// Client connections to a 6 GHz Very Low Power AP are not allowed.
+        const No6GhzVlpClient = NL80211_RRF_NO_6GHZ_VLP_CLIENT;
+        /// Client connections to a 6 GHz AFC AP are not allowed.
+        const No6GhzAfcClient = NL80211_RRF_NO_6GHZ_AFC_CLIENT;
+        /// A 6 GHz Very Low Power AP is allowed despite
+        /// [`Nl80211RegRuleFlags::NoIr`].
+        const Allow6GhzVlpAp = NL80211_RRF_ALLOW_6GHZ_VLP_AP;
+        /// Activity in 20 MHz bandwidth is allowed despite
+        /// [`Nl80211RegRuleFlags::NoIr`].
+        const Allow20MhzActivity = NL80211_RRF_ALLOW_20MHZ_ACTIVITY;
+        /// UHR operation is not allowed.
+        const NoUhr = NL80211_RRF_NO_UHR;
+        const _ = !0;
+    }
+}
+
 /// One regulatory rule in `NL80211_ATTR_REG_RULES`.
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub struct Nl80211RegRule(pub Vec<Nl80211RegRuleAttr>);
@@ -186,8 +282,8 @@ impl std::ops::Deref for Nl80211RegRule {
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
 pub enum Nl80211RegRuleAttr {
-    /// Regulatory rule flags (`enum nl80211_reg_rule_flags`).
-    Flags(u32),
+    /// Restrictions and permissions of the rule.
+    Flags(Nl80211RegRuleFlags),
     /// Start of the frequency range in KHz.
     FreqRangeStart(u32),
     /// End of the frequency range in KHz.
@@ -208,8 +304,8 @@ pub enum Nl80211RegRuleAttr {
 impl Nla for Nl80211RegRuleAttr {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
-            Self::Flags(value)
-            | Self::FreqRangeStart(value)
+            Self::Flags(flags) => append_u32(out, flags.bits()),
+            Self::FreqRangeStart(value)
             | Self::FreqRangeEnd(value)
             | Self::FreqRangeMaxBw(value)
             | Self::PowerRuleMaxAntGain(value)
@@ -244,7 +340,9 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211RegRuleAttr {
         let err_msg = format!("Invalid regulatory rule attribute {payload:?}");
         Ok(match buf.kind_bare() {
             NL80211_ATTR_REG_RULE_FLAGS => {
-                Self::Flags(parse_u32(payload).context(err_msg)?)
+                Self::Flags(Nl80211RegRuleFlags::from_bits_retain(
+                    parse_u32(payload).context(err_msg)?,
+                ))
             }
             NL80211_ATTR_FREQ_RANGE_START => {
                 Self::FreqRangeStart(parse_u32(payload).context(err_msg)?)

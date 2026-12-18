@@ -53,7 +53,7 @@ pub use self::{
     ap::{Nl80211ApSettingsFlags, Nl80211ProbeRespOffloadSupport},
     attr::{
         Nl80211AclPolicy, Nl80211Attr, Nl80211RadarEvent, Nl80211RegRule,
-        Nl80211RegRuleAttr,
+        Nl80211RegRuleAttr, Nl80211RegRuleFlags,
     },
     band::Ieee80211OperatingClass,
     channel::Nl80211ChannelWidth,
