@@ -265,10 +265,7 @@ impl Nla for Nl80211StaInfo {
             Nl80211StaInfo::BssParam(nlas) => {
                 nlas.as_slice().emit_nested(out)?
             }
-            Nl80211StaInfo::StaFlags(d) => {
-                append_u32(out, d.mask.bits());
-                append_u32(out, d.set.bits());
-            }
+            Nl80211StaInfo::StaFlags(d) => d.emit_nested(out)?,
             Nl80211StaInfo::LocalPowerMode(d)
             | Nl80211StaInfo::PeerPowerMode(d)
             | Nl80211StaInfo::NonPeerPowerMode(d) => {
@@ -360,25 +357,10 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211StaInfo {
                 parse_u32(payload)
                     .context("Invalid NL80211_STA_INFO_CONNECTED_TIME value")?,
             ),
-            NL80211_STA_INFO_STA_FLAGS => {
-                Self::StaFlags(if payload.len() == 8 {
-                    let mask = parse_u32(&payload[0..4])
-                        .context("Invalid NL80211_STA_INFO_STA_FLAGS value")?;
-                    let set = parse_u32(&payload[4..8])
-                        .context("Invalid NL80211_STA_INFO_STA_FLAGS value")?;
-                    Nl80211StaFlagUpdate {
-                        mask: Nl80211StaFlags::from_bits_retain(mask),
-                        set: Nl80211StaFlags::from_bits_retain(set),
-                    }
-                } else {
-                    return Err(format!(
-                        "Invalid length of NL80211_STA_INFO_STA_FLAGS, \
-                         expected length {} got {:?}",
-                        8, payload
-                    )
-                    .into());
-                })
-            }
+            NL80211_STA_INFO_STA_FLAGS => Self::StaFlags(
+                Nl80211StaFlagUpdate::parse(payload)
+                    .context("Invalid NL80211_STA_INFO_STA_FLAGS value")?,
+            ),
             NL80211_STA_INFO_BEACON_LOSS => Self::BeaconLoss(
                 parse_u32(payload)
                     .context("Invalid NL80211_STA_INFO_BEACON_LOSS value")?,
@@ -666,12 +648,37 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211StaBssParam {
     }
 }
 
+/// Station flags to change, in [`Nl80211Attr::StaFlags2`] and
+/// [`Nl80211StaInfo::StaFlags`]
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub struct Nl80211StaFlagUpdate {
     /// Mask of station flags to set
     pub mask: Nl80211StaFlags,
     /// Which values to set them to
     pub set: Nl80211StaFlags,
+}
+
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Nl80211StaFlagUpdate {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let buf = buf.as_ref();
+        if buf.len() != 8 {
+            return Err(DecodeError::from(format!(
+                "Invalid station flag update, expecting 8 octets, got {buf:?}"
+            )));
+        }
+        Ok(Self {
+            mask: Nl80211StaFlags::from_bits_retain(parse_u32(&buf[..4])?),
+            set: Nl80211StaFlags::from_bits_retain(parse_u32(&buf[4..])?),
+        })
+    }
+}
+
+impl Emitable for Nl80211StaFlagUpdate {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        append_u32(out, self.mask.bits());
+        append_u32(out, self.set.bits());
+        Ok(())
+    }
 }
 
 const NL80211_STA_FLAG_AUTHORIZED: u32 = 1 << 1;

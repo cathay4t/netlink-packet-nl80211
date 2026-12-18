@@ -51,7 +51,7 @@ use crate::{
     Nl80211IftypeFrameType, Nl80211KeyAttr, Nl80211MloLink,
     Nl80211ProbeRespOffloadSupport, Nl80211RekeyData, Nl80211ScanFlags,
     Nl80211SchedScanMatch, Nl80211SchedScanPlan, Nl80211Ssid,
-    Nl80211StaFlagUpdate, Nl80211StaFlags, Nl80211StaInfo, Nl80211SurveyInfo,
+    Nl80211StaFlagUpdate, Nl80211StaInfo, Nl80211SurveyInfo,
     Nl80211TimeoutReason, Nl80211TxqStats, Nl80211UseMfp, Nl80211WowlanTrigger,
     Nl80211WowlanTriggerSupport, Nl80211WpaVersions,
 };
@@ -1375,10 +1375,7 @@ impl Nla for Nl80211Attr {
             Self::StaCapability(d) => append_u16(out, d.bits()),
             Self::HtCapability(v) => v.emit_nested(out)?,
             Self::HeCapability(v) => v.emit_nested(out)?,
-            Self::StaFlags2(d) => {
-                out.extend_from_slice(&d.mask.bits().to_ne_bytes());
-                out.extend_from_slice(&d.set.bits().to_ne_bytes());
-            }
+            Self::StaFlags2(d) => d.emit_nested(out)?,
             Self::HiddenSsid(d) => append_u32(out, u32::from(*d)),
             Self::ApSettingsFlags(d) => append_u32(out, d.bits()),
             Self::ProbeRespOffload(d) => append_u32(out, d.bits()),
@@ -1690,23 +1687,10 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
             NL80211_ATTR_STA_SUPPORTED_RATES => {
                 Self::StaSupportedRates(payload.to_vec())
             }
-            NL80211_ATTR_STA_FLAGS2 => {
-                if payload.len() != 8 {
-                    return Err(format!(
-                        "Invalid length of NL80211_ATTR_STA_FLAGS2, expected \
-                         length 8 got {payload:?}"
-                    )
-                    .into());
-                }
-                let mask = parse_u32(&payload[0..4])
-                    .context("Invalid NL80211_ATTR_STA_FLAGS2 value")?;
-                let set = parse_u32(&payload[4..8])
-                    .context("Invalid NL80211_ATTR_STA_FLAGS2 value")?;
-                Self::StaFlags2(Nl80211StaFlagUpdate {
-                    mask: Nl80211StaFlags::from_bits_retain(mask),
-                    set: Nl80211StaFlags::from_bits_retain(set),
-                })
-            }
+            NL80211_ATTR_STA_FLAGS2 => Self::StaFlags2(
+                Nl80211StaFlagUpdate::parse(payload)
+                    .context("Invalid NL80211_ATTR_STA_FLAGS2 value")?,
+            ),
             NL80211_ATTR_STA_CAPABILITY => Self::StaCapability(
                 Ieee80211CapabilityInfo::parse(payload).with_context(|| {
                     format!(
