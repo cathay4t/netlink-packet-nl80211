@@ -27,6 +27,10 @@ pub enum Nl80211AuthType {
     FilsSkPfs,
     /// Fast Initial Link Setup public key.
     FilsPk,
+    /// Enhanced Privacy Protection Key Exchange.
+    Eppke,
+    /// IEEE 802.1X authentication utilizing Authentication frames.
+    Ieee8021x,
     /// Any other / kernel-version-specific value.
     Other(u32),
 }
@@ -39,6 +43,8 @@ const NL80211_AUTHTYPE_SAE: u32 = 4;
 const NL80211_AUTHTYPE_FILS_SK: u32 = 5;
 const NL80211_AUTHTYPE_FILS_SK_PFS: u32 = 6;
 const NL80211_AUTHTYPE_FILS_PK: u32 = 7;
+const NL80211_AUTHTYPE_EPPKE: u32 = 8;
+const NL80211_AUTHTYPE_IEEE8021X: u32 = 9;
 
 impl From<u32> for Nl80211AuthType {
     fn from(d: u32) -> Self {
@@ -51,6 +57,8 @@ impl From<u32> for Nl80211AuthType {
             NL80211_AUTHTYPE_FILS_SK => Self::FilsSk,
             NL80211_AUTHTYPE_FILS_SK_PFS => Self::FilsSkPfs,
             NL80211_AUTHTYPE_FILS_PK => Self::FilsPk,
+            NL80211_AUTHTYPE_EPPKE => Self::Eppke,
+            NL80211_AUTHTYPE_IEEE8021X => Self::Ieee8021x,
             _ => Self::Other(d),
         }
     }
@@ -67,6 +75,8 @@ impl From<Nl80211AuthType> for u32 {
             Nl80211AuthType::FilsSk => NL80211_AUTHTYPE_FILS_SK,
             Nl80211AuthType::FilsSkPfs => NL80211_AUTHTYPE_FILS_SK_PFS,
             Nl80211AuthType::FilsPk => NL80211_AUTHTYPE_FILS_PK,
+            Nl80211AuthType::Eppke => NL80211_AUTHTYPE_EPPKE,
+            Nl80211AuthType::Ieee8021x => NL80211_AUTHTYPE_IEEE8021X,
             Nl80211AuthType::Other(d) => d,
         }
     }

@@ -400,3 +400,27 @@ fn test_captured_fullmac_connect_sae_ext_key_request() {
         .contains(&Nl80211Attr::ExternalAuthSupport));
     assert!(message.attributes.contains(&Nl80211Attr::SocketOwner));
 }
+
+// NL80211_AUTHTYPE_EPPKE (8) and NL80211_AUTHTYPE_IEEE8021X (9): modelled
+// explicitly now that AUTHENTICATE supports both with AUTH_DATA.
+#[test]
+fn test_auth_types_eppke_and_ieee8021x() {
+    for (value, expected) in [
+        (8u32, Nl80211AuthType::Eppke),
+        (9u32, Nl80211AuthType::Ieee8021x),
+    ] {
+        assert_eq!(Nl80211AuthType::from(value), expected);
+        assert_eq!(u32::from(expected), value);
+        let attr = Nl80211Attr::AuthType(expected);
+        let mut buf = Vec::new();
+        attr.emit(&mut buf).unwrap();
+        assert_eq!(
+            buf,
+            [0x08, 0x00, 0x35, 0x00, value as u8, 0x00, 0x00, 0x00]
+        );
+        assert_eq!(
+            Nl80211Attr::parse(&NlaBuffer::new(&buf).unwrap()).unwrap(),
+            attr
+        );
+    }
+}
