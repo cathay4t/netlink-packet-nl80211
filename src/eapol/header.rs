@@ -8,6 +8,10 @@ use zerocopy::{
     Unaligned,
 };
 
+/// Protocol Version of IEEE 802.1X-2004, the default of hostapd.
+pub(super) const EAPOL_PROTOCOL_VERSION_2: u8 = 2;
+/// Packet Type of an EAPOL-EAP PDU.
+pub(super) const EAPOL_PACKET_TYPE_EAP: u8 = 0;
 /// Packet Type of an EAPOL-Key PDU.
 pub(super) const EAPOL_PACKET_TYPE_KEY: u8 = 3;
 

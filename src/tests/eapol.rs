@@ -197,22 +197,39 @@ fn test_parse_eapol_key_32_octet_mic() {
     assert!(Ieee80211EapolKeyFrame::parse_with_param(&raw, 24).is_err());
 }
 
+// The EAP-Request/Identity of the internal EAP server of hostapd, which
+// starts the EAP-PSK authentication of a WPA2-Enterprise association.
 #[test]
-fn eap_frame_roundtrip() {
-    let pdu = Ieee80211EapolEapFrame::build(b"hello");
-    let parsed = Ieee80211EapolEapFrame::parse(&pdu).expect("parse EAP frame");
-    assert_eq!(parsed.payload, b"hello");
-    assert!(Ieee80211EapolEapFrame::parse(b"\x02\x03\x00\x00").is_none());
+fn test_parse_eapol_eap_request_identity() {
+    let raw = vec![0x02, 0x00, 0x00, 0x05, 0x01, 0xec, 0x00, 0x05, 0x01];
+    let expected = Ieee80211EapolEapFrame::new(raw[4..].to_vec());
+    assert_eq!(Ieee80211EapolEapFrame::parse(&raw).unwrap(), expected);
+    assert_eq!(emit(&expected), raw);
+    assert_eq!(
+        Ieee80211EapolFrame::parse(&raw),
+        Ieee80211EapolFrame::Eap(expected)
+    );
+    assert!(Ieee80211EapolEapFrame::parse(&raw[..raw.len() - 1]).is_err());
+    assert!(Ieee80211EapolKeyFrame::parse(&raw).is_err());
+}
+
+// The EAP-Response/Identity of wpa_supplicant to that request.
+#[test]
+fn test_parse_eapol_eap_response_identity() {
+    let raw = vec![
+        0x01, 0x00, 0x00, 0x16, 0x02, 0xec, 0x00, 0x16, 0x01, 0x6e, 0x6c, 0x63,
+        0x61, 0x70, 0x40, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x2e, 0x63,
+        0x6f, 0x6d,
+    ];
+    let mut expected = Ieee80211EapolEapFrame::new(raw[4..].to_vec());
+    expected.protocol_version = 1;
+    assert_eq!(Ieee80211EapolEapFrame::parse(&raw).unwrap(), expected);
+    assert_eq!(emit(&expected), raw);
+    assert!(expected.payload.ends_with(b"nlcap@example.com"));
 }
 
 #[test]
 fn eapol_frame_dispatch() {
-    let eap_pdu = Ieee80211EapolEapFrame::build(b"hello");
-    assert!(matches!(
-        Ieee80211EapolFrame::parse(&eap_pdu),
-        Ieee80211EapolFrame::Eap(_)
-    ));
-
     assert!(matches!(
         Ieee80211EapolFrame::parse(&[2, 2, 0, 0]),
         Ieee80211EapolFrame::Other(_)

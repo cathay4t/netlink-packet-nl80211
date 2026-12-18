@@ -1,41 +1,65 @@
 // SPDX-License-Identifier: MIT
 
-//! EAPOL type 0 frames (RFC 3748 / 802.1X).
+use netlink_packet_core::{
+    DecodeError, EmitWriter, Emitable, EncodeError, Parseable,
+};
+use zerocopy::IntoBytes;
 
-const EAPOL_VERSION: u8 = 2;
-const EAPOL_TYPE_EAP: u8 = 0;
+use super::header::{
+    Ieee80211EapolHeaderBuffer, EAPOL_PACKET_TYPE_EAP, EAPOL_PROTOCOL_VERSION_2,
+};
 
-/// EAPOL type 0 frame: an EAP packet wrapped in the EAPOL
-/// version/type/length header.
+/// An EAPOL-EAP PDU (IEEE 802.1X-2020 11.3), from its Protocol Version
+/// field to the end of its Packet Body field: an EAP packet (IETF RFC 3748)
+/// in the NL80211_ATTR_FRAME of an NL80211_CMD_CONTROL_PORT_FRAME.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Ieee80211EapolEapFrame {
-    /// The EAP packet carried by the frame.
+    /// Protocol Version field of the EAPOL header: 1 for IEEE 802.1X-2001,
+    /// 2 for IEEE 802.1X-2004, 3 for IEEE 802.1X-2010 and later.
+    pub protocol_version: u8,
+    /// The EAP packet in the Packet Body field.
     pub payload: Vec<u8>,
 }
 
 impl Ieee80211EapolEapFrame {
-    /// Build an EAPOL frame (version + type 0 + length) carrying an EAP
-    /// packet.
-    pub fn build(eap: &[u8]) -> Vec<u8> {
-        let mut pdu = vec![EAPOL_VERSION, EAPOL_TYPE_EAP];
-        pdu.extend_from_slice(&(eap.len() as u16).to_be_bytes());
-        pdu.extend_from_slice(eap);
-        pdu
+    /// An EAPOL-EAP PDU of Protocol Version 2 carrying the EAP packet
+    /// `payload`.
+    pub fn new(payload: Vec<u8>) -> Self {
+        Self {
+            protocol_version: EAPOL_PROTOCOL_VERSION_2,
+            payload,
+        }
     }
+}
 
-    /// Parse an EAPOL frame and return the EAP payload it carries.
-    /// Returns `None` for non-EAP EAPOL types or truncated frames.
-    pub fn parse(pdu: &[u8]) -> Option<Self> {
-        if pdu.len() < 4 || pdu[1] != EAPOL_TYPE_EAP {
-            return None;
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211EapolEapFrame {
+    /// Parse an EAPOL-EAP PDU. The octets after its Packet Body field are
+    /// ignored.
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let (header, body) = Ieee80211EapolHeaderBuffer::split(buf.as_ref())?;
+        if header.packet_type != EAPOL_PACKET_TYPE_EAP {
+            return Err(DecodeError::from(format!(
+                "Not an EAPOL-EAP PDU: Packet Type {}",
+                header.packet_type
+            )));
         }
-        let len = u16::from_be_bytes([pdu[2], pdu[3]]) as usize;
-        if pdu.len() < 4 + len {
-            return None;
-        }
-        Some(Self {
-            payload: pdu[4..4 + len].to_vec(),
+        Ok(Self {
+            protocol_version: header.protocol_version,
+            payload: body.to_vec(),
         })
+    }
+}
+
+impl Emitable for Ieee80211EapolEapFrame {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        let header = Ieee80211EapolHeaderBuffer::new(
+            self.protocol_version,
+            EAPOL_PACKET_TYPE_EAP,
+            self.payload.len(),
+        )?;
+        out.extend_from_slice(header.as_bytes());
+        out.extend_from_slice(&self.payload);
+        Ok(())
     }
 }

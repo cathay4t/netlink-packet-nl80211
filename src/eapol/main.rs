@@ -22,7 +22,7 @@ pub enum Ieee80211EapolFrame {
 impl Ieee80211EapolFrame {
     /// Parse a raw EAPOL PDU.
     pub fn parse(pdu: &[u8]) -> Self {
-        if let Some(eap) = Ieee80211EapolEapFrame::parse(pdu) {
+        if let Ok(eap) = Ieee80211EapolEapFrame::parse(pdu) {
             return Self::Eap(eap);
         }
         if let Ok(key) = Ieee80211EapolKeyFrame::parse(pdu) {

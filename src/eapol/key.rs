@@ -11,11 +11,12 @@ use zerocopy::{
     FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned,
 };
 
-use super::header::{Ieee80211EapolHeaderBuffer, EAPOL_PACKET_TYPE_KEY};
+use super::header::{
+    Ieee80211EapolHeaderBuffer, EAPOL_PACKET_TYPE_KEY, EAPOL_PROTOCOL_VERSION_2,
+};
 
 /// Descriptor Type of the IEEE 802.11 Key Descriptor.
 const KEY_DESCRIPTOR_TYPE_IEEE80211: u8 = 2;
-const EAPOL_PROTOCOL_VERSION_2: u8 = 2;
 const KEY_NONCE_LEN: usize = 32;
 const KEY_IV_LEN: usize = 16;
 const KEY_RSC_LEN: usize = 8;
