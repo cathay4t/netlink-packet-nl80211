@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.0.0-rc4] - 2026-12-20
+
+### Bug fixes
+
+- Treat the Key MIC Present flag as authoritative when parsing
+  EAPOL-Key frames, so no-MIC Message 1 PDUs parse with an empty Key
+  MIC and ignore trailing driver padding after the Key Data Length
+  field. This fixes FT-SAE associations through MT7925E, whose frames
+  were previously parsed as `Ieee80211EapolFrame::Other`. (`0c2648d`)
+
 ## [1.0.0-rc3] - 2026-12-18
 
 ### New features
