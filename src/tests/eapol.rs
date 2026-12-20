@@ -243,8 +243,13 @@ fn test_parse_eapol_key_ft_message_1() {
     expected.key_length = 16;
     expected.replay_counter = 1;
     expected.key_nonce = raw[17..49].try_into().unwrap();
+    // The Key MIC Present flag is clear, so the 16 zero octets after the
+    // Key Data Length field are padding, not a Key MIC.
+    expected.key_mic.clear();
     assert_eq!(Ieee80211EapolKeyFrame::parse(&raw).unwrap(), expected);
-    assert_eq!(emit(&expected), raw);
+    let mut canonical = raw[..83].to_vec();
+    canonical[2..4].copy_from_slice(&79_u16.to_be_bytes());
+    assert_eq!(emit(&expected), canonical);
 
     // Reserved bits are kept, but no flag may take a Key Descriptor Version
     // bit.
@@ -257,6 +262,81 @@ fn test_parse_eapol_key_ft_message_1() {
     let mut frame = expected;
     frame.descriptor_version = Ieee80211EapolKeyDescriptorVersion::Other(8);
     assert!(frame.emit(&mut Vec::new()).is_err());
+}
+
+// Message 1 of the 4-way handshake of an FT-SAE initial mobility domain
+// association, captured from an MT7925E station.  The driver appends 40 zero
+// octets after the fixed Key Descriptor even though Key MIC Present is clear.
+// The first two are a zero Key Data Length and the remaining 38 are padding;
+// none of them can be a Key MIC because the flag is clear.
+#[test]
+fn test_parse_eapol_key_ft_sae_message_1_with_driver_padding() {
+    let mut raw = vec![
+        0x02, 0x03, 0x00, 0x75, 0x02, 0x00, 0x88, 0x00, 0x10, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x01,
+    ];
+    raw.extend_from_slice(&[
+        0x02, 0x26, 0x6c, 0xbe, 0x1a, 0x31, 0xfc, 0x0d, 0x04, 0xe0, 0xd3, 0x6b,
+        0xcb, 0x61, 0xd9, 0xb4, 0x2a, 0x05, 0xbc, 0xb7, 0x05, 0xea, 0xd3, 0xf4,
+        0x8a, 0x50, 0x77, 0xa0, 0x38, 0xec, 0xd5, 0x12,
+    ]);
+    raw.extend_from_slice(&[0; 72]);
+    assert_eq!(raw.len(), 121);
+
+    let mut expected = Ieee80211EapolKeyFrame::new();
+    expected.descriptor_version =
+        Ieee80211EapolKeyDescriptorVersion::AkmDefined;
+    expected.key_info = Ieee80211EapolKeyInfoFlags::Pairwise
+        | Ieee80211EapolKeyInfoFlags::KeyAck;
+    expected.key_length = 16;
+    expected.replay_counter = 1;
+    expected.key_nonce = raw[17..49].try_into().unwrap();
+    expected.key_mic.clear();
+
+    assert_eq!(Ieee80211EapolKeyFrame::parse(&raw).unwrap(), expected);
+    assert_eq!(
+        Ieee80211EapolKeyFrame::parse_with_param(&raw, 16).unwrap(),
+        expected
+    );
+    assert_eq!(
+        Ieee80211EapolFrame::parse(&raw).unwrap(),
+        Ieee80211EapolFrame::Key(expected.clone())
+    );
+    let mut canonical = raw[..83].to_vec();
+    canonical[2..4].copy_from_slice(&79_u16.to_be_bytes());
+    assert_eq!(emit(&expected), canonical);
+}
+
+// A no-MIC Message 1 with a non-empty Key Data field must keep only the
+// declared Key Data and ignore subsequent driver padding.
+#[test]
+fn test_parse_eapol_key_without_mic_keeps_declared_key_data() {
+    let mut expected = Ieee80211EapolKeyFrame::new();
+    expected.descriptor_version =
+        Ieee80211EapolKeyDescriptorVersion::AkmDefined;
+    expected.key_info = Ieee80211EapolKeyInfoFlags::Pairwise
+        | Ieee80211EapolKeyInfoFlags::KeyAck;
+    expected.key_length = 16;
+    expected.replay_counter = 7;
+    expected.key_nonce = [0x33; 32];
+    expected.key_mic.clear();
+    expected.key_data = vec![
+        0x30, 0x14, 0x01, 0x00, 0x00, 0x0f, 0xac, 0x04, 0x01, 0x00, 0x00, 0x0f,
+        0xac, 0x04, 0x01, 0x00, 0x00, 0x0f, 0xac, 0x02, 0x00, 0x00,
+    ];
+    let canonical = emit(&expected);
+    let mut padded = canonical.clone();
+    padded.extend_from_slice(&[0; 40]);
+
+    assert_eq!(Ieee80211EapolKeyFrame::parse(&padded).unwrap(), expected);
+    assert_eq!(
+        Ieee80211EapolFrame::parse(&padded).unwrap(),
+        Ieee80211EapolFrame::Key(expected)
+    );
+    assert_eq!(
+        emit(&Ieee80211EapolFrame::parse(&padded).unwrap()),
+        canonical
+    );
 }
 
 // The EAP-Request/Identity of the internal EAP server of hostapd, which
