@@ -12,9 +12,10 @@ use netlink_packet_core::{
 use netlink_packet_generic::GenlHeader;
 
 use crate::{
-    Nl80211Attr, Nl80211ChainSignal, Nl80211Command, Nl80211Message,
-    Nl80211RateInfo, Nl80211StaBssParam, Nl80211StaFlagUpdate, Nl80211StaFlags,
-    Nl80211StaInfo, Nl80211TidStats, Nl80211TidStatsEntry, Nl80211TxqStats,
+    Nl80211Attr, Nl80211ChainSignal, Nl80211Command, Nl80211MeshPowerMode,
+    Nl80211Message, Nl80211PeerLinkState, Nl80211RateInfo, Nl80211StaBssParam,
+    Nl80211StaFlagUpdate, Nl80211StaFlags, Nl80211StaInfo, Nl80211TidStats,
+    Nl80211TidStatsEntry, Nl80211TxqStats,
 };
 
 // The NL80211_CMD_NEW_STATION event mac80211 sends when it adds a station:
@@ -126,6 +127,43 @@ fn test_captured_del_station_sta_info() {
         Nl80211StaInfo::RxDropMisc(0),
         Nl80211StaInfo::BeaconRx(111),
         Nl80211StaInfo::BeaconSignalAvg(-30),
+    ];
+    let nlas: Vec<Nl80211StaInfo> = NlasIterator::new(&raw)
+        .unwrap()
+        .map(|nla| Nl80211StaInfo::parse(&nla).unwrap())
+        .collect();
+    assert_eq!(nlas, expected);
+    let mut buf = Vec::new();
+    expected.as_slice().emit(&mut buf).unwrap();
+    assert_eq!(buf, raw);
+}
+
+// The mesh peer link attributes in the NL80211_STA_INFO_* of a mesh station,
+// from an NL80211_CMD_GET_STATION dump of a mesh point interface with an
+// established peer (wpa_supplicant 2.12 on mac80211_hwsim radios of Linux
+// 7.3, through wmediumd), captured on an `nlmon` interface. The kernel puts
+// NL80211_STA_INFO_AIRTIME_LINK_METRIC as a u32.
+#[cfg(not(target_endian = "big"))]
+#[test]
+fn test_captured_mesh_station_sta_info() {
+    let raw = vec![
+        0x06, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x06, 0x00, 0x05, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0x06, 0x00, 0x04, 0x00, 0x00, 0x00,
+        0x08, 0x00, 0x29, 0x00, 0xb7, 0x00, 0x00, 0x00, 0x08, 0x00, 0x14, 0x00,
+        0x01, 0x00, 0x00, 0x00, 0x08, 0x00, 0x15, 0x00, 0x01, 0x00, 0x00, 0x00,
+        0x08, 0x00, 0x16, 0x00, 0x01, 0x00, 0x00, 0x00, 0x05, 0x00, 0x26, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0x2b, 0x00, 0x00, 0x00, 0x00, 0x00,
+    ];
+    let expected = vec![
+        Nl80211StaInfo::Llid(0),
+        Nl80211StaInfo::Plid(0),
+        Nl80211StaInfo::PeerLinkState(Nl80211PeerLinkState::Established),
+        Nl80211StaInfo::AirtimeLinkMetric(183),
+        Nl80211StaInfo::LocalPowerMode(Nl80211MeshPowerMode::Active),
+        Nl80211StaInfo::PeerPowerMode(Nl80211MeshPowerMode::Active),
+        Nl80211StaInfo::NonPeerPowerMode(Nl80211MeshPowerMode::Active),
+        Nl80211StaInfo::ConnectedToGate(false),
+        Nl80211StaInfo::ConnectedToAuthServer(false),
     ];
     let nlas: Vec<Nl80211StaInfo> = NlasIterator::new(&raw)
         .unwrap()

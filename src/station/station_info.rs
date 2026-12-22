@@ -148,7 +148,7 @@ pub enum Nl80211StaInfo {
     /// Current airtime weight for station
     AirtimeWeight(u16),
     /// Airtime link metric for mesh station
-    AirtimeLinkMetric(u16),
+    AirtimeLinkMetric(u32),
     /// Timestamp (nanoseconds) of station's association
     AssociationAtBoottime(u64),
     /// Set to true if the station has a path to an authentication server
@@ -235,8 +235,7 @@ impl Nla for Nl80211StaInfo {
             | Nl80211StaInfo::AckSignalAvg(d) => append_u8(out, *d as u8),
             Nl80211StaInfo::Llid(d)
             | Nl80211StaInfo::Plid(d)
-            | Nl80211StaInfo::AirtimeWeight(d)
-            | Nl80211StaInfo::AirtimeLinkMetric(d) => append_u16(out, *d),
+            | Nl80211StaInfo::AirtimeWeight(d) => append_u16(out, *d),
             Nl80211StaInfo::InactiveTime(d)
             | Nl80211StaInfo::TxBytes(d)
             | Nl80211StaInfo::RxBytes(d)
@@ -248,7 +247,8 @@ impl Nla for Nl80211StaInfo {
             | Nl80211StaInfo::FcsErrorCount(d)
             | Nl80211StaInfo::ConnectedTime(d)
             | Nl80211StaInfo::ExpectedThroughput(d)
-            | Nl80211StaInfo::BeaconLoss(d) => append_u32(out, *d),
+            | Nl80211StaInfo::BeaconLoss(d)
+            | Nl80211StaInfo::AirtimeLinkMetric(d) => append_u32(out, *d),
             Nl80211StaInfo::TxBytes64(d)
             | Nl80211StaInfo::RxBytes64(d)
             | Nl80211StaInfo::RxDropMisc(d)
@@ -457,7 +457,7 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211StaInfo {
                     .context("Invalid NL80211_STA_INFO_AIRTIME_WEIGHT value")?,
             ),
             NL80211_STA_INFO_AIRTIME_LINK_METRIC => {
-                Self::AirtimeLinkMetric(parse_u16(payload).context(
+                Self::AirtimeLinkMetric(parse_u32(payload).context(
                     "Invalid NL80211_STA_INFO_AIRTIME_LINK_METRIC value",
                 )?)
             }
