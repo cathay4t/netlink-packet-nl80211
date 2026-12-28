@@ -651,6 +651,11 @@ const NL80211_ATTR_MAX_HW_TIMESTAMP_PEERS: u16 = 323;
 // const NL80211_ATTR_ASSOC_SPP_AMSDU:u16 = 330;
 // const NL80211_ATTR_WIPHY_RADIOS:u16 = 331;
 // const NL80211_ATTR_WIPHY_INTERFACE_COMBINATIONS:u16 = 332;
+// const NL80211_ATTR_VIF_RADIO_MASK:u16 = 333;
+// const NL80211_ATTR_SUPPORTED_SELECTORS:u16 = 334;
+const NL80211_ATTR_MLO_RECONF_REM_LINKS: u16 = 335;
+// const NL80211_ATTR_EPCS:u16 = 336;
+const NL80211_ATTR_EXT_MLD_CAPA_AND_OPS: u16 = 337;
 
 const NL80211_ACL_POLICY_ACCEPT_UNLESS_LISTED: u32 = 0;
 const NL80211_ACL_POLICY_DENY_UNLESS_LISTED: u32 = 1;
@@ -857,6 +862,10 @@ pub enum Nl80211Attr {
     /// `NL80211_CMD_NEW_STATION` or `NL80211_CMD_SET_STATION` request with
     /// this attribute carries the link address in [`Nl80211Attr::Mac`].
     MldAddr([u8; ETH_ALEN]),
+    /// Bitmask of the links requested to be removed from the MLO association
+    /// (`NL80211_ATTR_MLO_RECONF_REM_LINKS`), used with
+    /// `NL80211_CMD_ASSOC_MLO_RECONF`.
+    MloReconfRemLinks(u16),
     WiphyRetryShort(u8),
     WiphyRetryLong(u8),
     WiphyFragThreshold(u32),
@@ -931,6 +940,10 @@ pub enum Nl80211Attr {
     SchedScanMaxReqs(u32),
     EmlCapability(u16),
     MldCapaAndOps(u16),
+    /// Extended MLD capabilities and operations
+    /// (`NL80211_ATTR_EXT_MLD_CAPA_AND_OPS`), used with association and
+    /// `NL80211_CMD_ASSOC_MLO_RECONF`.
+    ExtMldCapaAndOps(u16),
     Bands(Nl80211BandTypes),
     /// Maximum number of AKM suites allowed for connect command.
     MaxNumAkmSuites(u16),
@@ -1172,6 +1185,7 @@ impl Nla for Nl80211Attr {
             Self::MloLinks(_) => NL80211_ATTR_MLO_LINKS | NLA_F_NESTED,
             Self::MloLinkId(_) => NL80211_ATTR_MLO_LINK_ID,
             Self::MldAddr(_) => NL80211_ATTR_MLD_ADDR,
+            Self::MloReconfRemLinks(_) => NL80211_ATTR_MLO_RECONF_REM_LINKS,
             Self::WiphyRetryShort(_) => NL80211_ATTR_WIPHY_RETRY_SHORT,
             Self::WiphyRetryLong(_) => NL80211_ATTR_WIPHY_RETRY_LONG,
             Self::WiphyFragThreshold(_) => NL80211_ATTR_WIPHY_FRAG_THRESHOLD,
@@ -1238,6 +1252,7 @@ impl Nla for Nl80211Attr {
             Self::IftypeExtCapa(_) => NL80211_ATTR_IFTYPE_EXT_CAPA,
             Self::EmlCapability(_) => NL80211_ATTR_EML_CAPABILITY,
             Self::MldCapaAndOps(_) => NL80211_ATTR_MLD_CAPA_AND_OPS,
+            Self::ExtMldCapaAndOps(_) => NL80211_ATTR_EXT_MLD_CAPA_AND_OPS,
             Self::Bands(_) => NL80211_ATTR_BANDS,
             Self::MaxNumAkmSuites(_) => NL80211_ATTR_MAX_NUM_AKM_SUITES,
             Self::MaxHwTimestampPeers(_) => NL80211_ATTR_MAX_HW_TIMESTAMP_PEERS,
@@ -1441,6 +1456,8 @@ impl Nla for Nl80211Attr {
             Self::IftypeExtCapa(s) => s.as_slice().emit_nested(out)?,
             Self::EmlCapability(d)
             | Self::MldCapaAndOps(d)
+            | Self::ExtMldCapaAndOps(d)
+            | Self::MloReconfRemLinks(d)
             | Self::MaxNumAkmSuites(d)
             | Self::MaxHwTimestampPeers(d)
             | Self::MeasurementDuration(d) => append_u16(out, *d),
@@ -1787,6 +1804,11 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                     )
                 })?)
             }
+            NL80211_ATTR_MLO_RECONF_REM_LINKS => {
+                Self::MloReconfRemLinks(parse_u16(payload).context(
+                    "Invalid NL80211_ATTR_MLO_RECONF_REM_LINKS value",
+                )?)
+            }
             NL80211_ATTR_WIPHY_RETRY_SHORT => Self::WiphyRetryShort(
                 parse_u8(payload)
                     .context("Invalid NL80211_ATTR_WIPHY_RETRY_SHORT value")?,
@@ -1995,6 +2017,11 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 parse_u16(payload)
                     .context("Invalid NL80211_ATTR_MLD_CAPA_AND_OPS value")?,
             ),
+            NL80211_ATTR_EXT_MLD_CAPA_AND_OPS => {
+                Self::ExtMldCapaAndOps(parse_u16(payload).context(
+                    "Invalid NL80211_ATTR_EXT_MLD_CAPA_AND_OPS value",
+                )?)
+            }
             NL80211_ATTR_BANDS => {
                 Self::Bands(Nl80211BandTypes::parse(payload)?)
             }

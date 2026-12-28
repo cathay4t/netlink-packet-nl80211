@@ -396,8 +396,7 @@ fn test_captured_wiphy_iftypes() {
 }
 
 // NL80211_ATTR_SUPPORTED_COMMANDS of a mac80211_hwsim radio: the kernel nests
-// each command as a u32 attribute numbered from 1. The crate does not model
-// command 156 (NL80211_CMD_ASSOC_MLO_RECONF), so it is kept as Other.
+// each command as a u32 attribute numbered from 1.
 #[cfg(not(target_endian = "big"))]
 #[test]
 fn test_captured_wiphy_supported_commands() {
@@ -459,7 +458,7 @@ fn test_captured_wiphy_supported_commands() {
         Nl80211Command::ChannelSwitch,
         Nl80211Command::SetQosMap,
         Nl80211Command::SetMulticastToUnicast,
-        Nl80211Command::Other(156),
+        Nl80211Command::AssocMloReconf,
     ]);
     assert_eq!(
         Nl80211Attr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap(),

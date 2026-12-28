@@ -159,6 +159,7 @@ const NL80211_CMD_REMOVE_LINK_STA: u8 = 152;
 const NL80211_CMD_SET_HW_TIMESTAMP: u8 = 153;
 const NL80211_CMD_LINKS_REMOVED: u8 = 154;
 const NL80211_CMD_SET_TID_TO_LINK_MAPPING: u8 = 155;
+const NL80211_CMD_ASSOC_MLO_RECONF: u8 = 156;
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 #[non_exhaustive]
@@ -318,6 +319,7 @@ pub enum Nl80211Command {
     SetHwTimestamp,
     LinksRemoved,
     SetTidToLinkMapping,
+    AssocMloReconf,
     Other(u8),
 }
 
@@ -504,6 +506,7 @@ impl From<u8> for Nl80211Command {
             NL80211_CMD_SET_HW_TIMESTAMP => Self::SetHwTimestamp,
             NL80211_CMD_LINKS_REMOVED => Self::LinksRemoved,
             NL80211_CMD_SET_TID_TO_LINK_MAPPING => Self::SetTidToLinkMapping,
+            NL80211_CMD_ASSOC_MLO_RECONF => Self::AssocMloReconf,
             _ => Self::Other(d),
         }
     }
@@ -713,6 +716,7 @@ impl From<Nl80211Command> for u8 {
             Nl80211Command::SetTidToLinkMapping => {
                 NL80211_CMD_SET_TID_TO_LINK_MAPPING
             }
+            Nl80211Command::AssocMloReconf => NL80211_CMD_ASSOC_MLO_RECONF,
             Nl80211Command::Other(d) => d,
         }
     }
