@@ -92,6 +92,9 @@ impl From<Ieee80211Elements> for Vec<Ieee80211Element> {
 const ELEMENT_ID_SSID: u8 = 0;
 const ELEMENT_ID_SUPPORTED_RATES: u8 = 1;
 const ELEMENT_ID_CHANNEL: u8 = 3;
+/// Element ID of the Extended Supported Rates and BSS Membership Selectors
+/// element (IEEE 802.11-2024 9.4.2.11).
+const ELEMENT_ID_EXTENDED_SUPPORTED_RATES: u8 = 50;
 const ELEMENT_ID_COUNTRY: u8 = 7;
 const ELEMENT_ID_HT_CAP: u8 = 45;
 /// Element ID of the Extended Capabilities element (IEEE 802.11-2020
@@ -220,6 +223,10 @@ pub enum Ieee80211Element {
     /// Supported rates in units of 500 kb/s, if necessary rounded up to the
     /// next 500 kb/
     SupportedRatesAndSelectors(Vec<Ieee80211RateAndSelector>),
+    /// Extended supported rates in units of 500 kb/s, if necessary rounded
+    /// up to the next 500 kb/s, plus BSS membership selectors not carried in
+    /// the Supported Rates and BSS Membership Selectors element.
+    ExtendedSupportedRatesAndSelectors(Vec<Ieee80211RateAndSelector>),
     /// Allow channel number identification for STAs.
     Channel(u8),
     Country(Ieee80211ElementCountry),
@@ -248,6 +255,9 @@ impl Ieee80211Element {
         match self {
             Self::Ssid(_) => ELEMENT_ID_SSID,
             Self::SupportedRatesAndSelectors(_) => ELEMENT_ID_SUPPORTED_RATES,
+            Self::ExtendedSupportedRatesAndSelectors(_) => {
+                ELEMENT_ID_EXTENDED_SUPPORTED_RATES
+            }
             Self::Channel(_) => ELEMENT_ID_CHANNEL,
             Self::Country(_) => ELEMENT_ID_COUNTRY,
             Self::Rsn(_) => ELEMENT_ID_RSN,
@@ -296,6 +306,13 @@ impl Ieee80211Element {
                     .map(|d| Ieee80211RateAndSelector::from(*d))
                     .collect(),
             ),
+            ELEMENT_ID_EXTENDED_SUPPORTED_RATES => {
+                Self::ExtendedSupportedRatesAndSelectors(
+                    body.iter()
+                        .map(|d| Ieee80211RateAndSelector::from(*d))
+                        .collect(),
+                )
+            }
             ELEMENT_ID_CHANNEL => Self::Channel(
                 parse_u8(body).context("Invalid DSSS(channel) element")?,
             ),
@@ -369,7 +386,8 @@ impl Emitable for Ieee80211Element {
             Self::Ssid(s) => {
                 append_bytes(out, s.as_bytes());
             }
-            Self::SupportedRatesAndSelectors(v) => {
+            Self::SupportedRatesAndSelectors(v)
+            | Self::ExtendedSupportedRatesAndSelectors(v) => {
                 for rate in v {
                     append_u8(out, u8::from(*rate));
                 }

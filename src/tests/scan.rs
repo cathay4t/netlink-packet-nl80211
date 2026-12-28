@@ -290,7 +290,11 @@ fn test_parse_ies() {
         ]),
         Ieee80211Element::Channel(1),
         Ieee80211Element::Other(42, vec![4]),
-        Ieee80211Element::Other(50, vec![48, 72, 96, 108]),
+        Ieee80211Element::ExtendedSupportedRatesAndSelectors(
+            [48, 72, 96, 108]
+                .map(Ieee80211RateAndSelector::Rate)
+                .to_vec(),
+        ),
         Ieee80211Element::Rsn(Ieee80211ElementRsn {
             version: 1,
             group_cipher: Some(Ieee80211CipherSuite::Ccmp128),

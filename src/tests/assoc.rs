@@ -60,7 +60,11 @@ fn test_parse_association_response() {
                 .chain([12, 18, 24, 36].map(Ieee80211RateAndSelector::Rate))
                 .collect(),
         ),
-        Ieee80211Element::Other(50, raw[42..46].to_vec()),
+        Ieee80211Element::ExtendedSupportedRatesAndSelectors(
+            [48, 72, 96, 108]
+                .map(Ieee80211RateAndSelector::Rate)
+                .to_vec(),
+        ),
         Ieee80211Element::ExtendedCapability(Ieee80211ExtendedCapability(
             raw[48..59].to_vec(),
         )),
@@ -146,7 +150,7 @@ fn test_parse_reassociation_response() {
         frame.elements.as_slice(),
         [
             Ieee80211Element::SupportedRatesAndSelectors(_),
-            Ieee80211Element::Other(50, _),
+            Ieee80211Element::ExtendedSupportedRatesAndSelectors(_),
             Ieee80211Element::Rsn(_),
             Ieee80211Element::MobilityDomain(_),
             Ieee80211Element::FastBssTransition(_),

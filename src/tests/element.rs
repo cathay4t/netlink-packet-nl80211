@@ -79,6 +79,21 @@ fn rates_and_selectors() {
 }
 
 #[test]
+fn extended_rates_and_selectors() {
+    let val: Ieee80211Element =
+        Ieee80211Element::ExtendedSupportedRatesAndSelectors(vec![
+            Ieee80211RateAndSelector::Rate(48),
+            Ieee80211RateAndSelector::Rate(72),
+            Ieee80211RateAndSelector::Rate(96),
+            Ieee80211RateAndSelector::Rate(108),
+        ]);
+    let mut buffer = Vec::new();
+    val.emit(&mut buffer).unwrap();
+    assert_eq!(buffer[..2], [50, 4]);
+    assert_eq!(<Ieee80211Element>::parse(&buffer).unwrap(), val);
+}
+
+#[test]
 fn channel() {
     let val: Ieee80211Element = Ieee80211Element::Channel(7);
     let mut buffer = Vec::new();
@@ -557,7 +572,11 @@ fn test_psk_association_ht_he_ies() {
                 .map(Ieee80211RateAndSelector::Rate)
                 .to_vec(),
         ),
-        Ieee80211Element::Other(50, raw[26..30].to_vec()),
+        Ieee80211Element::ExtendedSupportedRatesAndSelectors(
+            [48, 72, 96, 108]
+                .map(Ieee80211RateAndSelector::Rate)
+                .to_vec(),
+        ),
         Ieee80211Element::Other(33, raw[32..34].to_vec()),
         Ieee80211Element::Rsn(Ieee80211ElementRsn {
             version: 1,
