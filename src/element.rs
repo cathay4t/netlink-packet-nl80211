@@ -13,7 +13,8 @@ use crate::{
     bytes::{append_u16_le, parse_u16_le},
     Ieee80211ElementFastBssTransition, Ieee80211ElementHeCap,
     Ieee80211ElementHtCap, Ieee80211ElementMobilityDomain,
-    Ieee80211ElementNeighborReport, Ieee80211ElementVhtCap, Nl80211Ssid,
+    Ieee80211ElementNeighborReport, Ieee80211ElementVhtCap,
+    Ieee80211ExtendedCapability, Nl80211Ssid,
 };
 
 /// [Ieee80211Elements] Vec
@@ -93,6 +94,9 @@ const ELEMENT_ID_SUPPORTED_RATES: u8 = 1;
 const ELEMENT_ID_CHANNEL: u8 = 3;
 const ELEMENT_ID_COUNTRY: u8 = 7;
 const ELEMENT_ID_HT_CAP: u8 = 45;
+/// Element ID of the Extended Capabilities element (IEEE 802.11-2020
+/// 9.4.2.26).
+const ELEMENT_ID_EXTENDED_CAPABILITY: u8 = 127;
 /// Element ID of the RSNE (IEEE 802.11-2020 9.4.2.25).
 pub(crate) const ELEMENT_ID_RSN: u8 = 48;
 /// Element ID of the Neighbor Report element (IEEE 802.11-2024 9.4.2.35).
@@ -228,6 +232,8 @@ pub enum Ieee80211Element {
     /// Vendor specific data.
     Vendor(Vec<u8>),
     HeCapability(Ieee80211ElementHeCap),
+    /// Extended Capabilities (IEEE 802.11-2020 9.4.2.26).
+    ExtendedCapability(Ieee80211ExtendedCapability),
     Other(u8, Vec<u8>),
 }
 
@@ -248,6 +254,7 @@ impl Ieee80211Element {
             Self::HtCapability(_) => ELEMENT_ID_HT_CAP,
             Self::VhtCapability(_) => ELEMENT_ID_VHT_CAP,
             Self::HeCapability(_) => ELEMENT_ID_EXTENSION,
+            Self::ExtendedCapability(_) => ELEMENT_ID_EXTENDED_CAPABILITY,
             Self::Other(id, _) => *id,
         }
     }
@@ -312,6 +319,9 @@ impl Ieee80211Element {
             ELEMENT_ID_VHT_CAP => {
                 Self::VhtCapability(Ieee80211ElementVhtCap::parse(body)?)
             }
+            ELEMENT_ID_EXTENDED_CAPABILITY => Self::ExtendedCapability(
+                Ieee80211ExtendedCapability::parse(body)?,
+            ),
             ELEMENT_ID_EXTENSION => match header.element_id_ext(body) {
                 Some(ELEMENT_ID_EXTENSION_HE_CAP) => Self::HeCapability(
                     Ieee80211ElementHeCap::parse(&body[1..])?,
@@ -365,6 +375,7 @@ impl Emitable for Ieee80211Element {
                 append_u8(out, ELEMENT_ID_EXTENSION_HE_CAP);
                 v.emit_nested(out)?
             }
+            Self::ExtendedCapability(v) => v.emit_nested(out)?,
             Self::Other(_, data) => append_bytes(out, data.as_slice()),
         }
         let length = out.len() - start - Ieee80211ElementBuffer::LEN;

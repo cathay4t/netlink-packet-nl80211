@@ -12,13 +12,13 @@ use crate::{
     Ieee80211ElementCountryEnvironment, Ieee80211ElementCountryTriplet,
     Ieee80211ElementHeCap, Ieee80211ElementHtCap, Ieee80211ElementOperating,
     Ieee80211ElementRsn, Ieee80211ElementRsnExt, Ieee80211ElementVhtCap,
-    Ieee80211Elements, Ieee80211HeMacCapInfo, Ieee80211HeMcsNssSupp,
-    Ieee80211HePhyCapInfo, Ieee80211HtAMpduPara, Ieee80211HtAselCaps,
-    Ieee80211HtCaps, Ieee80211HtExtendedCap, Ieee80211HtMcsInfo,
-    Ieee80211HtTransmitBeamformingCaps, Ieee80211HtTxParameter, Ieee80211Pmkid,
-    Ieee80211RateAndSelector, Ieee80211RsnCapabilities,
-    Ieee80211RsnExtCapabilities, Ieee80211VhtCapInfo, Ieee80211VhtMcsInfo,
-    Nl80211Ssid,
+    Ieee80211Elements, Ieee80211ExtendedCapability, Ieee80211HeMacCapInfo,
+    Ieee80211HeMcsNssSupp, Ieee80211HePhyCapInfo, Ieee80211HtAMpduPara,
+    Ieee80211HtAselCaps, Ieee80211HtCaps, Ieee80211HtExtendedCap,
+    Ieee80211HtMcsInfo, Ieee80211HtTransmitBeamformingCaps,
+    Ieee80211HtTxParameter, Ieee80211Pmkid, Ieee80211RateAndSelector,
+    Ieee80211RsnCapabilities, Ieee80211RsnExtCapabilities, Ieee80211VhtCapInfo,
+    Ieee80211VhtMcsInfo, Nl80211Ssid,
 };
 
 #[test]
@@ -320,7 +320,9 @@ fn test_sae_pmksa_caching_association_ies() {
             pmkids: vec![Ieee80211Pmkid(raw[24..40].try_into().unwrap())],
             group_mgmt_cipher: Some(Ieee80211CipherSuite::BipCmac128),
         }),
-        Ieee80211Element::Other(127, raw[46..56].to_vec()),
+        Ieee80211Element::ExtendedCapability(Ieee80211ExtendedCapability(
+            raw[46..56].to_vec(),
+        )),
         Ieee80211Element::Other(59, raw[58..81].to_vec()),
         Ieee80211Element::RsnExt(Ieee80211ElementRsnExt {
             capabilities: Ieee80211RsnExtCapabilities::SaeH2e,
@@ -402,7 +404,9 @@ fn test_ocv_ext_key_id_association_ies() {
             pmkids: Vec::new(),
             group_mgmt_cipher: Some(Ieee80211CipherSuite::BipCmac128),
         }),
-        Ieee80211Element::Other(127, raw[30..40].to_vec()),
+        Ieee80211Element::ExtendedCapability(Ieee80211ExtendedCapability(
+            raw[30..40].to_vec(),
+        )),
         Ieee80211Element::Other(59, raw[42..65].to_vec()),
     ]);
     assert_eq!(Ieee80211Elements::parse(&raw).unwrap(), expected);
@@ -530,7 +534,9 @@ fn test_psk_association_ht_he_ies() {
             Ieee80211HtTransmitBeamformingCaps::empty(),
             Ieee80211HtAselCaps::empty(),
         )),
-        Ieee80211Element::Other(127, raw[86..96].to_vec()),
+        Ieee80211Element::ExtendedCapability(Ieee80211ExtendedCapability(
+            raw[86..96].to_vec(),
+        )),
         Ieee80211Element::HeCapability(Ieee80211ElementHeCap::new(
             Ieee80211HeMacCapInfo([0x01, 0x78, 0xc8, 0x1a, 0x40, 0x00]),
             Ieee80211HePhyCapInfo([

@@ -9,8 +9,8 @@ use netlink_packet_core::{Emitable, EncodeErrorKind, Parseable};
 
 use crate::{
     Ieee80211AssocRespFrame, Ieee80211CapabilityInfo, Ieee80211Element,
-    Ieee80211Frame, Ieee80211FrameTypeMgmt, Ieee80211MgmtHeader,
-    Ieee80211RateAndSelector, Ieee80211StatusCode,
+    Ieee80211ExtendedCapability, Ieee80211Frame, Ieee80211FrameTypeMgmt,
+    Ieee80211MgmtHeader, Ieee80211RateAndSelector, Ieee80211StatusCode,
 };
 
 const AP: [u8; 6] = [0x02, 0x00, 0x00, 0x00, 0x00, 0x00];
@@ -61,7 +61,9 @@ fn test_parse_association_response() {
                 .collect(),
         ),
         Ieee80211Element::Other(50, raw[42..46].to_vec()),
-        Ieee80211Element::Other(127, raw[48..59].to_vec()),
+        Ieee80211Element::ExtendedCapability(Ieee80211ExtendedCapability(
+            raw[48..59].to_vec(),
+        )),
         Ieee80211Element::Other(90, raw[61..64].to_vec()),
     ];
     let parsed = Ieee80211AssocRespFrame::parse(&raw).unwrap();
@@ -148,7 +150,7 @@ fn test_parse_reassociation_response() {
             Ieee80211Element::Rsn(_),
             Ieee80211Element::MobilityDomain(_),
             Ieee80211Element::FastBssTransition(_),
-            Ieee80211Element::Other(127, _),
+            Ieee80211Element::ExtendedCapability(_),
             Ieee80211Element::Other(90, _),
         ]
     ));

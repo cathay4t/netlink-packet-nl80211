@@ -303,7 +303,9 @@ fn test_parse_ies() {
             group_mgmt_cipher: None,
         }),
         Ieee80211Element::Other(59, vec![81, 0]),
-        Ieee80211Element::Other(127, vec![4, 0, 0, 0, 0, 0, 0, 64]),
+        Ieee80211Element::ExtendedCapability(Ieee80211ExtendedCapability(
+            vec![4, 0, 0, 0, 0, 0, 0, 64],
+        )),
     ]);
 
     assert_eq!(expected, Ieee80211Elements::parse(&raw).unwrap());

@@ -19,10 +19,10 @@ use netlink_packet_generic::GenlHeader;
 
 use crate::{
     Ieee80211AkmSuite, Ieee80211CipherSuite, Ieee80211Element,
-    Ieee80211ElementRsn, Ieee80211Elements, Ieee80211RsnCapabilities,
-    Ieee80211StatusCode, Nl80211Attr, Nl80211AuthType, Nl80211Command,
-    Nl80211Message, Nl80211Ssid, Nl80211TimeoutReason, Nl80211UseMfp,
-    Nl80211WpaVersions,
+    Ieee80211ElementRsn, Ieee80211Elements, Ieee80211ExtendedCapability,
+    Ieee80211RsnCapabilities, Ieee80211StatusCode, Nl80211Attr,
+    Nl80211AuthType, Nl80211Command, Nl80211Message, Nl80211Ssid,
+    Nl80211TimeoutReason, Nl80211UseMfp, Nl80211WpaVersions,
 };
 
 // NL80211_ATTR_AUTH_TYPE = NL80211_AUTHTYPE_SAE (from CMD_AUTHENTICATE).
@@ -290,7 +290,9 @@ fn test_captured_ie_rsn() {
             pmkids: vec![],
             group_mgmt_cipher: Some(Ieee80211CipherSuite::BipCmac128),
         }),
-        Ieee80211Element::Other(127, vec![4, 0, 74, 2, 1, 64, 0, 64, 0, 1]),
+        Ieee80211Element::ExtendedCapability(Ieee80211ExtendedCapability(
+            vec![4, 0, 74, 2, 1, 64, 0, 64, 0, 1],
+        )),
         Ieee80211Element::Other(
             59,
             vec![
