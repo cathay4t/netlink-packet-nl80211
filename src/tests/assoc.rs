@@ -9,7 +9,8 @@ use netlink_packet_core::{Emitable, EncodeErrorKind, Parseable};
 
 use crate::{
     Ieee80211AssocRespFrame, Ieee80211CapabilityInfo, Ieee80211Element,
-    Ieee80211ExtendedCapability, Ieee80211Frame, Ieee80211FrameTypeMgmt,
+    Ieee80211ElementBssMaxIdlePeriod, Ieee80211ExtendedCapability,
+    Ieee80211Frame, Ieee80211FrameTypeMgmt, Ieee80211IdleOptions,
     Ieee80211MgmtHeader, Ieee80211RateAndSelector, Ieee80211StatusCode,
 };
 
@@ -68,7 +69,12 @@ fn test_parse_association_response() {
         Ieee80211Element::ExtendedCapability(Ieee80211ExtendedCapability(
             raw[48..59].to_vec(),
         )),
-        Ieee80211Element::Other(90, raw[61..64].to_vec()),
+        Ieee80211Element::BssMaxIdlePeriod(
+            Ieee80211ElementBssMaxIdlePeriod::new(
+                292,
+                Ieee80211IdleOptions::empty(),
+            ),
+        ),
     ];
     let parsed = Ieee80211AssocRespFrame::parse(&raw).unwrap();
     assert_eq!(parsed.elements_bytes().unwrap(), raw[30..]);
@@ -155,7 +161,7 @@ fn test_parse_reassociation_response() {
             Ieee80211Element::MobilityDomain(_),
             Ieee80211Element::FastBssTransition(_),
             Ieee80211Element::ExtendedCapability(_),
-            Ieee80211Element::Other(90, _),
+            Ieee80211Element::BssMaxIdlePeriod(_),
         ]
     ));
     assert_eq!(emit(&frame), raw);

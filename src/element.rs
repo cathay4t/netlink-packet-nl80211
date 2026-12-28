@@ -107,6 +107,9 @@ const ELEMENT_ID_NEIGHBOR_REPORT: u8 = 52;
 /// Element ID of the Supported Operating Classes element (IEEE 802.11-2024
 /// 9.4.2.52).
 const ELEMENT_ID_SUPPORTED_OPERATING_CLASSES: u8 = 59;
+/// Element ID of the BSS Max Idle Period element (IEEE 802.11-2024
+/// 9.4.2.77).
+const ELEMENT_ID_BSS_MAX_IDLE_PERIOD: u8 = 90;
 /// Element ID of the Mobility Domain element (IEEE 802.11-2024
 /// 9.4.2.45).
 pub(crate) const ELEMENT_ID_MDIE: u8 = 54;
@@ -235,6 +238,8 @@ pub enum Ieee80211Element {
     NeighborReport(Ieee80211ElementNeighborReport),
     /// Supported Operating Classes (IEEE 802.11-2024 9.4.2.52).
     SupportedOperatingClasses(Ieee80211ElementSupportedOperatingClasses),
+    /// BSS Max Idle Period (IEEE 802.11-2024 9.4.2.77).
+    BssMaxIdlePeriod(Ieee80211ElementBssMaxIdlePeriod),
     MobilityDomain(Ieee80211ElementMobilityDomain),
     FastBssTransition(Ieee80211ElementFastBssTransition),
     /// Extended RSN Capabilities (RSNXE), e.g. the SAE Hash-to-Element
@@ -265,6 +270,7 @@ impl Ieee80211Element {
             Self::SupportedOperatingClasses(_) => {
                 ELEMENT_ID_SUPPORTED_OPERATING_CLASSES
             }
+            Self::BssMaxIdlePeriod(_) => ELEMENT_ID_BSS_MAX_IDLE_PERIOD,
             Self::MobilityDomain(_) => ELEMENT_ID_MDIE,
             Self::FastBssTransition(_) => ELEMENT_ID_FTIE,
             Self::RsnExt(_) => ELEMENT_ID_RSN_EXT,
@@ -328,6 +334,9 @@ impl Ieee80211Element {
                     Ieee80211ElementSupportedOperatingClasses::parse(body)?,
                 )
             }
+            ELEMENT_ID_BSS_MAX_IDLE_PERIOD => Self::BssMaxIdlePeriod(
+                Ieee80211ElementBssMaxIdlePeriod::parse(body)?,
+            ),
             ELEMENT_ID_MDIE => Self::MobilityDomain(
                 Ieee80211ElementMobilityDomain::parse(body)?,
             ),
@@ -397,6 +406,7 @@ impl Emitable for Ieee80211Element {
             Self::Rsn(v) => v.emit_nested(out)?,
             Self::NeighborReport(v) => v.emit_nested(out)?,
             Self::SupportedOperatingClasses(v) => v.emit_nested(out)?,
+            Self::BssMaxIdlePeriod(v) => v.emit_nested(out)?,
             Self::MobilityDomain(v) => v.emit_nested(out)?,
             Self::FastBssTransition(v) => v.emit_nested(out)?,
             Self::RsnExt(v) => v.emit_nested(out)?,
@@ -589,6 +599,75 @@ impl Emitable for Ieee80211ElementSupportedOperatingClasses {
                 append_u8(out, duple[1].into());
             }
         }
+        Ok(())
+    }
+}
+
+/// Octets of the body of the BSS Max Idle Period element: the Max Idle
+/// Period and Idle Options fields.
+const BSS_MAX_IDLE_PERIOD_LEN: usize = 3;
+
+bitflags::bitflags! {
+    /// Idle Options field of the BSS Max Idle Period element (IEEE
+    /// 802.11-2024 `Figure 9-542`).
+    #[derive(Debug, Default, PartialEq, Eq, Clone, Copy)]
+    #[non_exhaustive]
+    pub struct Ieee80211IdleOptions: u8 {
+        /// The Protected Keep-Alive Required subfield: only a protected
+        /// frame indicates activity.
+        const ProtectedKeepAliveRequired = 1 << 0;
+        const _ = !0;
+    }
+}
+
+/// BSS Max Idle Period element (IEEE 802.11-2024 9.4.2.77): the time a
+/// non-AP STA can refrain from transmitting frames to the AP before the AP
+/// disassociates it due to inactivity.
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+#[non_exhaustive]
+pub struct Ieee80211ElementBssMaxIdlePeriod {
+    /// Max Idle Period field: the BSS max idle period in units of 1000 TUs
+    /// for a non-S1G STA, or the S1G Listen Interval encoded value.
+    pub max_idle_period: u16,
+    /// Idle Options field.
+    pub idle_options: Ieee80211IdleOptions,
+}
+
+impl Ieee80211ElementBssMaxIdlePeriod {
+    pub fn new(
+        max_idle_period: u16,
+        idle_options: Ieee80211IdleOptions,
+    ) -> Self {
+        Self {
+            max_idle_period,
+            idle_options,
+        }
+    }
+}
+
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T>
+    for Ieee80211ElementBssMaxIdlePeriod
+{
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let buf = buf.as_ref();
+        let [period0, period1, idle_options] =
+            <[u8; BSS_MAX_IDLE_PERIOD_LEN]>::try_from(buf).map_err(|_| {
+                DecodeError::from(format!(
+                    "Invalid BSS Max Idle Period element, expecting \
+                     {BSS_MAX_IDLE_PERIOD_LEN} octets, got {buf:?}"
+                ))
+            })?;
+        Ok(Self::new(
+            u16::from_le_bytes([period0, period1]),
+            Ieee80211IdleOptions::from_bits_retain(idle_options),
+        ))
+    }
+}
+
+impl Emitable for Ieee80211ElementBssMaxIdlePeriod {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        append_u16_le(out, self.max_idle_period);
+        append_u8(out, self.idle_options.bits());
         Ok(())
     }
 }

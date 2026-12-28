@@ -9,15 +9,16 @@ use crate::{
         ELEMENT_ID_RSN,
     },
     Ieee80211AkmSuite, Ieee80211CipherSuite, Ieee80211Element,
-    Ieee80211ElementCountryEnvironment, Ieee80211ElementCountryTriplet,
-    Ieee80211ElementHeCap, Ieee80211ElementHtCap, Ieee80211ElementOperating,
-    Ieee80211ElementRsn, Ieee80211ElementRsnExt,
-    Ieee80211ElementSupportedOperatingClasses, Ieee80211ElementVhtCap,
-    Ieee80211Elements, Ieee80211ExtendedCapability, Ieee80211HeMacCapInfo,
-    Ieee80211HeMcsNssSupp, Ieee80211HePhyCapInfo, Ieee80211HtAMpduPara,
-    Ieee80211HtAselCaps, Ieee80211HtCaps, Ieee80211HtExtendedCap,
-    Ieee80211HtMcsInfo, Ieee80211HtTransmitBeamformingCaps,
-    Ieee80211HtTxParameter, Ieee80211OperatingClass, Ieee80211Pmkid,
+    Ieee80211ElementBssMaxIdlePeriod, Ieee80211ElementCountryEnvironment,
+    Ieee80211ElementCountryTriplet, Ieee80211ElementHeCap,
+    Ieee80211ElementHtCap, Ieee80211ElementOperating, Ieee80211ElementRsn,
+    Ieee80211ElementRsnExt, Ieee80211ElementSupportedOperatingClasses,
+    Ieee80211ElementVhtCap, Ieee80211Elements, Ieee80211ExtendedCapability,
+    Ieee80211HeMacCapInfo, Ieee80211HeMcsNssSupp, Ieee80211HePhyCapInfo,
+    Ieee80211HtAMpduPara, Ieee80211HtAselCaps, Ieee80211HtCaps,
+    Ieee80211HtExtendedCap, Ieee80211HtMcsInfo,
+    Ieee80211HtTransmitBeamformingCaps, Ieee80211HtTxParameter,
+    Ieee80211IdleOptions, Ieee80211OperatingClass, Ieee80211Pmkid,
     Ieee80211RateAndSelector, Ieee80211RsnCapabilities,
     Ieee80211RsnExtCapabilities, Ieee80211VhtCapInfo, Ieee80211VhtMcsInfo,
     Nl80211Ssid,
@@ -99,6 +100,20 @@ fn channel() {
     let mut buffer = Vec::new();
     val.emit(&mut buffer).unwrap();
     assert_eq!(<Ieee80211Element>::parse(&buffer).unwrap(), val,);
+}
+
+#[test]
+fn bss_max_idle_period() {
+    let val = Ieee80211Element::BssMaxIdlePeriod(
+        Ieee80211ElementBssMaxIdlePeriod::new(
+            300,
+            Ieee80211IdleOptions::ProtectedKeepAliveRequired,
+        ),
+    );
+    let mut buffer = Vec::new();
+    val.emit(&mut buffer).unwrap();
+    assert_eq!(buffer, vec![90, 3, 0x2c, 0x01, 0x01]);
+    assert_eq!(Ieee80211Element::parse(&buffer).unwrap(), val);
 }
 
 // Country elements of hostapd 2.12 with `ieee80211d=1`, captured on an
