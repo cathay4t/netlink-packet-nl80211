@@ -302,7 +302,16 @@ fn test_parse_ies() {
             pmkids: vec![],
             group_mgmt_cipher: None,
         }),
-        Ieee80211Element::Other(59, vec![81, 0]),
+        Ieee80211Element::SupportedOperatingClasses(
+            Ieee80211ElementSupportedOperatingClasses {
+                current_operating_class: Ieee80211OperatingClass::Global2_4GHz(
+                    81,
+                ),
+                operating_classes: vec![],
+                current_operating_class_extension: None,
+                operating_class_duples: Some(vec![]),
+            },
+        ),
         Ieee80211Element::ExtendedCapability(Ieee80211ExtendedCapability(
             vec![4, 0, 0, 0, 0, 0, 0, 64],
         )),

@@ -11,15 +11,36 @@ use crate::{
     Ieee80211AkmSuite, Ieee80211CipherSuite, Ieee80211Element,
     Ieee80211ElementCountryEnvironment, Ieee80211ElementCountryTriplet,
     Ieee80211ElementHeCap, Ieee80211ElementHtCap, Ieee80211ElementOperating,
-    Ieee80211ElementRsn, Ieee80211ElementRsnExt, Ieee80211ElementVhtCap,
+    Ieee80211ElementRsn, Ieee80211ElementRsnExt,
+    Ieee80211ElementSupportedOperatingClasses, Ieee80211ElementVhtCap,
     Ieee80211Elements, Ieee80211ExtendedCapability, Ieee80211HeMacCapInfo,
     Ieee80211HeMcsNssSupp, Ieee80211HePhyCapInfo, Ieee80211HtAMpduPara,
     Ieee80211HtAselCaps, Ieee80211HtCaps, Ieee80211HtExtendedCap,
     Ieee80211HtMcsInfo, Ieee80211HtTransmitBeamformingCaps,
-    Ieee80211HtTxParameter, Ieee80211Pmkid, Ieee80211RateAndSelector,
-    Ieee80211RsnCapabilities, Ieee80211RsnExtCapabilities, Ieee80211VhtCapInfo,
-    Ieee80211VhtMcsInfo, Nl80211Ssid,
+    Ieee80211HtTxParameter, Ieee80211OperatingClass, Ieee80211Pmkid,
+    Ieee80211RateAndSelector, Ieee80211RsnCapabilities,
+    Ieee80211RsnExtCapabilities, Ieee80211VhtCapInfo, Ieee80211VhtMcsInfo,
+    Nl80211Ssid,
 };
+
+fn captured_supported_operating_classes() -> Ieee80211Element {
+    Ieee80211Element::SupportedOperatingClasses(
+        Ieee80211ElementSupportedOperatingClasses {
+            current_operating_class: Ieee80211OperatingClass::Global2_4GHz(81),
+            operating_classes: [
+                81, 82, 83, 84, 115, 116, 117, 118, 119, 120, 121, 122, 123,
+                124, 125, 126, 127, 128, 129,
+            ]
+            .map(Ieee80211OperatingClass::from)
+            .to_vec(),
+            current_operating_class_extension: None,
+            operating_class_duples: Some(vec![[
+                Ieee80211OperatingClass::Global5GHz(130),
+                Ieee80211OperatingClass::Global5GHz(128),
+            ]]),
+        },
+    )
+}
 
 #[test]
 fn ssid() {
@@ -288,6 +309,57 @@ fn test_element_parse_truncated() {
     assert!(<Ieee80211Element>::parse(&buf).is_ok());
 }
 
+// The Supported Operating Classes element of the captured FullMAC
+// NL80211_CMD_CONNECT request in `tests/connect.rs`: element ID 59, length
+// 3, current operating class 81 and the 1-octet operating classes 81 and 82,
+// with no optional delimiter sequences.
+#[test]
+fn test_supported_operating_classes_without_delimiters() {
+    let raw = vec![0x3b, 0x03, 0x51, 0x51, 0x52];
+    let element = Ieee80211Element::parse(&raw).unwrap();
+    assert_eq!(
+        element,
+        Ieee80211Element::SupportedOperatingClasses(
+            Ieee80211ElementSupportedOperatingClasses::new(
+                Ieee80211OperatingClass::Global2_4GHz(81),
+                vec![
+                    Ieee80211OperatingClass::Global2_4GHz(81),
+                    Ieee80211OperatingClass::Global2_4GHz(82),
+                ],
+            ),
+        )
+    );
+    let mut buffer = Vec::new();
+    element.emit(&mut buffer).unwrap();
+    assert_eq!(buffer, raw);
+}
+
+#[test]
+fn test_supported_operating_classes_extension_round_trip() {
+    let element = Ieee80211Element::SupportedOperatingClasses(
+        Ieee80211ElementSupportedOperatingClasses {
+            current_operating_class: Ieee80211OperatingClass::Global5GHz(130),
+            operating_classes: vec![Ieee80211OperatingClass::Global2_4GHz(81)],
+            current_operating_class_extension: Some(vec![
+                Ieee80211OperatingClass::Global5GHz(128),
+            ]),
+            operating_class_duples: Some(vec![]),
+        },
+    );
+    let mut buffer = Vec::new();
+    element.emit(&mut buffer).unwrap();
+    assert_eq!(buffer, vec![0x3b, 0x05, 130, 81, 130, 128, 0]);
+    assert_eq!(Ieee80211Element::parse(&buffer).unwrap(), element);
+}
+
+#[test]
+fn test_supported_operating_classes_invalid_body() {
+    // The Current Operating Class field is mandatory.
+    assert!(Ieee80211Element::parse(&[0x3b, 0x00]).is_err());
+    // A duple sequence always holds 2-octet entries.
+    assert!(Ieee80211Element::parse(&[0x3b, 0x03, 81, 0, 130]).is_err());
+}
+
 // The NL80211_ATTR_IE of the NL80211_CMD_ASSOCIATE request of a WPA3-SAE
 // station reconnecting with PMKSA caching, captured on an `nlmon` interface
 // while hostapd 2.12 and wpa_supplicant 2.12 ran on mac80211_hwsim radios of
@@ -323,7 +395,7 @@ fn test_sae_pmksa_caching_association_ies() {
         Ieee80211Element::ExtendedCapability(Ieee80211ExtendedCapability(
             raw[46..56].to_vec(),
         )),
-        Ieee80211Element::Other(59, raw[58..81].to_vec()),
+        captured_supported_operating_classes(),
         Ieee80211Element::RsnExt(Ieee80211ElementRsnExt {
             capabilities: Ieee80211RsnExtCapabilities::SaeH2e,
         }),
@@ -407,7 +479,7 @@ fn test_ocv_ext_key_id_association_ies() {
         Ieee80211Element::ExtendedCapability(Ieee80211ExtendedCapability(
             raw[30..40].to_vec(),
         )),
-        Ieee80211Element::Other(59, raw[42..65].to_vec()),
+        captured_supported_operating_classes(),
     ]);
     assert_eq!(Ieee80211Elements::parse(&raw).unwrap(), expected);
     let mut buffer = Vec::new();
@@ -556,7 +628,7 @@ fn test_psk_association_ht_he_ies() {
         // EHT Capabilities
         Ieee80211Element::Other(ELEMENT_ID_EXTENSION, raw[122..139].to_vec()),
         Ieee80211Element::Other(70, raw[141..146].to_vec()),
-        Ieee80211Element::Other(59, raw[148..171].to_vec()),
+        captured_supported_operating_classes(),
         Ieee80211Element::Vendor(raw[173..180].to_vec()),
     ]);
     assert_eq!(Ieee80211Elements::parse(&raw).unwrap(), expected);

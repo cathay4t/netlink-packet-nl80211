@@ -19,7 +19,8 @@ use netlink_packet_generic::GenlHeader;
 
 use crate::{
     Ieee80211AkmSuite, Ieee80211CipherSuite, Ieee80211Element,
-    Ieee80211ElementRsn, Ieee80211Elements, Ieee80211ExtendedCapability,
+    Ieee80211ElementRsn, Ieee80211ElementSupportedOperatingClasses,
+    Ieee80211Elements, Ieee80211ExtendedCapability, Ieee80211OperatingClass,
     Ieee80211RsnCapabilities, Ieee80211StatusCode, Nl80211Attr,
     Nl80211AuthType, Nl80211Command, Nl80211Message, Nl80211Ssid,
     Nl80211TimeoutReason, Nl80211UseMfp, Nl80211WpaVersions,
@@ -293,12 +294,23 @@ fn test_captured_ie_rsn() {
         Ieee80211Element::ExtendedCapability(Ieee80211ExtendedCapability(
             vec![4, 0, 74, 2, 1, 64, 0, 64, 0, 1],
         )),
-        Ieee80211Element::Other(
-            59,
-            vec![
-                81, 81, 82, 83, 84, 115, 116, 117, 118, 119, 120, 121, 122,
-                123, 124, 125, 126, 127, 128, 129, 0, 130, 128,
-            ],
+        Ieee80211Element::SupportedOperatingClasses(
+            Ieee80211ElementSupportedOperatingClasses {
+                current_operating_class: Ieee80211OperatingClass::Global2_4GHz(
+                    81,
+                ),
+                operating_classes: [
+                    81, 82, 83, 84, 115, 116, 117, 118, 119, 120, 121, 122,
+                    123, 124, 125, 126, 127, 128, 129,
+                ]
+                .map(Ieee80211OperatingClass::from)
+                .to_vec(),
+                current_operating_class_extension: None,
+                operating_class_duples: Some(vec![[
+                    Ieee80211OperatingClass::Global5GHz(130),
+                    Ieee80211OperatingClass::Global5GHz(128),
+                ]]),
+            },
         ),
     ]);
     assert_eq!(expected, Ieee80211Elements::parse(&raw).unwrap());

@@ -14,7 +14,7 @@ use crate::{
     Ieee80211ElementFastBssTransition, Ieee80211ElementHeCap,
     Ieee80211ElementHtCap, Ieee80211ElementMobilityDomain,
     Ieee80211ElementNeighborReport, Ieee80211ElementVhtCap,
-    Ieee80211ExtendedCapability, Nl80211Ssid,
+    Ieee80211ExtendedCapability, Ieee80211OperatingClass, Nl80211Ssid,
 };
 
 /// [Ieee80211Elements] Vec
@@ -101,6 +101,9 @@ const ELEMENT_ID_EXTENDED_CAPABILITY: u8 = 127;
 pub(crate) const ELEMENT_ID_RSN: u8 = 48;
 /// Element ID of the Neighbor Report element (IEEE 802.11-2024 9.4.2.35).
 const ELEMENT_ID_NEIGHBOR_REPORT: u8 = 52;
+/// Element ID of the Supported Operating Classes element (IEEE 802.11-2024
+/// 9.4.2.52).
+const ELEMENT_ID_SUPPORTED_OPERATING_CLASSES: u8 = 59;
 /// Element ID of the Mobility Domain element (IEEE 802.11-2024
 /// 9.4.2.45).
 pub(crate) const ELEMENT_ID_MDIE: u8 = 54;
@@ -223,6 +226,8 @@ pub enum Ieee80211Element {
     HtCapability(Ieee80211ElementHtCap),
     Rsn(Ieee80211ElementRsn),
     NeighborReport(Ieee80211ElementNeighborReport),
+    /// Supported Operating Classes (IEEE 802.11-2024 9.4.2.52).
+    SupportedOperatingClasses(Ieee80211ElementSupportedOperatingClasses),
     MobilityDomain(Ieee80211ElementMobilityDomain),
     FastBssTransition(Ieee80211ElementFastBssTransition),
     /// Extended RSN Capabilities (RSNXE), e.g. the SAE Hash-to-Element
@@ -247,6 +252,9 @@ impl Ieee80211Element {
             Self::Country(_) => ELEMENT_ID_COUNTRY,
             Self::Rsn(_) => ELEMENT_ID_RSN,
             Self::NeighborReport(_) => ELEMENT_ID_NEIGHBOR_REPORT,
+            Self::SupportedOperatingClasses(_) => {
+                ELEMENT_ID_SUPPORTED_OPERATING_CLASSES
+            }
             Self::MobilityDomain(_) => ELEMENT_ID_MDIE,
             Self::FastBssTransition(_) => ELEMENT_ID_FTIE,
             Self::RsnExt(_) => ELEMENT_ID_RSN_EXT,
@@ -298,6 +306,11 @@ impl Ieee80211Element {
             ELEMENT_ID_NEIGHBOR_REPORT => Self::NeighborReport(
                 Ieee80211ElementNeighborReport::parse(body)?,
             ),
+            ELEMENT_ID_SUPPORTED_OPERATING_CLASSES => {
+                Self::SupportedOperatingClasses(
+                    Ieee80211ElementSupportedOperatingClasses::parse(body)?,
+                )
+            }
             ELEMENT_ID_MDIE => Self::MobilityDomain(
                 Ieee80211ElementMobilityDomain::parse(body)?,
             ),
@@ -365,6 +378,7 @@ impl Emitable for Ieee80211Element {
             Self::Country(v) => v.emit_nested(out)?,
             Self::Rsn(v) => v.emit_nested(out)?,
             Self::NeighborReport(v) => v.emit_nested(out)?,
+            Self::SupportedOperatingClasses(v) => v.emit_nested(out)?,
             Self::MobilityDomain(v) => v.emit_nested(out)?,
             Self::FastBssTransition(v) => v.emit_nested(out)?,
             Self::RsnExt(v) => v.emit_nested(out)?,
@@ -390,6 +404,174 @@ impl Emitable for Ieee80211Element {
             start + offset_of!(Ieee80211ElementBuffer, length),
             &[length],
         )
+    }
+}
+
+/// OneHundredAndThirty Delimiter that starts the Current Operating Class
+/// Extension Sequence (IEEE 802.11-2024 9.4.2.52).
+const OPERATING_CLASS_EXTENSION_DELIMITER: u8 = 130;
+/// Zero Delimiter that starts the Operating Class Duple Sequence (IEEE
+/// 802.11-2024 9.4.2.52).
+const OPERATING_CLASS_DUPLE_DELIMITER: u8 = 0;
+
+/// Supported Operating Classes element (IEEE 802.11-2024 9.4.2.52).
+///
+/// The Current Operating Class field, the Operating Classes field and the
+/// optional Current Operating Class Extension Sequence and Operating Class
+/// Duple Sequence are kept separately. An `Option` that is `Some` preserves
+/// the delimiter of the optional sequence even when its value list is empty.
+#[derive(Debug, PartialEq, Eq, Clone)]
+#[non_exhaustive]
+pub struct Ieee80211ElementSupportedOperatingClasses {
+    /// Current Operating Class field: the operating class in use for
+    /// transmission and reception. Its full value is this class followed by
+    /// [`Self::current_operating_class_extension`] when that field is set.
+    pub current_operating_class: Ieee80211OperatingClass,
+    /// Operating Classes field: the 1-octet operating classes in descending
+    /// order of preference.
+    pub operating_classes: Vec<Ieee80211OperatingClass>,
+    /// Current Operating Class Extension field: the Operating Class octets
+    /// after the OneHundredAndThirty Delimiter, with the 80+ behavior limit
+    /// octets followed by the one without it. `None` when the sequence is
+    /// absent.
+    pub current_operating_class_extension: Option<Vec<Ieee80211OperatingClass>>,
+    /// Operating Class Duple List: the 2-octet operating classes after the
+    /// Zero Delimiter. Each pair is an Operating Class octet with the 80+
+    /// behavior limit followed by one without it. `None` when the sequence
+    /// is absent.
+    pub operating_class_duples: Option<Vec<[Ieee80211OperatingClass; 2]>>,
+}
+
+impl Ieee80211ElementSupportedOperatingClasses {
+    /// A Supported Operating Classes element without the optional extension
+    /// and duple sequences.
+    pub fn new(
+        current_operating_class: Ieee80211OperatingClass,
+        operating_classes: Vec<Ieee80211OperatingClass>,
+    ) -> Self {
+        Self {
+            current_operating_class,
+            operating_classes,
+            current_operating_class_extension: None,
+            operating_class_duples: None,
+        }
+    }
+}
+
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T>
+    for Ieee80211ElementSupportedOperatingClasses
+{
+    /// Parse the body of a Supported Operating Classes element.
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let buf = buf.as_ref();
+        let (&current, mut rest) = buf.split_first().ok_or_else(|| {
+            DecodeError::from(format!(
+                "Invalid Supported Operating Classes element, expecting at \
+                 least 1 octet, got {buf:?}"
+            ))
+        })?;
+        let mut operating_classes = Vec::new();
+        let mut current_operating_class_extension = None;
+        let mut operating_class_duples = None;
+        while let Some((&class, tail)) = rest.split_first() {
+            rest = tail;
+            match class {
+                OPERATING_CLASS_EXTENSION_DELIMITER => {
+                    let mut extension = Vec::new();
+                    while let Some((&class, tail)) = rest.split_first() {
+                        rest = tail;
+                        if class == OPERATING_CLASS_DUPLE_DELIMITER {
+                            operating_class_duples =
+                                Some(parse_operating_class_duples(rest)?);
+                            break;
+                        }
+                        extension.push(class.into());
+                    }
+                    current_operating_class_extension = Some(extension);
+                    break;
+                }
+                OPERATING_CLASS_DUPLE_DELIMITER => {
+                    operating_class_duples =
+                        Some(parse_operating_class_duples(rest)?);
+                    break;
+                }
+                _ => operating_classes.push(class.into()),
+            }
+        }
+        Ok(Self {
+            current_operating_class: current.into(),
+            operating_classes,
+            current_operating_class_extension,
+            operating_class_duples,
+        })
+    }
+}
+
+fn parse_operating_class_duples(
+    buf: &[u8],
+) -> Result<Vec<[Ieee80211OperatingClass; 2]>, DecodeError> {
+    if buf.len() % 2 != 0 {
+        return Err(format!(
+            "Invalid Operating Class Duple List length, expecting an even \
+             number of octets, got {buf:?}"
+        )
+        .into());
+    }
+    Ok(buf
+        .chunks_exact(2)
+        .map(|pair| [pair[0].into(), pair[1].into()])
+        .collect())
+}
+
+impl Emitable for Ieee80211ElementSupportedOperatingClasses {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        let is_delimiter = |class: &Ieee80211OperatingClass| {
+            let class = u8::from(*class);
+            class == OPERATING_CLASS_EXTENSION_DELIMITER
+                || class == OPERATING_CLASS_DUPLE_DELIMITER
+        };
+        if self.operating_classes.iter().any(is_delimiter) {
+            return Err(EncodeError::new(
+                EncodeErrorKind::InvalidValue,
+                format!(
+                    "Operating Classes field contains a delimiter octet: \
+                     {self:?}"
+                ),
+            ));
+        }
+        if self.current_operating_class_extension.as_ref().is_some_and(
+            |extension| {
+                extension.iter().any(|class| {
+                    u8::from(*class) == OPERATING_CLASS_DUPLE_DELIMITER
+                })
+            },
+        ) {
+            return Err(EncodeError::new(
+                EncodeErrorKind::InvalidValue,
+                format!(
+                    "Current Operating Class Extension field contains the \
+                     Zero Delimiter octet: {self:?}"
+                ),
+            ));
+        }
+        append_u8(out, self.current_operating_class.into());
+        for class in &self.operating_classes {
+            append_u8(out, (*class).into());
+        }
+        if let Some(extension) = &self.current_operating_class_extension {
+            append_u8(out, OPERATING_CLASS_EXTENSION_DELIMITER);
+            for class in extension {
+                append_u8(out, (*class).into());
+            }
+        }
+        if let Some(duples) = &self.operating_class_duples {
+            append_u8(out, OPERATING_CLASS_DUPLE_DELIMITER);
+            for duple in duples {
+                append_u8(out, duple[0].into());
+                append_u8(out, duple[1].into());
+            }
+        }
+        Ok(())
     }
 }
 
