@@ -1,6 +1,39 @@
 # Changelog
 
+## [1.0.0-rc5] - 2026-12-28
+### Breaking changes
+- N/A
+
+### New features
+
+- Model `NL80211_CMD_ASSOC_MLO_RECONF` as
+  `Nl80211Command::AssocMloReconf`, along with
+  `NL80211_ATTR_MLO_RECONF_REM_LINKS` and
+  `NL80211_ATTR_EXT_MLD_CAPA_AND_OPS` as
+  `Nl80211Attr::MloReconfRemLinks` and
+  `Nl80211Attr::ExtMldCapaAndOps`, so callers can parse and emit MLO link
+  reconfiguration requests and events. (`15eb95c`)
+- Parse and emit the Extended Capabilities information element as
+  `Ieee80211Element::ExtendedCapability` and the Extended Supported Rates
+  and BSS Membership Selectors information element as
+  `Ieee80211Element::ExtendedSupportedRatesAndSelectors`. (`b950387`,
+  `97da97f`)
+- Model the Supported Operating Classes information element as
+  `Ieee80211Element::SupportedOperatingClasses`, preserving its optional
+  extension and duple delimiter sequences. (`8f43578`)
+- Model the BSS Max Idle Period information element as
+  `Ieee80211Element::BssMaxIdlePeriod`, with
+  `Ieee80211IdleOptions` for its Idle Options field. (`06c8585`)
+
+### Bug fixes
+- N/A
+
 ## [1.0.0-rc4] - 2026-12-20
+### Breaking changes
+- N/A
+
+### New features
+- N/A
 
 ### Bug fixes
 
@@ -11,6 +44,8 @@
   were previously parsed as `Ieee80211EapolFrame::Other`. (`0c2648d`)
 
 ## [1.0.0-rc3] - 2026-12-18
+### Breaking changes
+- N/A
 
 ### New features
 
