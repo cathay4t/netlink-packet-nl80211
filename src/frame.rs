@@ -5,6 +5,7 @@ mod assoc;
 mod auth;
 mod capability;
 mod deauth;
+mod disassoc;
 mod header;
 
 use netlink_packet_core::{
@@ -35,6 +36,7 @@ pub use self::{
     },
     capability::Ieee80211CapabilityInfo,
     deauth::Ieee80211DeauthFrame,
+    disassoc::Ieee80211DisassocFrame,
     header::{Ieee80211FrameControlFlags, Ieee80211MgmtHeader},
 };
 use crate::{
@@ -100,6 +102,8 @@ pub enum Ieee80211Frame {
     Auth(Ieee80211AuthFrame),
     /// Deauthentication management frame.
     Deauth(Ieee80211DeauthFrame),
+    /// Disassociation management frame.
+    Disassoc(Ieee80211DisassocFrame),
     /// Action management frame.
     Action(Ieee80211ActionFrame),
     /// Any other management frame, with its raw body kept.
@@ -113,6 +117,7 @@ impl Ieee80211Frame {
             Self::AssocResp(frame) => &frame.header,
             Self::Auth(frame) => frame.header(),
             Self::Deauth(frame) => &frame.header,
+            Self::Disassoc(frame) => &frame.header,
             Self::Action(frame) => frame.header(),
             Self::Other(frame) => &frame.header,
         }
@@ -127,6 +132,7 @@ impl Ieee80211Frame {
     pub fn reason_code(&self) -> Option<Ieee80211ReasonCode> {
         let frame = match self {
             Self::Deauth(frame) => return Some(frame.reason_code),
+            Self::Disassoc(frame) => return Some(frame.reason_code),
             Self::Other(frame) => frame,
             _ => return None,
         };
@@ -166,6 +172,9 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211Frame {
             Ieee80211FrameTypeMgmt::Deauth => {
                 Ieee80211DeauthFrame::parse(data).ok().map(Self::Deauth)
             }
+            Ieee80211FrameTypeMgmt::Disassoc => {
+                Ieee80211DisassocFrame::parse(data).ok().map(Self::Disassoc)
+            }
             Ieee80211FrameTypeMgmt::Action => {
                 Ieee80211ActionFrame::parse(data).ok().map(Self::Action)
             }
@@ -183,6 +192,7 @@ impl Emitable for Ieee80211Frame {
             Self::AssocResp(frame) => frame.emit_nested(out),
             Self::Auth(frame) => frame.emit_nested(out),
             Self::Deauth(frame) => frame.emit_nested(out),
+            Self::Disassoc(frame) => frame.emit_nested(out),
             Self::Action(frame) => frame.emit_nested(out),
             Self::Other(frame) => frame.emit_nested(out),
         }

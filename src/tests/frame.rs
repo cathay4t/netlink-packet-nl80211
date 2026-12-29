@@ -8,7 +8,7 @@ use netlink_packet_core::{Emitable, EncodeErrorKind, Parseable};
 
 use crate::{
     Ieee80211ActionFrame, Ieee80211AssocRespFrame, Ieee80211AuthFrame,
-    Ieee80211Frame, Ieee80211FrameControlFlags, Ieee80211FrameOther,
+    Ieee80211DisassocFrame, Ieee80211Frame, Ieee80211FrameControlFlags,
     Ieee80211FrameType, Ieee80211FrameTypeCtl, Ieee80211FrameTypeMgmt,
     Ieee80211MgmtHeader, Ieee80211ReasonCode,
 };
@@ -77,14 +77,17 @@ fn test_parse_deauthentication_frame() {
 fn test_disassoc_reason_code() {
     let header =
         Ieee80211MgmtHeader::new(Ieee80211FrameTypeMgmt::Disassoc, AP, STA, AP);
-    let frame = Ieee80211Frame::Other(Ieee80211FrameOther::new(
+    let frame = Ieee80211Frame::Disassoc(Ieee80211DisassocFrame::new(
         header,
-        vec![0x02, 0x00],
+        Ieee80211ReasonCode::PrevAuthNotValid,
     ));
     assert_eq!(
         frame.reason_code(),
         Some(Ieee80211ReasonCode::PrevAuthNotValid)
     );
+    let mut buf = Vec::new();
+    frame.emit(&mut buf).unwrap();
+    assert_eq!(Ieee80211Frame::parse(&buf).unwrap(), frame);
 }
 
 // The Association Response tested in assoc.rs. Cut short of the end of its
