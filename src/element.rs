@@ -96,6 +96,8 @@ const ELEMENT_ID_CHANNEL: u8 = 3;
 /// element (IEEE 802.11-2024 9.4.2.11).
 const ELEMENT_ID_EXTENDED_SUPPORTED_RATES: u8 = 50;
 const ELEMENT_ID_COUNTRY: u8 = 7;
+/// Element ID of the ERP element (IEEE 802.11-2024 9.4.2.10).
+const ELEMENT_ID_ERP: u8 = 42;
 const ELEMENT_ID_HT_CAP: u8 = 45;
 /// Element ID of the Extended Capabilities element (IEEE 802.11-2020
 /// 9.4.2.26).
@@ -232,6 +234,8 @@ pub enum Ieee80211Element {
     ExtendedSupportedRatesAndSelectors(Vec<Ieee80211RateAndSelector>),
     /// Allow channel number identification for STAs.
     Channel(u8),
+    /// ERP element (IEEE 802.11-2024 9.4.2.10).
+    Erp(Ieee80211ElementErp),
     Country(Ieee80211ElementCountry),
     HtCapability(Ieee80211ElementHtCap),
     Rsn(Ieee80211ElementRsn),
@@ -264,6 +268,7 @@ impl Ieee80211Element {
                 ELEMENT_ID_EXTENDED_SUPPORTED_RATES
             }
             Self::Channel(_) => ELEMENT_ID_CHANNEL,
+            Self::Erp(_) => ELEMENT_ID_ERP,
             Self::Country(_) => ELEMENT_ID_COUNTRY,
             Self::Rsn(_) => ELEMENT_ID_RSN,
             Self::NeighborReport(_) => ELEMENT_ID_NEIGHBOR_REPORT,
@@ -322,6 +327,7 @@ impl Ieee80211Element {
             ELEMENT_ID_CHANNEL => Self::Channel(
                 parse_u8(body).context("Invalid DSSS(channel) element")?,
             ),
+            ELEMENT_ID_ERP => Self::Erp(Ieee80211ElementErp::parse(body)?),
             ELEMENT_ID_COUNTRY => {
                 Self::Country(Ieee80211ElementCountry::parse(body)?)
             }
@@ -402,6 +408,7 @@ impl Emitable for Ieee80211Element {
                 }
             }
             Self::Channel(v) => append_u8(out, *v),
+            Self::Erp(v) => v.emit_nested(out)?,
             Self::Country(v) => v.emit_nested(out)?,
             Self::Rsn(v) => v.emit_nested(out)?,
             Self::NeighborReport(v) => v.emit_nested(out)?,
@@ -761,6 +768,58 @@ impl From<Ieee80211RateAndSelector> for u8 {
             }
             Ieee80211RateAndSelector::Rate(r) => r,
         }
+    }
+}
+
+bitflags::bitflags! {
+    /// ERP Parameters field of the ERP element (IEEE 802.11-2024 `Figure
+    /// 9-232`).
+    #[derive(Debug, Default, PartialEq, Eq, Clone, Copy)]
+    #[non_exhaustive]
+    pub struct Ieee80211ErpParameters: u8 {
+        /// NonERP_Present (B0): a non-ERP STA is present in the BSS.
+        const NonErpPresent = 1 << 0;
+        /// Use_Protection (B1): ERP protection is required.
+        const UseProtection = 1 << 1;
+        /// Barker_Preamble_Mode (B2): 0 selects short preambles, 1 long
+        /// preambles.
+        const BarkerPreambleMode = 1 << 2;
+        const _ = !0;
+    }
+}
+
+/// ERP element (IEEE 802.11-2024 9.4.2.10).
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+#[non_exhaustive]
+pub struct Ieee80211ElementErp {
+    /// ERP Parameters field.
+    pub parameters: Ieee80211ErpParameters,
+}
+
+impl Ieee80211ElementErp {
+    pub fn new(parameters: Ieee80211ErpParameters) -> Self {
+        Self { parameters }
+    }
+}
+
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211ElementErp {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let buf = buf.as_ref();
+        let [parameters] = <[u8; 1]>::try_from(buf).map_err(|_| {
+            DecodeError::from(format!(
+                "Invalid ERP element, expecting 1 octet, got {buf:?}"
+            ))
+        })?;
+        Ok(Self::new(Ieee80211ErpParameters::from_bits_retain(
+            parameters,
+        )))
+    }
+}
+
+impl Emitable for Ieee80211ElementErp {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        append_u8(out, self.parameters.bits());
+        Ok(())
     }
 }
 

@@ -289,7 +289,9 @@ fn test_parse_ies() {
             Ieee80211RateAndSelector::Rate(36),
         ]),
         Ieee80211Element::Channel(1),
-        Ieee80211Element::Other(42, vec![4]),
+        Ieee80211Element::Erp(Ieee80211ElementErp::new(
+            Ieee80211ErpParameters::BarkerPreambleMode,
+        )),
         Ieee80211Element::ExtendedSupportedRatesAndSelectors(
             [48, 72, 96, 108]
                 .map(Ieee80211RateAndSelector::Rate)
