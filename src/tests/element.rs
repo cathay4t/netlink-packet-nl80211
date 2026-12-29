@@ -11,7 +11,8 @@ use crate::{
     Ieee80211AkmSuite, Ieee80211CipherSuite, Ieee80211Element,
     Ieee80211ElementBssMaxIdlePeriod, Ieee80211ElementCountryEnvironment,
     Ieee80211ElementCountryTriplet, Ieee80211ElementHeCap,
-    Ieee80211ElementHtCap, Ieee80211ElementOperating, Ieee80211ElementRsn,
+    Ieee80211ElementHtCap, Ieee80211ElementOperating,
+    Ieee80211ElementPowerCapability, Ieee80211ElementRsn,
     Ieee80211ElementRsnExt, Ieee80211ElementSupportedOperatingClasses,
     Ieee80211ElementVhtCap, Ieee80211Elements, Ieee80211ExtendedCapability,
     Ieee80211HeMacCapInfo, Ieee80211HeMcsNssSupp, Ieee80211HePhyCapInfo,
@@ -592,7 +593,9 @@ fn test_psk_association_ht_he_ies() {
                 .map(Ieee80211RateAndSelector::Rate)
                 .to_vec(),
         ),
-        Ieee80211Element::Other(33, raw[32..34].to_vec()),
+        Ieee80211Element::PowerCapability(
+            Ieee80211ElementPowerCapability::new(0, 20),
+        ),
         Ieee80211Element::Rsn(Ieee80211ElementRsn {
             version: 1,
             group_cipher: Some(Ieee80211CipherSuite::Ccmp128),

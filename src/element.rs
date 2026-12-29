@@ -96,6 +96,8 @@ const ELEMENT_ID_CHANNEL: u8 = 3;
 /// element (IEEE 802.11-2024 9.4.2.11).
 const ELEMENT_ID_EXTENDED_SUPPORTED_RATES: u8 = 50;
 const ELEMENT_ID_COUNTRY: u8 = 7;
+/// Element ID of the Power Capability element (IEEE 802.11-2024 9.4.2.13).
+const ELEMENT_ID_POWER_CAPABILITY: u8 = 33;
 /// Element ID of the ERP element (IEEE 802.11-2024 9.4.2.10).
 const ELEMENT_ID_ERP: u8 = 42;
 const ELEMENT_ID_HT_CAP: u8 = 45;
@@ -234,6 +236,8 @@ pub enum Ieee80211Element {
     ExtendedSupportedRatesAndSelectors(Vec<Ieee80211RateAndSelector>),
     /// Allow channel number identification for STAs.
     Channel(u8),
+    /// Power Capability element (IEEE 802.11-2024 9.4.2.13).
+    PowerCapability(Ieee80211ElementPowerCapability),
     /// ERP element (IEEE 802.11-2024 9.4.2.10).
     Erp(Ieee80211ElementErp),
     Country(Ieee80211ElementCountry),
@@ -268,6 +272,7 @@ impl Ieee80211Element {
                 ELEMENT_ID_EXTENDED_SUPPORTED_RATES
             }
             Self::Channel(_) => ELEMENT_ID_CHANNEL,
+            Self::PowerCapability(_) => ELEMENT_ID_POWER_CAPABILITY,
             Self::Erp(_) => ELEMENT_ID_ERP,
             Self::Country(_) => ELEMENT_ID_COUNTRY,
             Self::Rsn(_) => ELEMENT_ID_RSN,
@@ -326,6 +331,9 @@ impl Ieee80211Element {
             }
             ELEMENT_ID_CHANNEL => Self::Channel(
                 parse_u8(body).context("Invalid DSSS(channel) element")?,
+            ),
+            ELEMENT_ID_POWER_CAPABILITY => Self::PowerCapability(
+                Ieee80211ElementPowerCapability::parse(body)?,
             ),
             ELEMENT_ID_ERP => Self::Erp(Ieee80211ElementErp::parse(body)?),
             ELEMENT_ID_COUNTRY => {
@@ -408,6 +416,7 @@ impl Emitable for Ieee80211Element {
                 }
             }
             Self::Channel(v) => append_u8(out, *v),
+            Self::PowerCapability(v) => v.emit_nested(out)?,
             Self::Erp(v) => v.emit_nested(out)?,
             Self::Country(v) => v.emit_nested(out)?,
             Self::Rsn(v) => v.emit_nested(out)?,
@@ -768,6 +777,50 @@ impl From<Ieee80211RateAndSelector> for u8 {
             }
             Ieee80211RateAndSelector::Rate(r) => r,
         }
+    }
+}
+
+/// Power Capability element (IEEE 802.11-2024 9.4.2.13).
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+#[non_exhaustive]
+pub struct Ieee80211ElementPowerCapability {
+    /// Minimum Transmit Power Capability field, in dBm (2s complement).
+    pub minimum_transmit_power: i8,
+    /// Maximum Transmit Power Capability field, in dBm (2s complement).
+    pub maximum_transmit_power: i8,
+}
+
+impl Ieee80211ElementPowerCapability {
+    pub fn new(minimum_transmit_power: i8, maximum_transmit_power: i8) -> Self {
+        Self {
+            minimum_transmit_power,
+            maximum_transmit_power,
+        }
+    }
+}
+
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211ElementPowerCapability {
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let buf = buf.as_ref();
+        let [minimum_transmit_power, maximum_transmit_power] =
+            <[u8; 2]>::try_from(buf).map_err(|_| {
+                DecodeError::from(format!(
+                    "Invalid Power Capability element, expecting 2 octets, \
+                     got {buf:?}"
+                ))
+            })?;
+        Ok(Self::new(
+            minimum_transmit_power as i8,
+            maximum_transmit_power as i8,
+        ))
+    }
+}
+
+impl Emitable for Ieee80211ElementPowerCapability {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        append_u8(out, self.minimum_transmit_power as u8);
+        append_u8(out, self.maximum_transmit_power as u8);
+        Ok(())
     }
 }
 
