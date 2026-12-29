@@ -9,14 +9,58 @@ use netlink_packet_core::{Emitable, Parseable};
 
 use crate::{
     Ieee80211ApReachability, Ieee80211BssTerminationDuration,
-    Ieee80211BssidInfo, Ieee80211Element, Ieee80211ElementNeighborReport,
-    Ieee80211Elements, Ieee80211NeighborReportSubelement,
+    Ieee80211BssidInfo, Ieee80211CivicLocationType, Ieee80211Element,
+    Ieee80211ElementMeasurementReport, Ieee80211ElementNeighborReport,
+    Ieee80211Elements, Ieee80211LciMeasurementReport,
+    Ieee80211LocationCivicMeasurementReport, Ieee80211MeasurementReportField,
+    Ieee80211MeasurementReportMode, Ieee80211MeasurementSubelement,
+    Ieee80211MeasurementType, Ieee80211NeighborReportSubelement,
     Ieee80211NeighborReportTsf, Ieee80211OperatingClass, Ieee80211PhyType,
     Ieee80211WideBandwidthChannel, Ieee80211WideBandwidthChannelWidth,
 };
 
-/// Subelement ID of the Measurement Report subelement.
-const MEASUREMENT_REPORT: u8 = 39;
+fn measurement_reports() -> (
+    Ieee80211NeighborReportSubelement,
+    Ieee80211NeighborReportSubelement,
+) {
+    let lci = Ieee80211NeighborReportSubelement::MeasurementReport(
+        Ieee80211ElementMeasurementReport::new(
+            1,
+            Ieee80211MeasurementReportMode::empty(),
+            Ieee80211MeasurementType::Lci,
+            Ieee80211MeasurementReportField::Lci(
+                Ieee80211LciMeasurementReport::new(
+                    Some([
+                        0x12, 0x98, 0xc0, 0xb5, 0x12, 0x92, 0x66, 0x66, 0xf6,
+                        0xc2, 0xf1, 0x00, 0x1c, 0x00, 0x00, 0x41,
+                    ]),
+                    vec![Ieee80211MeasurementSubelement::new(
+                        4,
+                        vec![0x00, 0x00, 0xc0, 0x00, 0x12],
+                    )],
+                ),
+            ),
+        ),
+    );
+    let civic = Ieee80211NeighborReportSubelement::MeasurementReport(
+        Ieee80211ElementMeasurementReport::new(
+            2,
+            Ieee80211MeasurementReportMode::empty(),
+            Ieee80211MeasurementType::LocationCivic,
+            Ieee80211MeasurementReportField::LocationCivic(
+                Ieee80211LocationCivicMeasurementReport::new(
+                    Ieee80211CivicLocationType::IetfRfc4776,
+                    vec![
+                        0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99,
+                        0x00, 0x99, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22,
+                        0x11, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff,
+                    ],
+                ),
+            ),
+        ),
+    );
+    (lci, civic)
+}
 
 fn emit(value: &impl Emitable) -> Vec<u8> {
     let mut buf = Vec::new();
@@ -83,15 +127,10 @@ fn test_parse_neighbor_report_response_elements() {
                 0,
             ),
         ),
-        Ieee80211NeighborReportSubelement::Other(
-            MEASUREMENT_REPORT,
-            raw[35..63].to_vec(),
-        ),
-        Ieee80211NeighborReportSubelement::Other(
-            MEASUREMENT_REPORT,
-            raw[65..94].to_vec(),
-        ),
     ];
+    let (lci, civic) = measurement_reports();
+    neighbor.subelements.push(lci.clone());
+    neighbor.subelements.push(civic.clone());
     let mut own = Ieee80211ElementNeighborReport::new(
         [0x02, 0x00, 0x00, 0x00, 0x00, 0x00],
         reachable(
@@ -105,23 +144,16 @@ fn test_parse_neighbor_report_response_elements() {
         36,
         Ieee80211PhyType::Ht,
     );
-    own.subelements = vec![
-        Ieee80211NeighborReportSubelement::WideBandwidthChannel(
+    own.subelements =
+        vec![Ieee80211NeighborReportSubelement::WideBandwidthChannel(
             Ieee80211WideBandwidthChannel::new(
                 Ieee80211WideBandwidthChannelWidth::Mhz20,
                 36,
                 0,
             ),
-        ),
-        Ieee80211NeighborReportSubelement::Other(
-            MEASUREMENT_REPORT,
-            raw[116..144].to_vec(),
-        ),
-        Ieee80211NeighborReportSubelement::Other(
-            MEASUREMENT_REPORT,
-            raw[146..175].to_vec(),
-        ),
-    ];
+        )];
+    own.subelements.push(lci);
+    own.subelements.push(civic);
     assert_eq!(neighbor.candidate_preference(), Some(128));
     assert_eq!(own.candidate_preference(), None);
 

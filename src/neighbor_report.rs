@@ -16,7 +16,8 @@ use zerocopy::{
 
 use crate::{
     bytes::append_u16_le, element::Ieee80211ElementBuffer, mac::ETH_ALEN,
-    Ieee80211Element, Ieee80211OperatingClass,
+    Ieee80211Element, Ieee80211ElementMeasurementReport,
+    Ieee80211OperatingClass,
 };
 
 /// AP Reachability subfield of the BSSID Information field.
@@ -47,6 +48,7 @@ const SUBELEMENT_CONDENSED_COUNTRY_STRING: u8 = 2;
 const SUBELEMENT_BSS_TRANSITION_CANDIDATE_PREFERENCE: u8 = 3;
 pub(crate) const SUBELEMENT_BSS_TERMINATION_DURATION: u8 = 4;
 const SUBELEMENT_WIDE_BANDWIDTH_CHANNEL: u8 = 6;
+const SUBELEMENT_MEASUREMENT_REPORT: u8 = 39;
 
 const CHANNEL_WIDTH_20: u8 = 0;
 const CHANNEL_WIDTH_40: u8 = 1;
@@ -381,6 +383,8 @@ pub enum Ieee80211NeighborReportSubelement {
     BssTerminationDuration(Ieee80211BssTerminationDuration),
     /// Wide Bandwidth Channel subelement.
     WideBandwidthChannel(Ieee80211WideBandwidthChannel),
+    /// Measurement Report subelement.
+    MeasurementReport(Ieee80211ElementMeasurementReport),
     /// A subelement not listed above, or one whose length does not match
     /// its format: the Subelement ID and the Data field.
     Other(u8, Vec<u8>),
@@ -411,6 +415,11 @@ impl Ieee80211NeighborReportSubelement {
                     .ok()
                     .map(Self::WideBandwidthChannel)
             }
+            SUBELEMENT_MEASUREMENT_REPORT => {
+                Ieee80211ElementMeasurementReport::parse(data)
+                    .ok()
+                    .map(Self::MeasurementReport)
+            }
             _ => None,
         };
         subelement.unwrap_or_else(|| Self::Other(id, data.to_vec()))
@@ -438,6 +447,7 @@ impl Ieee80211NeighborReportSubelement {
                 SUBELEMENT_BSS_TERMINATION_DURATION
             }
             Self::WideBandwidthChannel(_) => SUBELEMENT_WIDE_BANDWIDTH_CHANNEL,
+            Self::MeasurementReport(_) => SUBELEMENT_MEASUREMENT_REPORT,
             Self::Other(id, _) => *id,
         }
     }
@@ -465,6 +475,7 @@ impl Emitable for Ieee80211NeighborReportSubelement {
             Self::BssTransitionCandidatePreference(v) => append_u8(out, *v),
             Self::BssTerminationDuration(v) => v.emit_nested(out)?,
             Self::WideBandwidthChannel(v) => v.emit_nested(out)?,
+            Self::MeasurementReport(v) => v.emit_nested(out)?,
             Self::Other(_, data) => append_bytes(out, data),
         }
         let length = out.len() - start - Ieee80211ElementBuffer::LEN;

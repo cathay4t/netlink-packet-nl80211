@@ -12,7 +12,8 @@ use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 use crate::{
     bytes::{append_u16_le, parse_u16_le},
     Ieee80211ElementFastBssTransition, Ieee80211ElementHeCap,
-    Ieee80211ElementHtCap, Ieee80211ElementMobilityDomain,
+    Ieee80211ElementHtCap, Ieee80211ElementMeasurementReport,
+    Ieee80211ElementMeasurementRequest, Ieee80211ElementMobilityDomain,
     Ieee80211ElementNeighborReport, Ieee80211ElementVhtCap,
     Ieee80211ExtendedCapability, Ieee80211OperatingClass, Nl80211Ssid,
 };
@@ -109,6 +110,12 @@ const ELEMENT_ID_RM_ENABLED_CAPABILITIES: u8 = 70;
 const ELEMENT_ID_EXTENDED_CAPABILITY: u8 = 127;
 /// Element ID of the RSNE (IEEE 802.11-2020 9.4.2.25).
 pub(crate) const ELEMENT_ID_RSN: u8 = 48;
+/// Element ID of the Measurement Request element (IEEE 802.11-2024
+/// 9.4.2.19).
+const ELEMENT_ID_MEASUREMENT_REQUEST: u8 = 38;
+/// Element ID of the Measurement Report element (IEEE 802.11-2024
+/// 9.4.2.20).
+const ELEMENT_ID_MEASUREMENT_REPORT: u8 = 39;
 /// Element ID of the Neighbor Report element (IEEE 802.11-2024 9.4.2.35).
 const ELEMENT_ID_NEIGHBOR_REPORT: u8 = 52;
 /// Element ID of the Supported Operating Classes element (IEEE 802.11-2024
@@ -248,6 +255,8 @@ pub enum Ieee80211Element {
     /// RM Enabled Capabilities element (IEEE 802.11-2024 9.4.2.43).
     RmEnabledCapabilities(Ieee80211ElementRmEnabledCapabilities),
     Rsn(Ieee80211ElementRsn),
+    MeasurementRequest(Ieee80211ElementMeasurementRequest),
+    MeasurementReport(Ieee80211ElementMeasurementReport),
     NeighborReport(Ieee80211ElementNeighborReport),
     /// Supported Operating Classes (IEEE 802.11-2024 9.4.2.52).
     SupportedOperatingClasses(Ieee80211ElementSupportedOperatingClasses),
@@ -294,6 +303,8 @@ impl Ieee80211Element {
             Self::RmEnabledCapabilities(_) => {
                 ELEMENT_ID_RM_ENABLED_CAPABILITIES
             }
+            Self::MeasurementRequest(_) => ELEMENT_ID_MEASUREMENT_REQUEST,
+            Self::MeasurementReport(_) => ELEMENT_ID_MEASUREMENT_REPORT,
             Self::VhtCapability(_) => ELEMENT_ID_VHT_CAP,
             Self::HeCapability(_) => ELEMENT_ID_EXTENSION,
             Self::ExtendedCapability(_) => ELEMENT_ID_EXTENDED_CAPABILITY,
@@ -351,6 +362,12 @@ impl Ieee80211Element {
                 Ieee80211ElementRmEnabledCapabilities::parse(body)?,
             ),
             ELEMENT_ID_RSN => Self::Rsn(Ieee80211ElementRsn::parse(body)?),
+            ELEMENT_ID_MEASUREMENT_REQUEST => Self::MeasurementRequest(
+                Ieee80211ElementMeasurementRequest::parse(body)?,
+            ),
+            ELEMENT_ID_MEASUREMENT_REPORT => Self::MeasurementReport(
+                Ieee80211ElementMeasurementReport::parse(body)?,
+            ),
             ELEMENT_ID_NEIGHBOR_REPORT => Self::NeighborReport(
                 Ieee80211ElementNeighborReport::parse(body)?,
             ),
@@ -431,6 +448,8 @@ impl Emitable for Ieee80211Element {
             Self::Erp(v) => v.emit_nested(out)?,
             Self::Country(v) => v.emit_nested(out)?,
             Self::Rsn(v) => v.emit_nested(out)?,
+            Self::MeasurementRequest(v) => v.emit_nested(out)?,
+            Self::MeasurementReport(v) => v.emit_nested(out)?,
             Self::NeighborReport(v) => v.emit_nested(out)?,
             Self::SupportedOperatingClasses(v) => v.emit_nested(out)?,
             Self::BssMaxIdlePeriod(v) => v.emit_nested(out)?,

@@ -29,6 +29,7 @@ mod ft;
 mod iface;
 mod key;
 mod mac;
+mod measurement;
 mod message;
 mod mlo;
 mod neighbor_report;
@@ -117,6 +118,17 @@ pub use self::{
         Nl80211IfaceLimitAttr, Nl80211Iftype,
     },
     key::{Nl80211KeyAttr, Nl80211KeyDefaultType, Nl80211KeyType},
+    measurement::{
+        Ieee80211CivicLocationType, Ieee80211ElementMeasurementReport,
+        Ieee80211ElementMeasurementRequest, Ieee80211LciMeasurementReport,
+        Ieee80211LciMeasurementRequest,
+        Ieee80211LocationCivicMeasurementReport,
+        Ieee80211LocationCivicMeasurementRequest,
+        Ieee80211LocationServiceIntervalUnits, Ieee80211LocationSubject,
+        Ieee80211MeasurementReportField, Ieee80211MeasurementReportMode,
+        Ieee80211MeasurementRequestField, Ieee80211MeasurementRequestMode,
+        Ieee80211MeasurementSubelement, Ieee80211MeasurementType,
+    },
     message::Nl80211Message,
     mlo::Nl80211MloLink,
     neighbor_report::{

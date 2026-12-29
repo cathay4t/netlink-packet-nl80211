@@ -10,7 +10,12 @@ use netlink_packet_core::{Emitable, Parseable};
 
 use crate::{
     Ieee80211ActionFrame, Ieee80211ActionFrameNeighborReportRequest,
-    Ieee80211ActionFrameNeighborReportResponse, Ieee80211Element,
+    Ieee80211ActionFrameNeighborReportResponse, Ieee80211CivicLocationType,
+    Ieee80211Element, Ieee80211ElementMeasurementRequest,
+    Ieee80211LciMeasurementRequest, Ieee80211LocationCivicMeasurementRequest,
+    Ieee80211LocationServiceIntervalUnits, Ieee80211LocationSubject,
+    Ieee80211MeasurementRequestField, Ieee80211MeasurementRequestMode,
+    Ieee80211MeasurementSubelement, Ieee80211MeasurementType,
     Ieee80211NeighborReportRequest, Nl80211Ssid,
 };
 
@@ -60,16 +65,39 @@ fn test_parse_neighbor_report_request_ssid_lci_civic() {
         Ieee80211Element::Ssid(Nl80211Ssid::from("nlcap-wnm")),
         // Measurement Token 1, Measurement Type LCI (8), Location Subject
         // Remote (1) and a Maximum Age subelement of 0xffff.
-        Ieee80211Element::Other(
-            38,
-            vec![0x01, 0x00, 0x08, 0x01, 0x04, 0x02, 0xff, 0xff],
+        Ieee80211Element::MeasurementRequest(
+            Ieee80211ElementMeasurementRequest::new(
+                1,
+                Ieee80211MeasurementRequestMode::empty(),
+                Ieee80211MeasurementType::Lci,
+                Ieee80211MeasurementRequestField::Lci(
+                    Ieee80211LciMeasurementRequest::new(
+                        Ieee80211LocationSubject::Remote,
+                        vec![Ieee80211MeasurementSubelement::new(
+                            4,
+                            vec![0xff, 0xff],
+                        )],
+                    ),
+                ),
+            ),
         ),
         // Measurement Token 2, Measurement Type Location Civic (11),
         // Location Subject Remote (1), Civic Location Type IETF RFC 4776
         // (0) and a Location Service Interval of 0 seconds: one report.
-        Ieee80211Element::Other(
-            38,
-            vec![0x02, 0x00, 0x0b, 0x01, 0x00, 0x00, 0x00, 0x00],
+        Ieee80211Element::MeasurementRequest(
+            Ieee80211ElementMeasurementRequest::new(
+                2,
+                Ieee80211MeasurementRequestMode::empty(),
+                Ieee80211MeasurementType::LocationCivic,
+                Ieee80211MeasurementRequestField::LocationCivic(
+                    Ieee80211LocationCivicMeasurementRequest::new(
+                        Ieee80211LocationSubject::Remote,
+                        Ieee80211CivicLocationType::IetfRfc4776,
+                        Ieee80211LocationServiceIntervalUnits::Seconds,
+                        0,
+                    ),
+                ),
+            ),
         ),
     ];
     let parsed = Ieee80211ActionFrame::parse(&raw).unwrap();
