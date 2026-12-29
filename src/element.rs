@@ -969,8 +969,11 @@ pub enum Ieee80211ElementCountryEnvironment {
     Outdoor,
     IndoorAndOutdoor,
     Noncountry,
-    /// Any other value, such as the number of the Annex E operating class
-    /// table in use: 4 for the global operating classes of Table E-4.
+    /// The Operating Class table number currently in use from Annex E,
+    /// 1 for Table E-1 through 6 for Table E-6 (4 is the global operating
+    /// classes of Table E-4, used in the 6 GHz band).
+    OperatingClassTable(u8),
+    /// Any other value.
     Other(u8),
 }
 
@@ -981,6 +984,7 @@ impl From<Ieee80211ElementCountryEnvironment> for u8 {
             Ieee80211ElementCountryEnvironment::Indoor => b'I',
             Ieee80211ElementCountryEnvironment::Outdoor => b'O',
             Ieee80211ElementCountryEnvironment::Noncountry => b'X',
+            Ieee80211ElementCountryEnvironment::OperatingClassTable(d) => d,
             Ieee80211ElementCountryEnvironment::Other(d) => d,
         }
     }
@@ -993,6 +997,7 @@ impl From<u8> for Ieee80211ElementCountryEnvironment {
             b'I' => Self::Indoor,
             b'O' => Self::Outdoor,
             b'X' => Self::Noncountry,
+            1..=6 => Self::OperatingClassTable(d),
             _ => Self::Other(d),
         }
     }

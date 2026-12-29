@@ -172,7 +172,7 @@ fn country_operating_captured() {
     ];
     let val = Ieee80211Element::Country(Ieee80211ElementCountry::new(
         *b"DE",
-        Ieee80211ElementCountryEnvironment::Other(4),
+        Ieee80211ElementCountryEnvironment::OperatingClassTable(4),
         vec![
             Ieee80211ElementCountryTriplet::Operating(
                 Ieee80211ElementOperating {
