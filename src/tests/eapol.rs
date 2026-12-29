@@ -10,8 +10,8 @@ use netlink_packet_core::{Emitable, Parseable, ParseableParametrized};
 use crate::{
     Ieee80211EapolEapFrame, Ieee80211EapolFrame,
     Ieee80211EapolKeyDescriptorVersion, Ieee80211EapolKeyFrame,
-    Ieee80211EapolKeyInfoFlags, Ieee80211Element, Ieee80211KeyData,
-    Ieee80211KeyDataElement,
+    Ieee80211EapolKeyInfoFlags, Ieee80211EapolLogoffFrame, Ieee80211Element,
+    Ieee80211KeyData, Ieee80211KeyDataElement,
 };
 
 fn emit(frame: &impl Emitable) -> Vec<u8> {
@@ -379,7 +379,12 @@ fn test_parse_eapol_eap_response_identity() {
 fn test_parse_eapol_logoff() {
     let raw = vec![0x01, 0x02, 0x00, 0x00];
     let frame = Ieee80211EapolFrame::parse(&raw).unwrap();
-    assert_eq!(frame, Ieee80211EapolFrame::Other(raw.clone()));
+    assert_eq!(
+        frame,
+        Ieee80211EapolFrame::Logoff(Ieee80211EapolLogoffFrame {
+            protocol_version: 1,
+        })
+    );
     assert_eq!(emit(&frame), raw);
     assert!(Ieee80211EapolFrame::parse(&raw[..3]).is_err());
 }

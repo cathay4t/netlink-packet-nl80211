@@ -12,6 +12,8 @@ use zerocopy::{
 pub(super) const EAPOL_PROTOCOL_VERSION_2: u8 = 2;
 /// Packet Type of an EAPOL-EAP PDU.
 pub(super) const EAPOL_PACKET_TYPE_EAP: u8 = 0;
+/// Packet Type of an EAPOL-Logoff PDU.
+pub(super) const EAPOL_PACKET_TYPE_LOGOFF: u8 = 2;
 /// Packet Type of an EAPOL-Key PDU.
 pub(super) const EAPOL_PACKET_TYPE_KEY: u8 = 3;
 

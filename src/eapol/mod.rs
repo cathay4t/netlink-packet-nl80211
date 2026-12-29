@@ -6,6 +6,7 @@ mod eap;
 mod header;
 mod kde;
 mod key;
+mod logoff;
 mod main;
 
 pub(crate) use self::kde::{check_key_id, KEY_ID_MASK};
@@ -19,5 +20,6 @@ pub use self::{
         Ieee80211EapolKeyDescriptorVersion, Ieee80211EapolKeyFrame,
         Ieee80211EapolKeyInfoFlags,
     },
+    logoff::Ieee80211EapolLogoffFrame,
     main::Ieee80211EapolFrame,
 };
