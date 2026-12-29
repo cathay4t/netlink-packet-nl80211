@@ -108,6 +108,8 @@ impl From<Ieee80211Elements> for Vec<Ieee80211Element> {
 const ELEMENT_ID_SSID: u8 = 0;
 const ELEMENT_ID_SUPPORTED_RATES: u8 = 1;
 const ELEMENT_ID_CHANNEL: u8 = 3;
+/// Element ID of the IBSS Parameter Set element (IEEE 802.11-2024 9.4.2.6).
+const ELEMENT_ID_IBSS_PARAMETER_SET: u8 = 6;
 /// Element ID of the Extended Supported Rates and BSS Membership Selectors
 /// element (IEEE 802.11-2024 9.4.2.11).
 const ELEMENT_ID_EXTENDED_SUPPORTED_RATES: u8 = 50;
@@ -120,6 +122,9 @@ const ELEMENT_ID_HT_CAP: u8 = 45;
 /// Element ID of the RM Enabled Capabilities element (IEEE 802.11-2024
 /// 9.4.2.43).
 const ELEMENT_ID_RM_ENABLED_CAPABILITIES: u8 = 70;
+/// Element ID of the 20/40 BSS Intolerant Channel Report element (IEEE
+/// 802.11-2024 9.4.2.56).
+const ELEMENT_ID_BSS_INTOLERANT_CHANNEL_REPORT: u8 = 73;
 /// Element ID of the Extended Capabilities element (IEEE 802.11-2020
 /// 9.4.2.26).
 const ELEMENT_ID_EXTENDED_CAPABILITY: u8 = 127;
@@ -262,6 +267,8 @@ pub enum Ieee80211Element {
     ExtendedSupportedRatesAndSelectors(Vec<Ieee80211RateAndSelector>),
     /// Allow channel number identification for STAs.
     Channel(u8),
+    /// IBSS Parameter Set element (IEEE 802.11-2024 9.4.2.6).
+    IbssParameterSet(Ieee80211ElementIbssParameterSet),
     /// Power Capability element (IEEE 802.11-2024 9.4.2.13).
     PowerCapability(Ieee80211ElementPowerCapability),
     /// ERP element (IEEE 802.11-2024 9.4.2.10).
@@ -270,6 +277,9 @@ pub enum Ieee80211Element {
     HtCapability(Ieee80211ElementHtCap),
     /// RM Enabled Capabilities element (IEEE 802.11-2024 9.4.2.43).
     RmEnabledCapabilities(Ieee80211ElementRmEnabledCapabilities),
+    /// 20/40 BSS Intolerant Channel Report element (IEEE 802.11-2024
+    /// 9.4.2.56).
+    BssIntolerantChannelReport(Ieee80211ElementBssIntolerantChannelReport),
     Rsn(Ieee80211ElementRsn),
     MeasurementRequest(Ieee80211ElementMeasurementRequest),
     MeasurementReport(Ieee80211ElementMeasurementReport),
@@ -304,6 +314,7 @@ impl Ieee80211Element {
                 ELEMENT_ID_EXTENDED_SUPPORTED_RATES
             }
             Self::Channel(_) => ELEMENT_ID_CHANNEL,
+            Self::IbssParameterSet(_) => ELEMENT_ID_IBSS_PARAMETER_SET,
             Self::PowerCapability(_) => ELEMENT_ID_POWER_CAPABILITY,
             Self::Erp(_) => ELEMENT_ID_ERP,
             Self::Country(_) => ELEMENT_ID_COUNTRY,
@@ -320,6 +331,9 @@ impl Ieee80211Element {
             Self::HtCapability(_) => ELEMENT_ID_HT_CAP,
             Self::RmEnabledCapabilities(_) => {
                 ELEMENT_ID_RM_ENABLED_CAPABILITIES
+            }
+            Self::BssIntolerantChannelReport(_) => {
+                ELEMENT_ID_BSS_INTOLERANT_CHANNEL_REPORT
             }
             Self::MeasurementRequest(_) => ELEMENT_ID_MEASUREMENT_REQUEST,
             Self::MeasurementReport(_) => ELEMENT_ID_MEASUREMENT_REPORT,
@@ -383,6 +397,9 @@ impl Ieee80211Element {
             ELEMENT_ID_CHANNEL => Self::Channel(
                 parse_u8(body).context("Invalid DSSS(channel) element")?,
             ),
+            ELEMENT_ID_IBSS_PARAMETER_SET => Self::IbssParameterSet(
+                Ieee80211ElementIbssParameterSet::parse(body)?,
+            ),
             ELEMENT_ID_POWER_CAPABILITY => Self::PowerCapability(
                 Ieee80211ElementPowerCapability::parse(body)?,
             ),
@@ -393,6 +410,11 @@ impl Ieee80211Element {
             ELEMENT_ID_RM_ENABLED_CAPABILITIES => Self::RmEnabledCapabilities(
                 Ieee80211ElementRmEnabledCapabilities::parse(body)?,
             ),
+            ELEMENT_ID_BSS_INTOLERANT_CHANNEL_REPORT => {
+                Self::BssIntolerantChannelReport(
+                    Ieee80211ElementBssIntolerantChannelReport::parse(body)?,
+                )
+            }
             ELEMENT_ID_RSN => Self::Rsn(Ieee80211ElementRsn::parse(body)?),
             ELEMENT_ID_MEASUREMENT_REQUEST => Self::MeasurementRequest(
                 Ieee80211ElementMeasurementRequest::parse(body)?,
@@ -482,6 +504,7 @@ impl Emitable for Ieee80211Element {
                 }
             }
             Self::Channel(v) => append_u8(out, *v),
+            Self::IbssParameterSet(v) => v.emit_nested(out)?,
             Self::PowerCapability(v) => v.emit_nested(out)?,
             Self::Erp(v) => v.emit_nested(out)?,
             Self::Country(v) => v.emit_nested(out)?,
@@ -497,6 +520,7 @@ impl Emitable for Ieee80211Element {
             Self::Vendor(v) => append_bytes(out, v.as_slice()),
             Self::HtCapability(v) => v.emit_nested(out)?,
             Self::RmEnabledCapabilities(v) => v.emit_nested(out)?,
+            Self::BssIntolerantChannelReport(v) => v.emit_nested(out)?,
             Self::VhtCapability(v) => v.emit_nested(out)?,
             Self::HeCapability(v) => {
                 append_u8(out, ELEMENT_ID_EXTENSION_HE_CAP);
@@ -850,6 +874,88 @@ impl From<Ieee80211RateAndSelector> for u8 {
             }
             Ieee80211RateAndSelector::Rate(r) => r,
         }
+    }
+}
+
+/// IBSS Parameter Set element (IEEE 802.11-2024 9.4.2.6).
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+#[non_exhaustive]
+pub struct Ieee80211ElementIbssParameterSet {
+    /// ATIM Window field, in TUs.
+    pub atim_window: u16,
+}
+
+impl Ieee80211ElementIbssParameterSet {
+    pub fn new(atim_window: u16) -> Self {
+        Self { atim_window }
+    }
+}
+
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T>
+    for Ieee80211ElementIbssParameterSet
+{
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let buf = buf.as_ref();
+        let [atim0, atim1] = <[u8; 2]>::try_from(buf).map_err(|_| {
+            DecodeError::from(format!(
+                "Invalid IBSS Parameter Set element, expecting 2 octets, got \
+                 {buf:?}"
+            ))
+        })?;
+        Ok(Self::new(u16::from_le_bytes([atim0, atim1])))
+    }
+}
+
+impl Emitable for Ieee80211ElementIbssParameterSet {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        append_u16_le(out, self.atim_window);
+        Ok(())
+    }
+}
+
+/// 20/40 BSS Intolerant Channel Report element (IEEE 802.11-2024 9.4.2.56).
+#[derive(Debug, PartialEq, Eq, Clone)]
+#[non_exhaustive]
+pub struct Ieee80211ElementBssIntolerantChannelReport {
+    /// Operating Class field of the Channel List field.
+    pub operating_class: Ieee80211OperatingClass,
+    /// Channel List field.
+    pub channels: Vec<u8>,
+}
+
+impl Ieee80211ElementBssIntolerantChannelReport {
+    pub fn new(
+        operating_class: Ieee80211OperatingClass,
+        channels: Vec<u8>,
+    ) -> Self {
+        Self {
+            operating_class,
+            channels,
+        }
+    }
+}
+
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T>
+    for Ieee80211ElementBssIntolerantChannelReport
+{
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let buf = buf.as_ref();
+        let (&operating_class, channels) =
+            buf.split_first().ok_or_else(|| {
+                DecodeError::from(format!(
+                    "Invalid 20/40 BSS Intolerant Channel Report element: \
+                     missing Operating Class field: {buf:?}"
+                ))
+            })?;
+        Ok(Self::new(operating_class.into(), channels.to_vec()))
+    }
+}
+
+impl Emitable for Ieee80211ElementBssIntolerantChannelReport {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        append_u8(out, self.operating_class.into());
+        append_bytes(out, &self.channels);
+        Ok(())
     }
 }
 

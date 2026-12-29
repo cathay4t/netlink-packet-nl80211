@@ -10,19 +10,21 @@ use crate::{
     },
     Ieee80211AkmSuite, Ieee80211CipherSuite, Ieee80211EhtMacCapInfo,
     Ieee80211EhtMcsNssSupp, Ieee80211EhtMcsNssSuppBw, Ieee80211EhtPhyCapInfo,
-    Ieee80211EhtPpeThres, Ieee80211Element, Ieee80211ElementBssMaxIdlePeriod,
-    Ieee80211ElementCountryEnvironment, Ieee80211ElementCountryTriplet,
-    Ieee80211ElementEhtCap, Ieee80211ElementHeCap, Ieee80211ElementHtCap,
-    Ieee80211ElementOperating, Ieee80211ElementPowerCapability,
-    Ieee80211ElementRmEnabledCapabilities, Ieee80211ElementRsn,
-    Ieee80211ElementRsnExt, Ieee80211ElementSupportedOperatingClasses,
-    Ieee80211ElementVhtCap, Ieee80211Elements, Ieee80211ExtendedCapability,
-    Ieee80211HeMacCapInfo, Ieee80211HeMcsNssSupp, Ieee80211HePhyCapInfo,
-    Ieee80211HtAMpduPara, Ieee80211HtAselCaps, Ieee80211HtCaps,
-    Ieee80211HtExtendedCap, Ieee80211HtMcsInfo,
-    Ieee80211HtTransmitBeamformingCaps, Ieee80211HtTxParameter,
-    Ieee80211IdleOptions, Ieee80211OperatingClass, Ieee80211Pmkid,
-    Ieee80211RateAndSelector, Ieee80211RmEnabledCapabilities,
+    Ieee80211EhtPpeThres, Ieee80211Element,
+    Ieee80211ElementBssIntolerantChannelReport,
+    Ieee80211ElementBssMaxIdlePeriod, Ieee80211ElementCountryEnvironment,
+    Ieee80211ElementCountryTriplet, Ieee80211ElementEhtCap,
+    Ieee80211ElementHeCap, Ieee80211ElementHtCap,
+    Ieee80211ElementIbssParameterSet, Ieee80211ElementOperating,
+    Ieee80211ElementPowerCapability, Ieee80211ElementRmEnabledCapabilities,
+    Ieee80211ElementRsn, Ieee80211ElementRsnExt,
+    Ieee80211ElementSupportedOperatingClasses, Ieee80211ElementVhtCap,
+    Ieee80211Elements, Ieee80211ExtendedCapability, Ieee80211HeMacCapInfo,
+    Ieee80211HeMcsNssSupp, Ieee80211HePhyCapInfo, Ieee80211HtAMpduPara,
+    Ieee80211HtAselCaps, Ieee80211HtCaps, Ieee80211HtExtendedCap,
+    Ieee80211HtMcsInfo, Ieee80211HtTransmitBeamformingCaps,
+    Ieee80211HtTxParameter, Ieee80211IdleOptions, Ieee80211OperatingClass,
+    Ieee80211Pmkid, Ieee80211RateAndSelector, Ieee80211RmEnabledCapabilities,
     Ieee80211RsnCapabilities, Ieee80211RsnExtCapabilities, Ieee80211VhtCapInfo,
     Ieee80211VhtMcsInfo, Nl80211Ssid,
 };
@@ -103,6 +105,31 @@ fn channel() {
     let mut buffer = Vec::new();
     val.emit(&mut buffer).unwrap();
     assert_eq!(<Ieee80211Element>::parse(&buffer).unwrap(), val,);
+}
+
+#[test]
+fn ibss_parameter_set() {
+    let val = Ieee80211Element::IbssParameterSet(
+        Ieee80211ElementIbssParameterSet::new(10),
+    );
+    let mut buffer = Vec::new();
+    val.emit(&mut buffer).unwrap();
+    assert_eq!(buffer, vec![6, 2, 10, 0]);
+    assert_eq!(Ieee80211Element::parse(&buffer).unwrap(), val);
+}
+
+#[test]
+fn bss_intolerant_channel_report() {
+    let val = Ieee80211Element::BssIntolerantChannelReport(
+        Ieee80211ElementBssIntolerantChannelReport::new(
+            Ieee80211OperatingClass::Global2_4GHz(81),
+            vec![1, 6, 11],
+        ),
+    );
+    let mut buffer = Vec::new();
+    val.emit(&mut buffer).unwrap();
+    assert_eq!(buffer, vec![73, 4, 81, 1, 6, 11]);
+    assert_eq!(Ieee80211Element::parse(&buffer).unwrap(), val);
 }
 
 #[test]
