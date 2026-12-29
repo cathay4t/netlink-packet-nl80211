@@ -365,7 +365,7 @@ impl Ieee80211ElementEhtCap {
         let nss_pe = usize::from(header & 0x0f);
         let ru_index_bitmask = u32::from((header >> 4) & 0x1f);
         let n = ru_index_bitmask.count_ones() as usize * (1 + nss_pe);
-        (n * 6 + 9 + 7) / 8
+        (n * 6 + 9).div_ceil(8)
     }
 
     fn infer_mcs_nss_len(
