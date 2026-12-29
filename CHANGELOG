@@ -1,5 +1,60 @@
 # Changelog
 
+## [1.0.0-rc6] - 2026-12-29
+### Breaking changes
+
+- Change `Nl80211StaInfo::AirtimeLinkMetric` from `u16` to `u32` to match
+  the kernel's `NL80211_STA_INFO_AIRTIME_LINK_METRIC` type. (`5c5835b`)
+
+### New features
+
+- Parse and emit the ERP information element as
+  `Ieee80211Element::Erp` with `Ieee80211ErpParameters`, and the Power
+  Capability information element as
+  `Ieee80211Element::PowerCapability` with
+  `Ieee80211ElementPowerCapability`. (`135a3a2`, `9f730f5`)
+- Parse and emit the RM Enabled Capabilities information element as
+  `Ieee80211Element::RmEnabledCapabilities` with
+  `Ieee80211RmEnabledCapabilities`. (`4c0a278`)
+- Parse the Annex E operating class table numbers 1 through 6 in the
+  Country environment field as
+  `Ieee80211ElementCountryEnvironment::OperatingClassTable` instead of
+  `Other`. (`f229d3f`)
+- Parse and emit the Measurement Request and Measurement Report
+  information elements as `Ieee80211Element::MeasurementRequest` and
+  `Ieee80211Element::MeasurementReport` with typed measurement payloads,
+  including LCI and Location Civic fields, and parse the Neighbor Report
+  Measurement Report subelement as
+  `Ieee80211NeighborReportSubelement::MeasurementReport`. (`d6d476a`)
+- Parse and emit the EHT Capabilities information element as
+  `Ieee80211Element::EhtCapability` with `Ieee80211ElementEhtCap`, using
+  the preceding HE PHY Capabilities Information field to determine the
+  Supported EHT-MCS And NSS Set length as the kernel does. Parse the
+  three- and six-octet EHT-MCS map sets as
+  `Ieee80211EhtMcsNssSupp::Bw80` and
+  `Ieee80211EhtMcsNssSupp::Bw80And160` with
+  `Ieee80211EhtMcsNssSuppBw80And160` instead of raw octets. (`bd85e85`)
+- Parse and emit the BSS Transition Management Query action frame as
+  `Ieee80211ActionFrame::BtmQuery` with `Ieee80211BtmQuery` and
+  `Ieee80211BtmQueryReason`. (`50d19e7`)
+- Parse and emit Deauthentication and Disassociation management frames
+  as `Ieee80211Frame::Deauth` and `Ieee80211Frame::Disassoc` with
+  `Ieee80211DeauthFrame` and `Ieee80211DisassocFrame`, and report their
+  reason code from `Ieee80211Frame::reason_code()`. (`46421ac`, `77a09d1`)
+- Parse and emit EAPOL-Logoff PDUs as `Ieee80211EapolFrame::Logoff`
+  with `Ieee80211EapolLogoffFrame`. (`65a9be4`)
+- Parse and emit the IBSS Parameter Set and 20/40 BSS Intolerant Channel
+  Report information elements as
+  `Ieee80211Element::IbssParameterSet` and
+  `Ieee80211Element::BssIntolerantChannelReport` with
+  `Ieee80211ElementIbssParameterSet` and
+  `Ieee80211ElementBssIntolerantChannelReport`. (`4c6a1c3`)
+
+### Bug fixes
+
+- Parse `NL80211_STA_INFO_AIRTIME_LINK_METRIC` as a `u32` so mesh
+  station dumps are read instead of failing. (`5c5835b`)
+
 ## [1.0.0-rc5] - 2026-12-28
 ### Breaking changes
 - N/A
