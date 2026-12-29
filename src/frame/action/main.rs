@@ -7,6 +7,7 @@ use netlink_packet_core::{
 };
 
 use super::{
+    btm_query::{Ieee80211ActionFrameBtmQuery, Ieee80211BtmQuery},
     btm_request::{Ieee80211ActionFrameBtmRequest, Ieee80211BtmRequest},
     btm_response::{Ieee80211ActionFrameBtmResponse, Ieee80211BtmResponse},
     buffer::parse_action_frame,
@@ -41,6 +42,8 @@ pub enum Ieee80211ActionFrame {
     NeighborReportRequest(Ieee80211ActionFrameNeighborReportRequest),
     /// Radio Measurement Neighbor Report Response (category 5, action 5).
     NeighborReportResponse(Ieee80211ActionFrameNeighborReportResponse),
+    /// WNM BSS Transition Management Query (category 10, action 6).
+    BtmQuery(Ieee80211ActionFrameBtmQuery),
     /// WNM BSS Transition Management Request (category 10, action 7).
     BtmRequest(Ieee80211ActionFrameBtmRequest),
     /// WNM BSS Transition Management Response (category 10, action 8).
@@ -64,6 +67,7 @@ impl Ieee80211ActionFrame {
             Self::NeighborReportResponse(_) => {
                 Ieee80211NeighborReportResponse::CATEGORY
             }
+            Self::BtmQuery(_) => Ieee80211BtmQuery::CATEGORY,
             Self::BtmRequest(_) => Ieee80211BtmRequest::CATEGORY,
             Self::BtmResponse(_) => Ieee80211BtmResponse::CATEGORY,
             Self::Other(frame) => frame.category,
@@ -79,6 +83,7 @@ impl Ieee80211ActionFrame {
             Self::NeighborReportResponse(_) => {
                 Ieee80211NeighborReportResponse::ACTION
             }
+            Self::BtmQuery(_) => Ieee80211BtmQuery::ACTION,
             Self::BtmRequest(_) => Ieee80211BtmRequest::ACTION,
             Self::BtmResponse(_) => Ieee80211BtmResponse::ACTION,
             Self::Other(frame) => frame.action,
@@ -90,6 +95,7 @@ impl Ieee80211ActionFrame {
         match self {
             Self::NeighborReportRequest(frame) => &frame.header,
             Self::NeighborReportResponse(frame) => &frame.header,
+            Self::BtmQuery(frame) => &frame.header,
             Self::BtmRequest(frame) => &frame.header,
             Self::BtmResponse(frame) => &frame.header,
             Self::Other(frame) => &frame.header,
@@ -119,6 +125,11 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211ActionFrame {
             ) => Ieee80211ActionFrameNeighborReportResponse::parse(data)
                 .ok()
                 .map(Self::NeighborReportResponse),
+            (Ieee80211BtmQuery::CATEGORY, Ieee80211BtmQuery::ACTION) => {
+                Ieee80211ActionFrameBtmQuery::parse(data)
+                    .ok()
+                    .map(Self::BtmQuery)
+            }
             (Ieee80211BtmRequest::CATEGORY, Ieee80211BtmRequest::ACTION) => {
                 Ieee80211ActionFrameBtmRequest::parse(data)
                     .ok()
@@ -143,6 +154,7 @@ impl Emitable for Ieee80211ActionFrame {
         match self {
             Self::NeighborReportRequest(frame) => frame.emit_nested(out),
             Self::NeighborReportResponse(frame) => frame.emit_nested(out),
+            Self::BtmQuery(frame) => frame.emit_nested(out),
             Self::BtmRequest(frame) => frame.emit_nested(out),
             Self::BtmResponse(frame) => frame.emit_nested(out),
             Self::Other(frame) => frame.emit_nested(out),
@@ -159,6 +171,12 @@ impl From<Ieee80211ActionFrameNeighborReportRequest> for Ieee80211ActionFrame {
 impl From<Ieee80211ActionFrameNeighborReportResponse> for Ieee80211ActionFrame {
     fn from(frame: Ieee80211ActionFrameNeighborReportResponse) -> Self {
         Self::NeighborReportResponse(frame)
+    }
+}
+
+impl From<Ieee80211ActionFrameBtmQuery> for Ieee80211ActionFrame {
+    fn from(frame: Ieee80211ActionFrameBtmQuery) -> Self {
+        Self::BtmQuery(frame)
     }
 }
 

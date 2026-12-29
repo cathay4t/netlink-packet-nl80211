@@ -14,13 +14,13 @@ use netlink_packet_core::{
 use self::header::parse_mgmt_frame;
 pub use self::{
     action::{
-        Ieee80211ActionFrame, Ieee80211ActionFrameBtmRequest,
-        Ieee80211ActionFrameBtmResponse,
+        Ieee80211ActionFrame, Ieee80211ActionFrameBtmQuery,
+        Ieee80211ActionFrameBtmRequest, Ieee80211ActionFrameBtmResponse,
         Ieee80211ActionFrameNeighborReportRequest,
         Ieee80211ActionFrameNeighborReportResponse, Ieee80211ActionFrameOther,
-        Ieee80211BtmRequest, Ieee80211BtmRequestMode, Ieee80211BtmResponse,
-        Ieee80211BtmStatusCode, Ieee80211NeighborReportRequest,
-        Ieee80211NeighborReportResponse,
+        Ieee80211BtmQuery, Ieee80211BtmQueryReason, Ieee80211BtmRequest,
+        Ieee80211BtmRequestMode, Ieee80211BtmResponse, Ieee80211BtmStatusCode,
+        Ieee80211NeighborReportRequest, Ieee80211NeighborReportResponse,
     },
     assoc::Ieee80211AssocRespFrame,
     auth::{

@@ -3,8 +3,10 @@
 use netlink_packet_core::{Emitable, EncodeErrorKind, Parseable};
 
 use crate::{
-    Ieee80211ActionFrame, Ieee80211ActionFrameNeighborReportRequest,
-    Ieee80211ActionFrameOther, Ieee80211FrameTypeMgmt, Ieee80211MgmtHeader,
+    Ieee80211ActionFrame, Ieee80211ActionFrameBtmQuery,
+    Ieee80211ActionFrameNeighborReportRequest, Ieee80211ActionFrameOther,
+    Ieee80211BtmQuery, Ieee80211BtmQueryReason, Ieee80211FrameTypeMgmt,
+    Ieee80211MgmtHeader,
 };
 
 const AP: [u8; 6] = [0x02, 0x00, 0x00, 0x00, 0x00, 0x00];
@@ -29,40 +31,49 @@ fn action_header(
 // Linux 7.3: the NL80211_ATTR_FRAME of the NL80211_CMD_FRAME events
 // delivering them to hostapd.
 //
-// A BSS Transition Management Query: WNM category 10, action 6, which has
-// no typed variant. Its Action body is the Dialog Token 1 and the BSS
-// Transition Query Reason 10.
+// A BSS Transition Management Query: WNM category 10, action 6. Its
+// Action body is the Dialog Token 1 and the BSS Transition Query Reason
+// 10.
 #[test]
-fn test_parse_unmodelled_action() {
+fn test_parse_btm_query() {
     let raw = vec![
         0xd0, 0x00, 0x3a, 0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00,
         0x00, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0xa0, 0x01,
         0x0a, 0x06, 0x01, 0x0a,
     ];
     let frame = Ieee80211ActionFrame::parse(&raw).unwrap();
-    let Ieee80211ActionFrame::Other(other) = &frame else {
+    let Ieee80211ActionFrame::BtmQuery(btm) = &frame else {
         panic!("unexpected variant: {frame:?}");
     };
     let mut header = action_header(AP, STA, AP);
     header.duration = 0x013a;
     header.seq_ctrl = 0x01a0;
-    assert_eq!(other.header, header);
+    assert_eq!(btm.header, header);
     assert_eq!(frame.header(), &header);
     assert_eq!(header.sta_mac(), STA);
-    assert_eq!((other.category, other.action), (10, 6));
-    assert_eq!(other.body(), [0x01, 0x0a]);
-    assert_eq!(&Ieee80211ActionFrameOther::parse(&raw).unwrap(), other);
+    assert_eq!((frame.category(), frame.action()), (10, 6));
+    assert_eq!(
+        btm.query,
+        Ieee80211BtmQuery::new(
+            1,
+            Ieee80211BtmQueryReason::ReplayCounterFailures
+        )
+    );
     assert_eq!(emit(&frame), raw);
+    let built =
+        Ieee80211ActionFrameBtmQuery::new(btm.header, btm.query.clone());
+    assert_eq!(emit(&built), raw);
 
     // An Action No Ack frame has the same body, but another subtype.
-    let mut no_ack = other.clone();
+    let mut no_ack = btm.clone();
     no_ack.header.subtype = Ieee80211FrameTypeMgmt::ActionNoAck;
     let mut buf = Vec::new();
     let err = no_ack.emit(&mut buf).unwrap_err();
     assert_eq!(err.kind, EncodeErrorKind::InvalidValue);
     assert!(buf.is_empty());
 
-    // The Category and Action fields alone make an Action frame.
+    // The Category and Action fields alone do not hold the fixed Query
+    // fields, so they make an unmodelled Action frame.
     let frame = Ieee80211ActionFrame::parse(&raw[..26]).unwrap();
     let Ieee80211ActionFrame::Other(other) = &frame else {
         panic!("unexpected variant: {frame:?}");
