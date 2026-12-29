@@ -166,9 +166,9 @@ pub use self::{
     },
     wifi7::{
         Ieee80211EhtMacCapInfo, Ieee80211EhtMcsNssSupp,
-        Ieee80211EhtMcsNssSuppBw, Ieee80211EhtMcsNssSuppMoreThan20Mhz,
-        Ieee80211EhtMcsNssSuppOnly20Mhz, Ieee80211EhtPhyCapInfo,
-        Ieee80211EhtPpeThres,
+        Ieee80211EhtMcsNssSuppBw, Ieee80211EhtMcsNssSuppBw80And160,
+        Ieee80211EhtMcsNssSuppMoreThan20Mhz, Ieee80211EhtMcsNssSuppOnly20Mhz,
+        Ieee80211EhtPhyCapInfo, Ieee80211EhtPpeThres, Ieee80211ElementEhtCap,
     },
     wiphy::{
         Nl80211Band, Nl80211BandAttr, Nl80211BandIftypeAttr,

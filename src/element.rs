@@ -11,11 +11,12 @@ use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
 use crate::{
     bytes::{append_u16_le, parse_u16_le},
-    Ieee80211ElementFastBssTransition, Ieee80211ElementHeCap,
-    Ieee80211ElementHtCap, Ieee80211ElementMeasurementReport,
-    Ieee80211ElementMeasurementRequest, Ieee80211ElementMobilityDomain,
-    Ieee80211ElementNeighborReport, Ieee80211ElementVhtCap,
-    Ieee80211ExtendedCapability, Ieee80211OperatingClass, Nl80211Ssid,
+    Ieee80211ElementEhtCap, Ieee80211ElementFastBssTransition,
+    Ieee80211ElementHeCap, Ieee80211ElementHtCap,
+    Ieee80211ElementMeasurementReport, Ieee80211ElementMeasurementRequest,
+    Ieee80211ElementMobilityDomain, Ieee80211ElementNeighborReport,
+    Ieee80211ElementVhtCap, Ieee80211ExtendedCapability, Ieee80211HePhyCapInfo,
+    Ieee80211OperatingClass, Nl80211Ssid,
 };
 
 /// [Ieee80211Elements] Vec
@@ -50,18 +51,32 @@ fn parse_elements(
     let mut rest = buf;
     let mut ret = Vec::new();
     // The AKM of the RSNE gives the size of the MIC field of a following
-    // FTE.
+    // FTE, and the HE PHY Capabilities of an HE Capabilities element give
+    // the length of the EHT-MCS maps of a following EHT Capabilities
+    // element.
     let mut akm = None;
+    let mut he_phy_caps = None;
     while !rest.is_empty() {
         let (header, body) = match Ieee80211ElementBuffer::split(rest) {
             Ok(split) => split,
             Err(_) if !complete => break,
             Err(e) => return Err(e),
         };
-        let element = Ieee80211Element::parse_body_with_akm(header, body, akm)?;
+        let element = Ieee80211Element::parse_body_with_context(
+            header,
+            body,
+            akm,
+            he_phy_caps.as_ref(),
+        )?;
         rest = &rest[header.buffer_len()..];
-        if let Ieee80211Element::Rsn(rsn) = &element {
-            akm = rsn.negotiated_akm();
+        match &element {
+            Ieee80211Element::Rsn(rsn) => {
+                akm = rsn.negotiated_akm();
+            }
+            Ieee80211Element::HeCapability(he) => {
+                he_phy_caps = Some(he.phy_caps);
+            }
+            _ => {}
         }
         ret.push(element);
     }
@@ -140,6 +155,7 @@ pub(crate) const ELEMENT_ID_VENDOR: u8 = 221;
 /// Extension field (IEEE 802.11-2024 9.4.2, `Figure 9-208`).
 pub(crate) const ELEMENT_ID_EXTENSION: u8 = 255;
 const ELEMENT_ID_EXTENSION_HE_CAP: u8 = 35;
+const ELEMENT_ID_EXTENSION_EHT_CAP: u8 = 108;
 
 /// The two-octet header of every information element, IEEE 802.11-2024
 /// `Figure 9-208`:
@@ -271,6 +287,8 @@ pub enum Ieee80211Element {
     /// Vendor specific data.
     Vendor(Vec<u8>),
     HeCapability(Ieee80211ElementHeCap),
+    /// EHT Capabilities element (IEEE 802.11be-2024 9.4.2.323).
+    EhtCapability(Ieee80211ElementEhtCap),
     /// Extended Capabilities (IEEE 802.11-2020 9.4.2.26).
     ExtendedCapability(Ieee80211ExtendedCapability),
     Other(u8, Vec<u8>),
@@ -306,7 +324,9 @@ impl Ieee80211Element {
             Self::MeasurementRequest(_) => ELEMENT_ID_MEASUREMENT_REQUEST,
             Self::MeasurementReport(_) => ELEMENT_ID_MEASUREMENT_REPORT,
             Self::VhtCapability(_) => ELEMENT_ID_VHT_CAP,
-            Self::HeCapability(_) => ELEMENT_ID_EXTENSION,
+            Self::HeCapability(_) | Self::EhtCapability(_) => {
+                ELEMENT_ID_EXTENSION
+            }
             Self::ExtendedCapability(_) => ELEMENT_ID_EXTENDED_CAPABILITY,
             Self::Other(id, _) => *id,
         }
@@ -321,7 +341,7 @@ impl Ieee80211Element {
         header: &Ieee80211ElementBuffer,
         body: &[u8],
     ) -> Result<Self, DecodeError> {
-        Self::parse_body_with_akm(header, body, None)
+        Self::parse_body_with_context(header, body, None, None)
     }
 
     /// [`Self::parse_body`] for an element that follows an RSNE whose only
@@ -330,6 +350,18 @@ impl Ieee80211Element {
         header: &Ieee80211ElementBuffer,
         body: &[u8],
         akm: Option<Ieee80211AkmSuite>,
+    ) -> Result<Self, DecodeError> {
+        Self::parse_body_with_context(header, body, akm, None)
+    }
+
+    /// [`Self::parse_body`] with the parsed context of preceding elements:
+    /// `akm` gives the size of the MIC field of an FTE, and `he_phy_caps`
+    /// gives the length of the EHT-MCS maps of an EHT Capabilities element.
+    pub(crate) fn parse_body_with_context(
+        header: &Ieee80211ElementBuffer,
+        body: &[u8],
+        akm: Option<Ieee80211AkmSuite>,
+        he_phy_caps: Option<&Ieee80211HePhyCapInfo>,
     ) -> Result<Self, DecodeError> {
         Ok(match header.element_id {
             // IEEE 802.11 SSID holds 0..32 arbitrary octets, store the
@@ -407,6 +439,12 @@ impl Ieee80211Element {
                 Some(ELEMENT_ID_EXTENSION_HE_CAP) => Self::HeCapability(
                     Ieee80211ElementHeCap::parse(&body[1..])?,
                 ),
+                Some(ELEMENT_ID_EXTENSION_EHT_CAP) => Self::EhtCapability(
+                    Ieee80211ElementEhtCap::parse_with_he_phy(
+                        &body[1..],
+                        he_phy_caps,
+                    )?,
+                ),
                 _ => Self::Other(ELEMENT_ID_EXTENSION, body.to_vec()),
             },
             element_id => Self::Other(element_id, body.to_vec()),
@@ -462,6 +500,10 @@ impl Emitable for Ieee80211Element {
             Self::VhtCapability(v) => v.emit_nested(out)?,
             Self::HeCapability(v) => {
                 append_u8(out, ELEMENT_ID_EXTENSION_HE_CAP);
+                v.emit_nested(out)?
+            }
+            Self::EhtCapability(v) => {
+                append_u8(out, ELEMENT_ID_EXTENSION_EHT_CAP);
                 v.emit_nested(out)?
             }
             Self::ExtendedCapability(v) => v.emit_nested(out)?,
