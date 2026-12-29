@@ -4,6 +4,7 @@ mod action;
 mod assoc;
 mod auth;
 mod capability;
+mod deauth;
 mod header;
 
 use netlink_packet_core::{
@@ -33,6 +34,7 @@ pub use self::{
         Ieee80211AuthFrameSharedKey, Ieee80211AuthFrameVendorSpecific,
     },
     capability::Ieee80211CapabilityInfo,
+    deauth::Ieee80211DeauthFrame,
     header::{Ieee80211FrameControlFlags, Ieee80211MgmtHeader},
 };
 use crate::{
@@ -96,6 +98,8 @@ pub enum Ieee80211Frame {
     AssocResp(Ieee80211AssocRespFrame),
     /// Authentication management frame.
     Auth(Ieee80211AuthFrame),
+    /// Deauthentication management frame.
+    Deauth(Ieee80211DeauthFrame),
     /// Action management frame.
     Action(Ieee80211ActionFrame),
     /// Any other management frame, with its raw body kept.
@@ -108,6 +112,7 @@ impl Ieee80211Frame {
         match self {
             Self::AssocResp(frame) => &frame.header,
             Self::Auth(frame) => frame.header(),
+            Self::Deauth(frame) => &frame.header,
             Self::Action(frame) => frame.header(),
             Self::Other(frame) => &frame.header,
         }
@@ -120,8 +125,10 @@ impl Ieee80211Frame {
     /// Frames of other subtypes, or frames too short to hold the field,
     /// return `None`.
     pub fn reason_code(&self) -> Option<Ieee80211ReasonCode> {
-        let Self::Other(frame) = self else {
-            return None;
+        let frame = match self {
+            Self::Deauth(frame) => return Some(frame.reason_code),
+            Self::Other(frame) => frame,
+            _ => return None,
         };
         if !matches!(
             frame.header.subtype,
@@ -156,6 +163,9 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211Frame {
             Ieee80211FrameTypeMgmt::Auth => {
                 Ieee80211AuthFrame::parse(data).ok().map(Self::Auth)
             }
+            Ieee80211FrameTypeMgmt::Deauth => {
+                Ieee80211DeauthFrame::parse(data).ok().map(Self::Deauth)
+            }
             Ieee80211FrameTypeMgmt::Action => {
                 Ieee80211ActionFrame::parse(data).ok().map(Self::Action)
             }
@@ -172,6 +182,7 @@ impl Emitable for Ieee80211Frame {
         match self {
             Self::AssocResp(frame) => frame.emit_nested(out),
             Self::Auth(frame) => frame.emit_nested(out),
+            Self::Deauth(frame) => frame.emit_nested(out),
             Self::Action(frame) => frame.emit_nested(out),
             Self::Other(frame) => frame.emit_nested(out),
         }

@@ -42,27 +42,34 @@ fn test_parse_protected_mgmt_header() {
     assert_eq!(emit(&header), raw[..24]);
 }
 
-// The same Deauthentication frame, a subtype without a typed variant.
+// The same Deauthentication frame, now parsed into its typed frame.
 #[test]
-fn test_parse_unmodelled_frame() {
+fn test_parse_deauthentication_frame() {
     let raw = vec![
         0xc0, 0x40, 0x3a, 0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00,
         0x00, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0xf0, 0x00,
         0x03, 0x00,
     ];
     let frame = Ieee80211Frame::parse(&raw).unwrap();
-    let Ieee80211Frame::Other(other) = &frame else {
-        panic!("not kept as Other: {frame:?}");
+    let Ieee80211Frame::Deauth(deauth) = &frame else {
+        panic!("not a Deauthentication frame: {frame:?}");
     };
-    assert_eq!(other.header, Ieee80211MgmtHeader::parse(&raw).unwrap());
+    assert_eq!(deauth.header, Ieee80211MgmtHeader::parse(&raw).unwrap());
     // Reason Code 3: deauthenticated because the STA is leaving.
-    assert_eq!(other.body(), [0x03, 0x00]);
-    assert_eq!(frame.header(), &other.header);
+    assert_eq!(deauth.reason_code, Ieee80211ReasonCode::DeauthLeaving);
+    assert!(deauth.elements.is_empty());
+    assert_eq!(frame.header(), &deauth.header);
     assert_eq!(
         frame.reason_code(),
         Some(Ieee80211ReasonCode::DeauthLeaving)
     );
     assert_eq!(emit(&frame), raw);
+
+    // A body too short for its Reason Code field stays Other.
+    let truncated = &raw[..25];
+    let frame = Ieee80211Frame::parse(truncated).unwrap();
+    assert!(matches!(frame, Ieee80211Frame::Other(_)));
+    assert_eq!(emit(&frame), truncated);
 }
 
 // The Reason Code of a Disassociation frame is parsed from its body too.
