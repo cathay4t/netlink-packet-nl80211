@@ -12,17 +12,17 @@ use crate::{
     Ieee80211ElementBssMaxIdlePeriod, Ieee80211ElementCountryEnvironment,
     Ieee80211ElementCountryTriplet, Ieee80211ElementHeCap,
     Ieee80211ElementHtCap, Ieee80211ElementOperating,
-    Ieee80211ElementPowerCapability, Ieee80211ElementRsn,
-    Ieee80211ElementRsnExt, Ieee80211ElementSupportedOperatingClasses,
-    Ieee80211ElementVhtCap, Ieee80211Elements, Ieee80211ExtendedCapability,
-    Ieee80211HeMacCapInfo, Ieee80211HeMcsNssSupp, Ieee80211HePhyCapInfo,
-    Ieee80211HtAMpduPara, Ieee80211HtAselCaps, Ieee80211HtCaps,
-    Ieee80211HtExtendedCap, Ieee80211HtMcsInfo,
-    Ieee80211HtTransmitBeamformingCaps, Ieee80211HtTxParameter,
-    Ieee80211IdleOptions, Ieee80211OperatingClass, Ieee80211Pmkid,
-    Ieee80211RateAndSelector, Ieee80211RsnCapabilities,
-    Ieee80211RsnExtCapabilities, Ieee80211VhtCapInfo, Ieee80211VhtMcsInfo,
-    Nl80211Ssid,
+    Ieee80211ElementPowerCapability, Ieee80211ElementRmEnabledCapabilities,
+    Ieee80211ElementRsn, Ieee80211ElementRsnExt,
+    Ieee80211ElementSupportedOperatingClasses, Ieee80211ElementVhtCap,
+    Ieee80211Elements, Ieee80211ExtendedCapability, Ieee80211HeMacCapInfo,
+    Ieee80211HeMcsNssSupp, Ieee80211HePhyCapInfo, Ieee80211HtAMpduPara,
+    Ieee80211HtAselCaps, Ieee80211HtCaps, Ieee80211HtExtendedCap,
+    Ieee80211HtMcsInfo, Ieee80211HtTransmitBeamformingCaps,
+    Ieee80211HtTxParameter, Ieee80211IdleOptions, Ieee80211OperatingClass,
+    Ieee80211Pmkid, Ieee80211RateAndSelector, Ieee80211RmEnabledCapabilities,
+    Ieee80211RsnCapabilities, Ieee80211RsnExtCapabilities, Ieee80211VhtCapInfo,
+    Ieee80211VhtMcsInfo, Nl80211Ssid,
 };
 
 fn captured_supported_operating_classes() -> Ieee80211Element {
@@ -664,7 +664,13 @@ fn test_psk_association_ht_he_ies() {
         )),
         // EHT Capabilities
         Ieee80211Element::Other(ELEMENT_ID_EXTENSION, raw[122..139].to_vec()),
-        Ieee80211Element::Other(70, raw[141..146].to_vec()),
+        Ieee80211Element::RmEnabledCapabilities(
+            Ieee80211ElementRmEnabledCapabilities::new(
+                Ieee80211RmEnabledCapabilities::BeaconPassiveMeasurement
+                    | Ieee80211RmEnabledCapabilities::BeaconActiveMeasurement
+                    | Ieee80211RmEnabledCapabilities::BeaconTableMeasurement,
+            ),
+        ),
         captured_supported_operating_classes(),
         Ieee80211Element::Vendor(raw[173..180].to_vec()),
     ]);

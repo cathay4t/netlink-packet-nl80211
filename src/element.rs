@@ -101,6 +101,9 @@ const ELEMENT_ID_POWER_CAPABILITY: u8 = 33;
 /// Element ID of the ERP element (IEEE 802.11-2024 9.4.2.10).
 const ELEMENT_ID_ERP: u8 = 42;
 const ELEMENT_ID_HT_CAP: u8 = 45;
+/// Element ID of the RM Enabled Capabilities element (IEEE 802.11-2024
+/// 9.4.2.43).
+const ELEMENT_ID_RM_ENABLED_CAPABILITIES: u8 = 70;
 /// Element ID of the Extended Capabilities element (IEEE 802.11-2020
 /// 9.4.2.26).
 const ELEMENT_ID_EXTENDED_CAPABILITY: u8 = 127;
@@ -242,6 +245,8 @@ pub enum Ieee80211Element {
     Erp(Ieee80211ElementErp),
     Country(Ieee80211ElementCountry),
     HtCapability(Ieee80211ElementHtCap),
+    /// RM Enabled Capabilities element (IEEE 802.11-2024 9.4.2.43).
+    RmEnabledCapabilities(Ieee80211ElementRmEnabledCapabilities),
     Rsn(Ieee80211ElementRsn),
     NeighborReport(Ieee80211ElementNeighborReport),
     /// Supported Operating Classes (IEEE 802.11-2024 9.4.2.52).
@@ -286,6 +291,9 @@ impl Ieee80211Element {
             Self::RsnExt(_) => ELEMENT_ID_RSN_EXT,
             Self::Vendor(_) => ELEMENT_ID_VENDOR,
             Self::HtCapability(_) => ELEMENT_ID_HT_CAP,
+            Self::RmEnabledCapabilities(_) => {
+                ELEMENT_ID_RM_ENABLED_CAPABILITIES
+            }
             Self::VhtCapability(_) => ELEMENT_ID_VHT_CAP,
             Self::HeCapability(_) => ELEMENT_ID_EXTENSION,
             Self::ExtendedCapability(_) => ELEMENT_ID_EXTENDED_CAPABILITY,
@@ -339,6 +347,9 @@ impl Ieee80211Element {
             ELEMENT_ID_COUNTRY => {
                 Self::Country(Ieee80211ElementCountry::parse(body)?)
             }
+            ELEMENT_ID_RM_ENABLED_CAPABILITIES => Self::RmEnabledCapabilities(
+                Ieee80211ElementRmEnabledCapabilities::parse(body)?,
+            ),
             ELEMENT_ID_RSN => Self::Rsn(Ieee80211ElementRsn::parse(body)?),
             ELEMENT_ID_NEIGHBOR_REPORT => Self::NeighborReport(
                 Ieee80211ElementNeighborReport::parse(body)?,
@@ -428,6 +439,7 @@ impl Emitable for Ieee80211Element {
             Self::RsnExt(v) => v.emit_nested(out)?,
             Self::Vendor(v) => append_bytes(out, v.as_slice()),
             Self::HtCapability(v) => v.emit_nested(out)?,
+            Self::RmEnabledCapabilities(v) => v.emit_nested(out)?,
             Self::VhtCapability(v) => v.emit_nested(out)?,
             Self::HeCapability(v) => {
                 append_u8(out, ELEMENT_ID_EXTENSION_HE_CAP);
@@ -1079,6 +1091,84 @@ impl From<[u8; 3]> for Ieee80211ElementOperating {
             operating_class: buf[1],
             coverage_class: buf[2],
         }
+    }
+}
+
+bitflags::bitflags! {
+    /// RM Enabled Capabilities field of the RM Enabled Capabilities element
+    /// (IEEE 802.11-2024 `Table 9-218`).
+    #[derive(Debug, Default, PartialEq, Eq, Clone, Copy)]
+    #[non_exhaustive]
+    pub struct Ieee80211RmEnabledCapabilities: u64 {
+        const LinkMeasurement = 1 << 0;
+        const NeighborReport = 1 << 1;
+        const ParallelMeasurements = 1 << 2;
+        const RepeatedMeasurements = 1 << 3;
+        const BeaconPassiveMeasurement = 1 << 4;
+        const BeaconActiveMeasurement = 1 << 5;
+        const BeaconTableMeasurement = 1 << 6;
+        const BeaconMeasurementReportingConditions = 1 << 7;
+        const FrameMeasurement = 1 << 8;
+        const ChannelLoadMeasurement = 1 << 9;
+        const NoiseHistogramMeasurement = 1 << 10;
+        const StatisticsMeasurement = 1 << 11;
+        const LciMeasurement = 1 << 12;
+        const LciAzimuth = 1 << 13;
+        const TransmitStreamCategoryMeasurement = 1 << 14;
+        const TriggeredTransmitStreamCategoryMeasurement = 1 << 15;
+        const ApChannelReport = 1 << 16;
+        const RmMib = 1 << 17;
+        const OperatingChannelMaxMeasurementDuration = 0b111 << 18;
+        const NonoperatingChannelMaxMeasurementDuration = 0b111 << 21;
+        const MeasurementPilotCapability = 0b111 << 24;
+        const MeasurementPilotTransmissionInformation = 1 << 27;
+        const NeighborReportTsfOffset = 1 << 28;
+        const RcpiMeasurement = 1 << 29;
+        const RsniMeasurement = 1 << 30;
+        const BssAverageAccessDelay = 1 << 31;
+        const BssAvailableAdmissionCapacity = 1 << 32;
+        const Antenna = 1 << 33;
+        const FtmRangeReport = 1 << 34;
+        const CivicLocationMeasurement = 1 << 35;
+        const _ = !0;
+    }
+}
+
+/// RM Enabled Capabilities element (IEEE 802.11-2024 9.4.2.43).
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+#[non_exhaustive]
+pub struct Ieee80211ElementRmEnabledCapabilities {
+    /// RM Enabled Capabilities field: the five-octet capability bit field.
+    pub capabilities: Ieee80211RmEnabledCapabilities,
+}
+
+impl Ieee80211ElementRmEnabledCapabilities {
+    pub fn new(capabilities: Ieee80211RmEnabledCapabilities) -> Self {
+        Self { capabilities }
+    }
+}
+
+impl<T: AsRef<[u8]> + ?Sized> Parseable<T>
+    for Ieee80211ElementRmEnabledCapabilities
+{
+    fn parse(buf: &T) -> Result<Self, DecodeError> {
+        let buf = buf.as_ref();
+        let [b0, b1, b2, b3, b4] = <[u8; 5]>::try_from(buf).map_err(|_| {
+            DecodeError::from(format!(
+                "Invalid RM Enabled Capabilities element, expecting 5 octets, \
+                 got {buf:?}"
+            ))
+        })?;
+        Ok(Self::new(Ieee80211RmEnabledCapabilities::from_bits_retain(
+            u64::from_le_bytes([b0, b1, b2, b3, b4, 0, 0, 0]),
+        )))
+    }
+}
+
+impl Emitable for Ieee80211ElementRmEnabledCapabilities {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        append_bytes(out, &self.capabilities.bits().to_le_bytes()[..5]);
+        Ok(())
     }
 }
 
