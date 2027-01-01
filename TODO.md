@@ -19,7 +19,7 @@ wire behavior, or parsing policy and need a decision before changing.
   `Nl80211KeyDefaultType::parse()` casts `kind_bare()` (`u16`) to `u8`,
   aliasing or losing unknown kinds above `0xff`. Reject out-of-range
   kinds instead.
-- [ ] **eapol split_key_mic overflow** `src/eapol/key.rs`: the truncated
+- [x] **eapol split_key_mic overflow** `src/eapol/key.rs`: the truncated
   error path computes `mic_len + KEY_DATA_LENGTH_LEN` with a
   caller-supplied `usize`, which overflows for huge values. Validate the
   supported MIC sizes or use checked arithmetic.

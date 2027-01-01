@@ -322,7 +322,7 @@ fn split_key_mic(
         DecodeError::from(format!(
             "Truncated EAPOL-Key PDU: expecting at least {} octets after the \
              Reserved field with a {mic_len}-octet Key MIC, got {}",
-            mic_len + KEY_DATA_LENGTH_LEN,
+            mic_len.saturating_add(KEY_DATA_LENGTH_LEN),
             buf.len()
         ))
     };
@@ -373,6 +373,12 @@ impl<T: AsRef<[u8]> + ?Sized> ParseableParametrized<T, usize>
     /// `mic_len` with zero.  The octets after the Packet Body field are
     /// ignored.
     fn parse_with_param(buf: &T, mic_len: usize) -> Result<Self, DecodeError> {
+        if !matches!(mic_len, 0 | 16 | 24 | 32) {
+            return Err(DecodeError::from(format!(
+                "Unsupported EAPOL-Key MIC length {mic_len}: expected 0, 16, \
+                 24, or 32 octets"
+            )));
+        }
         Self::parse_with_mic_len(buf.as_ref(), Some(mic_len))
     }
 }

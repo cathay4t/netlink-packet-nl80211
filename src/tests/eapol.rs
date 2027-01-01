@@ -179,6 +179,8 @@ fn test_parse_eapol_key_24_octet_mic() {
     assert_eq!(emit(&expected), raw);
     assert!(Ieee80211EapolKeyFrame::parse_with_param(&raw, 16).is_err());
     assert!(Ieee80211EapolKeyFrame::parse_with_param(&raw, 32).is_err());
+    assert!(Ieee80211EapolKeyFrame::parse_with_param(&raw, usize::MAX).is_err());
+    assert!(Ieee80211EapolKeyFrame::parse_with_param(&raw, 20).is_err());
     assert_eq!(
         Ieee80211EapolFrame::parse(&raw).unwrap(),
         Ieee80211EapolFrame::Key(expected)
