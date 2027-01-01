@@ -454,26 +454,33 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T>
             )
             .into());
         }
+        let request_mode =
+            Ieee80211MeasurementRequestMode::from_bits_retain(buf[1]);
         let measurement_type = Ieee80211MeasurementType::from(buf[2]);
         let rest = &buf[3..];
-        let request = match measurement_type {
-            Ieee80211MeasurementType::Lci => {
-                Ieee80211MeasurementRequestField::Lci(
-                    Ieee80211LciMeasurementRequest::parse(rest)?,
-                )
+        let request = if request_mode
+            .contains(Ieee80211MeasurementRequestMode::Enable)
+            && rest.is_empty()
+        {
+            Ieee80211MeasurementRequestField::Other(Vec::new())
+        } else {
+            match measurement_type {
+                Ieee80211MeasurementType::Lci => {
+                    Ieee80211MeasurementRequestField::Lci(
+                        Ieee80211LciMeasurementRequest::parse(rest)?,
+                    )
+                }
+                Ieee80211MeasurementType::LocationCivic => {
+                    Ieee80211MeasurementRequestField::LocationCivic(
+                        Ieee80211LocationCivicMeasurementRequest::parse(rest)?,
+                    )
+                }
+                _ => Ieee80211MeasurementRequestField::Other(rest.to_vec()),
             }
-            Ieee80211MeasurementType::LocationCivic => {
-                Ieee80211MeasurementRequestField::LocationCivic(
-                    Ieee80211LocationCivicMeasurementRequest::parse(rest)?,
-                )
-            }
-            _ => Ieee80211MeasurementRequestField::Other(rest.to_vec()),
         };
         Ok(Self {
             measurement_token: buf[0],
-            request_mode: Ieee80211MeasurementRequestMode::from_bits_retain(
-                buf[1],
-            ),
+            request_mode,
             measurement_type,
             request,
         })

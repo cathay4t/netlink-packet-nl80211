@@ -57,7 +57,7 @@ wire behavior, or parsing policy and need a decision before changing.
   parser rejects, and parsing ignores invalid trailing padding bytes.
   Reject empty triplet lists on emit and validate the padding and length
   parity on parse.
-- [ ] **measurement Enable control requests** `src/measurement.rs`:
+- [x] **measurement Enable control requests** `src/measurement.rs`:
   an Enable control Measurement Request may omit the Measurement Request
   field, but parsing unconditionally dispatches LCI/Civic types to
   parsers that require data. Preserve the absent field (for example as

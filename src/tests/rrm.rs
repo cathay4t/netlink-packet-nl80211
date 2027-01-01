@@ -124,6 +124,25 @@ fn test_parse_neighbor_report_request_ssid_lci_civic() {
 // The response of an EHT hostapd on 2.4 GHz channel 6 to the request of
 // test_parse_neighbor_report_request: the report of its own BSS.
 #[test]
+fn test_parse_enable_measurement_request_without_field() {
+    let raw = vec![0x26, 0x03, 0x01, 0x02, 0x08];
+    let parsed = Ieee80211Element::parse(&raw).unwrap();
+    let Ieee80211Element::MeasurementRequest(request) = &parsed else {
+        panic!("unexpected element: {parsed:?}");
+    };
+    assert_eq!(
+        request.request_mode,
+        Ieee80211MeasurementRequestMode::Enable
+    );
+    assert_eq!(request.measurement_type, Ieee80211MeasurementType::Lci);
+    assert_eq!(
+        request.request,
+        Ieee80211MeasurementRequestField::Other(Vec::new())
+    );
+    assert_eq!(emit(&parsed), raw);
+}
+
+#[test]
 fn test_parse_neighbor_report_response() {
     let raw = vec![
         0xd0, 0x00, 0x3a, 0x01, 0x02, 0x00, 0x00, 0x00, 0x01, 0x00, 0x02, 0x00,
