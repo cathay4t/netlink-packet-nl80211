@@ -62,7 +62,7 @@ wire behavior, or parsing policy and need a decision before changing.
   field, but parsing unconditionally dispatches LCI/Civic types to
   parsers that require data. Preserve the absent field (for example as
   `Other(Vec::new())`) and add a round-trip test.
-- [ ] **BTM request error message** `src/frame/action/btm_request.rs`:
+- [x] **BTM request error message** `src/frame/action/btm_request.rs`:
   `check_announced()` always says the Request Mode bit is needed, even
   when the bit is set and the field is missing. Distinguish the two
   error cases.

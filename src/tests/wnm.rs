@@ -134,9 +134,19 @@ fn test_parse_btm_request_bss_termination() {
     let mut request = expected.clone();
     request.bss_termination_duration = None;
     assert_eq!(emit_err(&request), EncodeErrorKind::InvalidValue);
+    let mut buf = Vec::new();
+    let err = request.emit(&mut buf).unwrap_err();
+    assert!(err
+        .to_string()
+        .contains("BSS Termination Duration field is missing"));
     let mut request = expected.clone();
     request.request_mode -= Ieee80211BtmRequestMode::EssDisassociationImminent;
     assert_eq!(emit_err(&request), EncodeErrorKind::InvalidValue);
+    let mut buf = Vec::new();
+    let err = request.emit(&mut buf).unwrap_err();
+    assert!(err
+        .to_string()
+        .contains("Session Information URL field is present"));
     let mut request = expected;
     request.session_info_url = Some(vec![b'a'; 256]);
     assert_eq!(emit_err(&request), EncodeErrorKind::TooLarge);

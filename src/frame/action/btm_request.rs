@@ -141,14 +141,22 @@ impl Ieee80211BtmRequest {
         if self.request_mode.contains(flag) == present {
             return Ok(());
         }
-        Err(EncodeError::new(
-            EncodeErrorKind::InvalidValue,
+        let message = if present {
             format!(
-                "BSS Transition Management Request: the {field} field needs \
-                 the {flag:?} bit of the Request Mode field, which is {:?}",
+                "BSS Transition Management Request: the {field} field is \
+                 present but the {flag:?} bit of the Request Mode field is \
+                 clear ({:?})",
                 self.request_mode
-            ),
-        ))
+            )
+        } else {
+            format!(
+                "BSS Transition Management Request: the {flag:?} bit of the \
+                 Request Mode field is set but the {field} field is missing \
+                 ({:?})",
+                self.request_mode
+            )
+        };
+        Err(EncodeError::new(EncodeErrorKind::InvalidValue, message))
     }
 }
 
