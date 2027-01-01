@@ -112,7 +112,14 @@ impl Nla for Nl80211KeyDefaultType {
 
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211KeyDefaultType {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
-        Ok(Nl80211KeyDefaultType::from(buf.kind_bare() as u8))
+        let kind = buf.kind_bare();
+        let kind = u8::try_from(kind).map_err(|_| {
+            DecodeError::from(format!(
+                "Invalid NL80211_KEY_DEFAULT_TYPES entry {kind}: does not fit \
+                 in a u8"
+            ))
+        })?;
+        Ok(Nl80211KeyDefaultType::from(kind))
     }
 }
 

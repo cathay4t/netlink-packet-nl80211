@@ -24,6 +24,14 @@ fn assert_roundtrip(expected: Nl80211Attr, raw: Vec<u8>) {
     assert_eq!(buf, raw);
 }
 
+#[test]
+fn test_key_default_type_rejects_kind_above_u8() {
+    let raw = [4, 0, 0x01, 0x01];
+    assert!(
+        Nl80211KeyDefaultType::parse(&NlaBuffer::new(&raw).unwrap()).is_err()
+    );
+}
+
 // NL80211_ATTR_AUTH_DATA from CMD_AUTHENTICATE: the SAE commit (transaction 1,
 // status 0, group 19, then commit-scalar and commit-element).
 #[test]

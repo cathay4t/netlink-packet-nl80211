@@ -15,7 +15,7 @@ wire behavior, or parsing policy and need a decision before changing.
   `NL80211_ATTR_SUPPORTED_COMMANDS` casts each `u32` command to `u8`, so
   values above `0xff` alias known commands or become `Other(0)`. Reject
   out-of-range values instead of truncating.
-- [ ] **key default type truncation** `src/key.rs`:
+- [x] **key default type truncation** `src/key.rs`:
   `Nl80211KeyDefaultType::parse()` casts `kind_bare()` (`u16`) to `u8`,
   aliasing or losing unknown kinds above `0xff`. Reject out-of-range
   kinds instead.
