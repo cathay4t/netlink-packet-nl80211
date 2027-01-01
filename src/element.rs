@@ -2050,9 +2050,15 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211ElementRsnExt {
         // not misparsed as higher-order capability bits.
         let n = ((payload[0] & RSNX_FIELD_LEN_MASK as u8) as usize + 1)
             .min(RSNX_FIELD_MAX_OCTETS);
-        let len = payload.len().min(n);
+        if payload.len() < n {
+            return Err(format!(
+                "Invalid Ieee80211ElementRsnExt payload {payload:?}: field \
+                 length requires {n} octets"
+            )
+            .into());
+        }
         let mut raw = [0u8; RSNX_FIELD_MAX_OCTETS];
-        raw[..len].copy_from_slice(&payload[..len]);
+        raw[..n].copy_from_slice(&payload[..n]);
         // Drop the Field length subfield (low nibble); keep the capabilities.
         let bits = u128::from_le_bytes(raw) & !RSNX_FIELD_LEN_MASK;
         Ok(Self {

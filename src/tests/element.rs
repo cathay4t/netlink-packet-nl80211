@@ -312,6 +312,12 @@ fn rsn_ext_ignores_trailing_bytes() {
     );
 }
 
+#[test]
+fn rsn_ext_rejects_truncated_field() {
+    assert!(Ieee80211ElementRsnExt::parse(&[0x02]).is_err());
+    assert!(Ieee80211ElementRsnExt::parse(&[0x22, 0x00]).is_err());
+}
+
 /// Build an IE buffer from (id, body) pairs.
 fn ies(parts: &[(u8, &[u8])]) -> Vec<u8> {
     let mut out = Vec::new();

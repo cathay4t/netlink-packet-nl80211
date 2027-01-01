@@ -47,7 +47,7 @@ wire behavior, or parsing policy and need a decision before changing.
   check `< expected` and copy the prefix, silently dropping trailing
   bytes on re-emit. Require exact lengths and add oversized-payload
   rejection tests.
-- [ ] **RSNXE truncated field** `src/element.rs`:
+- [x] **RSNXE truncated field** `src/element.rs`:
   `Ieee80211ElementRsnExt::parse()` zero-pads when the buffer is shorter
   than the length announced by the Field length subfield, accepting
   truncated input and changing it on emit. Reject short payloads while
