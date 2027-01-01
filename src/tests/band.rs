@@ -308,6 +308,13 @@ fn operating_class_channel_to_freq_2ghz() {
         Some(2484)
     );
     assert_eq!(Ieee80211OperatingClass::from(81).channel_to_freq(14), None);
+    assert_eq!(Ieee80211OperatingClass::from(83).channel_to_freq(10), None);
+    assert_eq!(Ieee80211OperatingClass::from(84).channel_to_freq(1), None);
+    assert_eq!(
+        Ieee80211OperatingClass::from(84).channel_to_freq(5),
+        Some(2432)
+    );
+    assert_eq!(Ieee80211OperatingClass::from(85).channel_to_freq(6), None);
 }
 
 #[test]
@@ -317,14 +324,31 @@ fn operating_class_channel_to_freq_5ghz() {
         Some(5180)
     );
     assert_eq!(
+        Ieee80211OperatingClass::from(115).channel_to_freq(40),
+        Some(5200)
+    );
+    assert_eq!(
+        Ieee80211OperatingClass::from(115).channel_to_freq(100),
+        None
+    );
+    assert_eq!(Ieee80211OperatingClass::from(116).channel_to_freq(40), None);
+    assert_eq!(
         Ieee80211OperatingClass::from(124).channel_to_freq(149),
         Some(5745)
+    );
+    assert_eq!(
+        Ieee80211OperatingClass::from(124).channel_to_freq(177),
+        None
+    );
+    assert_eq!(
+        Ieee80211OperatingClass::from(125).channel_to_freq(177),
+        Some(5885)
     );
     assert_eq!(
         Ieee80211OperatingClass::from(128).channel_to_freq(177),
         Some(5885)
     );
-    assert_eq!(Ieee80211OperatingClass::from(115).channel_to_freq(20), None);
+    assert_eq!(Ieee80211OperatingClass::from(115).channel_to_freq(33), None);
 }
 
 #[test]
@@ -338,10 +362,20 @@ fn operating_class_channel_to_freq_6ghz() {
         Some(5975)
     );
     assert_eq!(
-        Ieee80211OperatingClass::from(155).channel_to_freq(233),
+        Ieee80211OperatingClass::from(131).channel_to_freq(233),
         Some(7115)
     );
+    assert_eq!(
+        Ieee80211OperatingClass::from(136).channel_to_freq(2),
+        Some(5935)
+    );
     assert_eq!(Ieee80211OperatingClass::from(131).channel_to_freq(2), None);
+    assert_eq!(Ieee80211OperatingClass::from(131).channel_to_freq(3), None);
+    assert_eq!(Ieee80211OperatingClass::from(137).channel_to_freq(1), None);
+    assert_eq!(
+        Ieee80211OperatingClass::from(155).channel_to_freq(233),
+        None
+    );
 }
 
 #[test]

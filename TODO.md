@@ -31,7 +31,7 @@ wire behavior, or parsing policy and need a decision before changing.
   the operating class, accepting cross-band channel collisions. Fix the
   mapping, validate before narrowing, and compare operating class plus
   channel (including 40/80 MHz classes where needed).
-- [ ] **band operating class mapping** `src/band.rs`:
+- [x] **band operating class mapping** `src/band.rs`:
   `Ieee80211OperatingClass` accepts wrong 6 GHz classes (`131..=155`
   instead of `131..=136`), uses `channel % 2 == 1` instead of the 6 GHz
   20 MHz channel set (`channel % 4 == 1`), treats all 2.4 GHz classes as
