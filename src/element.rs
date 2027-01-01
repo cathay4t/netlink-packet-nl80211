@@ -1538,18 +1538,29 @@ impl Emitable for Ieee80211ElementRsn {
                 format!("RSNE field set after an absent field: {self:?}"),
             ));
         }
+        let count = |len: usize, field: &str| {
+            u16::try_from(len).map_err(|_| {
+                EncodeError::too_large(format!(
+                    "RSNE {field} count {len} does not fit in its u16 field"
+                ))
+            })
+        };
+        let pairwise_count =
+            count(self.pairwise_ciphers.len(), "pairwise cipher")?;
+        let akm_count = count(self.akm_suites.len(), "AKM suite")?;
+        let pmkid_count = count(self.pmkids.len(), "PMKID")?;
         append_u16_le(out, self.version);
         if let Some(cipher) = self.group_cipher {
             cipher.emit_nested(out)?;
         }
         if !self.pairwise_ciphers.is_empty() {
-            append_u16_le(out, self.pairwise_ciphers.len() as u16);
+            append_u16_le(out, pairwise_count);
             for cipher in &self.pairwise_ciphers {
                 cipher.emit_nested(out)?;
             }
         }
         if !self.akm_suites.is_empty() {
-            append_u16_le(out, self.akm_suites.len() as u16);
+            append_u16_le(out, akm_count);
             for akm in &self.akm_suites {
                 akm.emit_nested(out)?;
             }
@@ -1558,7 +1569,7 @@ impl Emitable for Ieee80211ElementRsn {
             rsn_cap.emit_nested(out)?;
         }
         if !self.pmkids.is_empty() || self.group_mgmt_cipher.is_some() {
-            append_u16_le(out, self.pmkids.len() as u16);
+            append_u16_le(out, pmkid_count);
             for pmkid in &self.pmkids {
                 pmkid.emit_nested(out)?;
             }

@@ -258,6 +258,36 @@ fn pmkid_requires_exact_length() {
 }
 
 #[test]
+fn rsn_rejects_counts_above_u16() {
+    let mut rsn = Ieee80211ElementRsn {
+        version: 1,
+        group_cipher: Some(Ieee80211CipherSuite::Ccmp128),
+        pairwise_ciphers: vec![Ieee80211CipherSuite::Ccmp128; 65536],
+        akm_suites: Vec::new(),
+        rsn_capabilities: None,
+        pmkids: Vec::new(),
+        group_mgmt_cipher: None,
+    };
+    let mut buf = Vec::new();
+    let err = rsn.emit(&mut buf).unwrap_err();
+    assert_eq!(err.kind, EncodeErrorKind::TooLarge);
+    assert!(buf.is_empty());
+
+    rsn.pairwise_ciphers = vec![Ieee80211CipherSuite::Ccmp128];
+    rsn.akm_suites = vec![Ieee80211AkmSuite::Psk; 65536];
+    let err = rsn.emit(&mut buf).unwrap_err();
+    assert_eq!(err.kind, EncodeErrorKind::TooLarge);
+    assert!(buf.is_empty());
+
+    rsn.akm_suites = vec![Ieee80211AkmSuite::Psk];
+    rsn.rsn_capabilities = Some(Ieee80211RsnCapabilities::empty());
+    rsn.pmkids = vec![Ieee80211Pmkid([0; 16]); 65536];
+    let err = rsn.emit(&mut buf).unwrap_err();
+    assert_eq!(err.kind, EncodeErrorKind::TooLarge);
+    assert!(buf.is_empty());
+}
+
+#[test]
 fn rsn() {
     let val: Ieee80211Element = Ieee80211Element::Rsn(Ieee80211ElementRsn {
         version: 1,

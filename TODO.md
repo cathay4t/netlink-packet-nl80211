@@ -80,7 +80,7 @@ wire behavior, or parsing policy and need a decision before changing.
 - [x] **extended features emission copy** `src/attr.rs` and
   `src/feature.rs`: avoid cloning the feature `Vec` on every emission
   of `Nl80211Attr::ExtFeatures` by borrowing the slice.
-- [ ] **RSNE count overflow** `src/element.rs`: RSNE emission casts
+- [x] **RSNE count overflow** `src/element.rs`: RSNE emission casts
   cipher, AKM, and PMKID counts with `as u16`. Return `EncodeError` when
   a public value has too many entries.
 - [ ] **captured packet and round-trip test gaps** add emit-and-compare
