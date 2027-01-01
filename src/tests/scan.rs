@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use netlink_packet_core::{
-    Emitable, NetlinkDeserializable, NetlinkHeader, Parseable,
+    Emitable, NetlinkDeserializable, NetlinkHeader, Nla, NlaBuffer, Parseable,
 };
 use netlink_packet_generic::{GenlHeader, GenlMessage};
 
@@ -14,6 +14,24 @@ const NL80211_CMD_START_SCHED_SCAN: u8 = 75;
 
 // nlmon capture of `iw wlan0 scan`
 // The raw data is copied since the generic netlink command property.
+#[test]
+fn test_bssid_rejects_oversized_payloads() {
+    let mut raw = Vec::new();
+    raw.extend_from_slice(&11u16.to_le_bytes());
+    raw.extend_from_slice(&Nl80211BssInfo::Bssid([0; 6]).kind().to_le_bytes());
+    raw.extend_from_slice(&[1, 2, 3, 4, 5, 6, 7]);
+    let buf = NlaBuffer::new(&raw).unwrap();
+    assert!(Nl80211BssInfo::parse(&buf).is_err());
+
+    raw[2..4].copy_from_slice(
+        &Nl80211SchedScanMatchAttr::Bssid([0; 6])
+            .kind()
+            .to_le_bytes(),
+    );
+    let buf = NlaBuffer::new(&raw).unwrap();
+    assert!(Nl80211SchedScanMatchAttr::parse(&buf).is_err());
+}
+
 #[test]
 fn test_trigger_scan() {
     let raw = vec![

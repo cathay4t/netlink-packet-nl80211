@@ -2084,7 +2084,7 @@ impl Ieee80211Pmkid {
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211Pmkid {
     fn parse(buf: &T) -> Result<Self, DecodeError> {
         let payload = buf.as_ref();
-        if payload.len() < Self::LENGTH {
+        if payload.len() != Self::LENGTH {
             Err(format!(
                 "Invalid buffer length for Ieee80211Pmkid, expecting {}, but \
                  got {payload:?}",
@@ -2093,7 +2093,7 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211Pmkid {
             .into())
         } else {
             let mut raw = [0u8; Self::LENGTH];
-            raw.copy_from_slice(&payload[..Self::LENGTH]);
+            raw.copy_from_slice(payload);
             Ok(Self(raw))
         }
     }

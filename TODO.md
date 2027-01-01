@@ -42,7 +42,7 @@ wire behavior, or parsing policy and need a decision before changing.
   `u32` native-endian attributes, but parsing and emission reuse the
   little-endian 802.11 IE codecs. Use native-endian helpers for these
   netlink attributes and add tests that work on all targets.
-- [ ] **fixed-length BSSID and PMKID checks** `src/scan/bss_info.rs`,
+- [x] **fixed-length BSSID and PMKID checks** `src/scan/bss_info.rs`,
   `src/scan/schedule.rs`, and `src/element.rs`: BSSID and PMKID parsers
   check `< expected` and copy the prefix, silently dropping trailing
   bytes on re-emit. Require exact lengths and add oversized-payload

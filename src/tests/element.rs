@@ -224,6 +224,17 @@ fn country_operating_captured() {
 }
 
 #[test]
+fn pmkid_requires_exact_length() {
+    let raw = [0x11; Ieee80211Pmkid::LENGTH];
+    assert_eq!(
+        Ieee80211Pmkid::parse(&raw).unwrap(),
+        Ieee80211Pmkid([0x11; 16])
+    );
+    assert!(Ieee80211Pmkid::parse(&raw[..15]).is_err());
+    assert!(Ieee80211Pmkid::parse(&[0x11; 17]).is_err());
+}
+
+#[test]
 fn rsn() {
     let val: Ieee80211Element = Ieee80211Element::Rsn(Ieee80211ElementRsn {
         version: 1,

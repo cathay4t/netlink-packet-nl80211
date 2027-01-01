@@ -89,7 +89,7 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211SchedScanMatchAttr {
                 )?)
             }
             NL80211_SCHED_SCAN_MATCH_ATTR_BSSID => {
-                if payload.len() < ETH_ALEN {
+                if payload.len() != ETH_ALEN {
                     return Err(format!(
                         "Invalid NL80211_SCHED_SCAN_MATCH_ATTR_BSSID \
                          {payload:?}"
@@ -97,7 +97,7 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211SchedScanMatchAttr {
                     .into());
                 }
                 let mut bssid = [0u8; ETH_ALEN];
-                bssid.copy_from_slice(&payload[..ETH_ALEN]);
+                bssid.copy_from_slice(payload);
                 Self::Bssid(bssid)
             }
             _ => Self::Other(

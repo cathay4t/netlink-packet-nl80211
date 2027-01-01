@@ -196,14 +196,14 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211BssInfo {
         let payload = buf.value();
         Ok(match buf.kind_bare() {
             NL80211_BSS_BSSID => {
-                if payload.len() < ETH_ALEN {
+                if payload.len() != ETH_ALEN {
                     return Err(format!(
                         "Invalid NL80211_BSS_BSSID {payload:?}"
                     )
                     .into());
                 }
                 let mut bssid = [0u8; ETH_ALEN];
-                bssid.copy_from_slice(&payload[..ETH_ALEN]);
+                bssid.copy_from_slice(payload);
                 Self::Bssid(bssid)
             }
             NL80211_BSS_TSF => Self::Tsf(
