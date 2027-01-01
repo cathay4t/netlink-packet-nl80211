@@ -12,6 +12,11 @@ bitflags::bitflags! {
     ///
     /// Only bits B0, B1, B4, B5 and B8-B13 are defined; bits B2, B3, B6,
     /// B7, B14 and B15 are reserved.
+    ///
+    /// [`Parseable`] and [`Emitable`] use the host-native `u16` encoding of
+    /// the netlink `NLA_U16` attributes that carry this value. On the
+    /// 802.11 wire the Capability Information field is little-endian;
+    /// frame codecs use the little-endian field encoding directly.
     #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
     #[non_exhaustive]
     pub struct Ieee80211CapabilityInfo: u16 {

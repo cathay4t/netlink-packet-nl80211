@@ -66,7 +66,7 @@ wire behavior, or parsing policy and need a decision before changing.
   `check_announced()` always says the Request Mode bit is needed, even
   when the bit is set and the field is missing. Distinguish the two
   error cases.
-- [ ] **capability endianness documentation** `src/frame/capability.rs`:
+- [x] **capability endianness documentation** `src/frame/capability.rs`:
   document that `Ieee80211CapabilityInfo`'s `Parseable`/`Emitable` impls
   use host-native `NLA_U16` encoding, while the 802.11 frame field is
   little-endian.
