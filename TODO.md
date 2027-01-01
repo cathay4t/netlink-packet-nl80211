@@ -37,7 +37,7 @@ wire behavior, or parsing policy and need a decision before changing.
   20 MHz channel set (`channel % 4 == 1`), treats all 2.4 GHz classes as
   wildcard channel ranges, and ignores per-class 5 GHz channel sets.
   Implement the Table E-4 global class mappings and fix the docs.
-- [ ] **wiphy band capability endianness** `src/wiphy/band.rs`:
+- [x] **wiphy band capability endianness** `src/wiphy/band.rs`:
   `NL80211_BAND_ATTR_HT_CAPA` and `VHT_CAPA` are kernel `nla_put_u16`/
   `u32` native-endian attributes, but parsing and emission reuse the
   little-endian 802.11 IE codecs. Use native-endian helpers for these

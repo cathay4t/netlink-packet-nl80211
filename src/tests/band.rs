@@ -6,9 +6,10 @@ use crate::{
     Ieee80211EhtMacCapInfo, Ieee80211EhtMcsNssSupp, Ieee80211EhtMcsNssSuppBw,
     Ieee80211EhtMcsNssSuppMoreThan20Mhz, Ieee80211EhtPhyCapInfo,
     Ieee80211EhtPpeThres, Ieee80211He6GhzCapa, Ieee80211HeMacCapInfo,
-    Ieee80211HePhyCapInfo, Ieee80211HePpeThreshold, Ieee80211OperatingClass,
-    Ieee80211VhtCapInfo, Nl80211BandAttr, Nl80211BandIftypeAttr,
-    Nl80211BandIftypeData, Nl80211BitrateAttr, Nl80211Iftype,
+    Ieee80211HePhyCapInfo, Ieee80211HePpeThreshold, Ieee80211HtCaps,
+    Ieee80211OperatingClass, Ieee80211VhtCapInfo, Nl80211BandAttr,
+    Nl80211BandIftypeAttr, Nl80211BandIftypeData, Nl80211BitrateAttr,
+    Nl80211Iftype,
 };
 
 #[test]
@@ -382,6 +383,34 @@ fn operating_class_channel_to_freq_6ghz() {
 fn operating_class_channel_to_freq_unknown() {
     assert_eq!(Ieee80211OperatingClass::from(200).channel_to_freq(1), None);
     assert_eq!(Ieee80211OperatingClass::from(0).channel_to_freq(6), None);
+}
+
+#[test]
+fn band_capa_attributes_use_native_endian() {
+    let ht = Ieee80211HtCaps::MaxAmsdu7935 | Ieee80211HtCaps::LdpcCoding;
+    let mut ht_raw = Vec::new();
+    ht_raw.extend_from_slice(&6u16.to_ne_bytes());
+    ht_raw.extend_from_slice(&4u16.to_ne_bytes());
+    ht_raw.extend_from_slice(&ht.bits().to_ne_bytes());
+    ht_raw.extend_from_slice(&[0, 0]);
+    let ht_attr =
+        Nl80211BandAttr::parse(&NlaBuffer::new(&ht_raw).unwrap()).unwrap();
+    assert_eq!(ht_attr, Nl80211BandAttr::HtCapa(ht));
+    let mut emitted = Vec::new();
+    ht_attr.emit(&mut emitted).unwrap();
+    assert_eq!(emitted, ht_raw);
+
+    let vht = Ieee80211VhtCapInfo::Rxldpc | Ieee80211VhtCapInfo::TxStbc;
+    let mut vht_raw = Vec::new();
+    vht_raw.extend_from_slice(&8u16.to_ne_bytes());
+    vht_raw.extend_from_slice(&8u16.to_ne_bytes());
+    vht_raw.extend_from_slice(&vht.bits().to_ne_bytes());
+    let vht_attr =
+        Nl80211BandAttr::parse(&NlaBuffer::new(&vht_raw).unwrap()).unwrap();
+    assert_eq!(vht_attr, Nl80211BandAttr::VhtCapa(vht));
+    let mut emitted = Vec::new();
+    vht_attr.emit(&mut emitted).unwrap();
+    assert_eq!(emitted, vht_raw);
 }
 
 // NL80211_BAND_ATTR_VHT_CAPA of the 5 GHz band of a mac80211_hwsim radio of

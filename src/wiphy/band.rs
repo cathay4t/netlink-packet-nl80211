@@ -237,13 +237,19 @@ impl Nla for Nl80211BandAttr {
                 emit_indexed_array(out, s.iter().map(Vec::as_slice), 0, 0)
             }
             Self::HtMcsSet(d) => d.emit_nested(out),
-            Self::HtCapa(d) => d.emit_nested(out),
+            Self::HtCapa(d) => {
+                append_u16(out, d.bits());
+                Ok(())
+            }
             Self::HtAmpduFactor(d) | Self::HtAmpduDensity(d) => {
                 append_u8(out, *d);
                 Ok(())
             }
             Self::VhtMcsSet(d) => d.emit_nested(out),
-            Self::VhtCapa(d) => d.emit_nested(out),
+            Self::VhtCapa(d) => {
+                append_u32(out, d.bits());
+                Ok(())
+            }
             Self::IftypeData(d) => d.as_slice().emit_nested(out),
             Self::EdmgChannels(d) | Self::EdmgBwConfig(d) => {
                 append_u8(out, *d);
@@ -270,7 +276,10 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211BandAttr {
                 Self::HtMcsSet(Ieee80211HtMcsInfo::parse(payload)?)
             }
             NL80211_BAND_ATTR_HT_CAPA => {
-                Self::HtCapa(Ieee80211HtCaps::parse(payload)?)
+                Self::HtCapa(Ieee80211HtCaps::from_bits_retain(
+                    parse_u16(payload)
+                        .context("Invalid NL80211_BAND_ATTR_HT_CAPA value")?,
+                ))
             }
             NL80211_BAND_ATTR_HT_AMPDU_FACTOR => {
                 Self::HtAmpduFactor(parse_u8(payload).context(
@@ -286,7 +295,10 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211BandAttr {
                 Self::VhtMcsSet(Ieee80211VhtMcsInfo::parse(payload)?)
             }
             NL80211_BAND_ATTR_VHT_CAPA => {
-                Self::VhtCapa(Ieee80211VhtCapInfo::parse(payload)?)
+                Self::VhtCapa(Ieee80211VhtCapInfo::from_bits_retain(
+                    parse_u32(payload)
+                        .context("Invalid NL80211_BAND_ATTR_VHT_CAPA value")?,
+                ))
             }
             NL80211_BAND_ATTR_IFTYPE_DATA => Self::IftypeData(
                 Vec::parse(payload)
