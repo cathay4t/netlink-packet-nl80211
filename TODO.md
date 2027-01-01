@@ -74,7 +74,7 @@ wire behavior, or parsing policy and need a decision before changing.
   references in `src/frame.rs`, `src/frame/auth/main.rs`,
   `src/frame/action/btm_request.rs`, and
   `src/frame/action/btm_response.rs`.
-- [ ] **auth frame test coverage** `src/frame/auth/`: add table-driven
+- [x] **auth frame test coverage** `src/frame/auth/`: add table-driven
   tests asserting every authentication algorithm number and parse/emit
   behavior for all auth frame variants.
 - [ ] **extended features emission copy** `src/attr.rs` and

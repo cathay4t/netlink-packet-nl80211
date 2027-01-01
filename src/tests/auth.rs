@@ -8,9 +8,14 @@
 use netlink_packet_core::{Emitable, EncodeErrorKind, Parseable};
 
 use crate::{
-    Ieee80211AuthAlgorithm, Ieee80211AuthFrame, Ieee80211AuthFrameOther,
-    Ieee80211AuthFrameSae, Ieee80211FrameTypeMgmt, Ieee80211MgmtHeader,
-    Ieee80211StatusCode,
+    Ieee80211AuthAlgorithm, Ieee80211AuthFrame, Ieee80211AuthFrameEppke,
+    Ieee80211AuthFrameFastBssTransition, Ieee80211AuthFrameFilsPublicKey,
+    Ieee80211AuthFrameFilsSharedKey, Ieee80211AuthFrameFilsSharedKeyPfs,
+    Ieee80211AuthFrameIeee8021x, Ieee80211AuthFrameLeap,
+    Ieee80211AuthFrameOpenSystem, Ieee80211AuthFrameOther,
+    Ieee80211AuthFramePasn, Ieee80211AuthFrameSae, Ieee80211AuthFrameSharedKey,
+    Ieee80211AuthFrameVendorSpecific, Ieee80211FrameTypeMgmt,
+    Ieee80211MgmtHeader, Ieee80211StatusCode,
 };
 
 const AP: [u8; 6] = [0x02, 0x00, 0x00, 0x00, 0x00, 0x00];
@@ -75,6 +80,108 @@ fn test_parse_open_system_auth() {
 
 // SAE commit using hash-to-element: finite cyclic group 19, then the
 // scalar and the element.
+#[test]
+fn test_auth_algorithm_numbers_and_variants() {
+    type Build = fn(
+        Ieee80211MgmtHeader,
+        u16,
+        Ieee80211StatusCode,
+        Vec<u8>,
+    ) -> Ieee80211AuthFrame;
+    let header_raw = [
+        0xb0, 0x00, 0x3a, 0x01, 0x02, 0x00, 0x00, 0x00, 0x01, 0x00, 0x02, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x00,
+    ];
+    let header = Ieee80211MgmtHeader::parse(&header_raw).unwrap();
+    let cases: [(u16, Ieee80211AuthAlgorithm, Build); 13] = [
+        (0, Ieee80211AuthAlgorithm::OpenSystem, |h, t, s, p| {
+            Ieee80211AuthFrame::OpenSystem(Ieee80211AuthFrameOpenSystem::new(
+                h, t, s, p,
+            ))
+        }),
+        (1, Ieee80211AuthAlgorithm::SharedKey, |h, t, s, p| {
+            Ieee80211AuthFrame::SharedKey(Ieee80211AuthFrameSharedKey::new(
+                h, t, s, p,
+            ))
+        }),
+        (
+            2,
+            Ieee80211AuthAlgorithm::FastBssTransition,
+            |h, t, s, p| {
+                Ieee80211AuthFrame::FastBssTransition(
+                    Ieee80211AuthFrameFastBssTransition::new(h, t, s, p),
+                )
+            },
+        ),
+        (3, Ieee80211AuthAlgorithm::Sae, |h, t, s, p| {
+            Ieee80211AuthFrame::Sae(Ieee80211AuthFrameSae::new(h, t, s, p))
+        }),
+        (4, Ieee80211AuthAlgorithm::FilsSharedKey, |h, t, s, p| {
+            Ieee80211AuthFrame::FilsSharedKey(
+                Ieee80211AuthFrameFilsSharedKey::new(h, t, s, p),
+            )
+        }),
+        (5, Ieee80211AuthAlgorithm::FilsSharedKeyPfs, |h, t, s, p| {
+            Ieee80211AuthFrame::FilsSharedKeyPfs(
+                Ieee80211AuthFrameFilsSharedKeyPfs::new(h, t, s, p),
+            )
+        }),
+        (6, Ieee80211AuthAlgorithm::FilsPublicKey, |h, t, s, p| {
+            Ieee80211AuthFrame::FilsPublicKey(
+                Ieee80211AuthFrameFilsPublicKey::new(h, t, s, p),
+            )
+        }),
+        (7, Ieee80211AuthAlgorithm::Pasn, |h, t, s, p| {
+            Ieee80211AuthFrame::Pasn(Ieee80211AuthFramePasn::new(h, t, s, p))
+        }),
+        (8, Ieee80211AuthAlgorithm::Ieee8021x, |h, t, s, p| {
+            Ieee80211AuthFrame::Ieee8021x(Ieee80211AuthFrameIeee8021x::new(
+                h, t, s, p,
+            ))
+        }),
+        (9, Ieee80211AuthAlgorithm::Eppke, |h, t, s, p| {
+            Ieee80211AuthFrame::Eppke(Ieee80211AuthFrameEppke::new(h, t, s, p))
+        }),
+        (128, Ieee80211AuthAlgorithm::Leap, |h, t, s, p| {
+            Ieee80211AuthFrame::Leap(Ieee80211AuthFrameLeap::new(h, t, s, p))
+        }),
+        (
+            65_535,
+            Ieee80211AuthAlgorithm::VendorSpecific,
+            |h, t, s, p| {
+                Ieee80211AuthFrame::VendorSpecific(
+                    Ieee80211AuthFrameVendorSpecific::new(h, t, s, p),
+                )
+            },
+        ),
+        (10, Ieee80211AuthAlgorithm::Other(10), |h, t, s, p| {
+            Ieee80211AuthFrame::Other(Ieee80211AuthFrameOther::new(
+                Ieee80211AuthAlgorithm::Other(10),
+                h,
+                t,
+                s,
+                p,
+            ))
+        }),
+    ];
+    for (number, algorithm, build) in cases {
+        assert_eq!(Ieee80211AuthAlgorithm::from(number), algorithm);
+        assert_eq!(u16::from(algorithm), number);
+        let mut raw = header_raw.to_vec();
+        raw.extend_from_slice(&number.to_le_bytes());
+        raw.extend_from_slice(&1u16.to_le_bytes());
+        raw.extend_from_slice(&0u16.to_le_bytes());
+        raw.extend_from_slice(&[0xde, 0xad]);
+        let parsed = Ieee80211AuthFrame::parse(&raw).unwrap();
+        assert_eq!(parsed.algorithm(), algorithm);
+        let expected =
+            build(header, 1, Ieee80211StatusCode::Success, vec![0xde, 0xad]);
+        assert_eq!(parsed, expected);
+        assert_eq!(emit(&parsed), raw);
+        assert_eq!(emit(&expected), raw);
+    }
+}
+
 #[test]
 fn test_parse_sae_commit() {
     let raw = vec![
