@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-use netlink_packet_core::{Emitable, ParseableParametrized};
+use netlink_packet_core::{
+    Emitable, Nla, NlaBuffer, Parseable, ParseableParametrized,
+};
 use netlink_packet_generic::{GenlFamily, GenlHeader};
 
 use crate::{Nl80211Attr, Nl80211Command, Nl80211Message};
@@ -31,4 +33,27 @@ fn test_parse_frame_reply_as_action() {
     let mut buf = Vec::new();
     message.emit(&mut buf).unwrap();
     assert_eq!(buf, raw[4..]);
+}
+
+#[test]
+fn test_supported_commands_rejects_out_of_range_command() {
+    let kind = Nl80211Attr::SupportedCommands(Vec::new()).kind();
+    let mut raw = Vec::new();
+    raw.extend_from_slice(&12u16.to_le_bytes());
+    raw.extend_from_slice(&kind.to_le_bytes());
+    raw.extend_from_slice(&8u16.to_le_bytes());
+    raw.extend_from_slice(&1u16.to_le_bytes());
+    raw.extend_from_slice(&0x101u32.to_le_bytes());
+    assert!(Nl80211Attr::parse(&NlaBuffer::new(&raw).unwrap()).is_err());
+
+    let mut valid = Vec::new();
+    valid.extend_from_slice(&12u16.to_le_bytes());
+    valid.extend_from_slice(&kind.to_le_bytes());
+    valid.extend_from_slice(&8u16.to_le_bytes());
+    valid.extend_from_slice(&1u16.to_le_bytes());
+    valid.extend_from_slice(&1u32.to_le_bytes());
+    assert_eq!(
+        Nl80211Attr::parse(&NlaBuffer::new(&valid).unwrap()).unwrap(),
+        Nl80211Attr::SupportedCommands(vec![Nl80211Command::GetWiphy])
+    );
 }

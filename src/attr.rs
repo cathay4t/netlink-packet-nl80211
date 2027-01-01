@@ -1920,7 +1920,14 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
             NL80211_ATTR_SPLIT_WIPHY_DUMP => Self::SplitWiphyDump,
             NL80211_ATTR_SUPPORTED_COMMANDS => Self::SupportedCommands(
                 parse_indexed_array(payload, |v| {
-                    Ok(Nl80211Command::from(parse_u32(v)? as u8))
+                    let command = parse_u32(v)?;
+                    let command = u8::try_from(command).map_err(|_| {
+                        DecodeError::from(format!(
+                            "Invalid NL80211_ATTR_SUPPORTED_COMMANDS entry \
+                             {command}: does not fit in a u8"
+                        ))
+                    })?;
+                    Ok(Nl80211Command::from(command))
                 })
                 .context("Invalid NL80211_ATTR_SUPPORTED_COMMANDS")?,
             ),

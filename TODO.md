@@ -11,7 +11,7 @@ wire behavior, or parsing policy and need a decision before changing.
   `get_bits_as_u8()` subtracts `end - start` before checking
   `start <= end` and does not validate the upper bound. Fix both and add
   unit tests.
-- [ ] **attr supported commands truncation** `src/attr.rs`: parsing
+- [x] **attr supported commands truncation** `src/attr.rs`: parsing
   `NL80211_ATTR_SUPPORTED_COMMANDS` casts each `u32` command to `u8`, so
   values above `0xff` alias known commands or become `Other(0)`. Reject
   out-of-range values instead of truncating.
