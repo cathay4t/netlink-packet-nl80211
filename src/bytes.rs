@@ -17,7 +17,7 @@ pub(crate) fn append_u32_le<S: EmitSink + ?Sized>(out: &mut S, value: u32) {
 pub(crate) fn get_bit(data: &[u8], pos: usize) -> bool {
     let index: usize = pos / 8;
     let bit_pos: usize = pos % 8;
-    if data.len() < index {
+    if data.len() <= index {
         panic!("BUG: get_bit(): out of index: got data {data:?} pos {pos}");
     }
     (data[index] & 1u8 << bit_pos) >= 1
@@ -25,9 +25,9 @@ pub(crate) fn get_bit(data: &[u8], pos: usize) -> bool {
 
 /// The `start` is index from bit 0.
 pub(crate) fn get_bits_as_u8(data: &[u8], start: usize, end: usize) -> u8 {
-    if (end - start) >= 8 {
+    if end < start || end - start >= 8 {
         panic!(
-            "BUG: get_bits_as_u8(): more than 8 bits defined by \
+            "BUG: get_bits_as_u8(): invalid bit range defined by \
              start({start}) and end({end})"
         );
     }
@@ -135,4 +135,44 @@ pub(crate) fn parse_indexed_array<T>(
     NlasIterator::new(payload)?
         .map(|nla| parse(nla.value()))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{get_bit, get_bits_as_u8};
+
+    #[test]
+    fn get_bit_reads_last_bit() {
+        assert!(get_bit(&[0x80], 7));
+        assert!(!get_bit(&[0x7f], 7));
+    }
+
+    #[test]
+    #[should_panic(expected = "BUG: get_bit(): out of index")]
+    fn get_bit_rejects_index_equal_to_length() {
+        let _ = get_bit(&[0xff], 8);
+    }
+
+    #[test]
+    #[should_panic(expected = "BUG: get_bit(): out of index")]
+    fn get_bit_rejects_empty_data() {
+        let _ = get_bit(&[], 0);
+    }
+
+    #[test]
+    fn get_bits_as_u8_extracts_inclusive_range() {
+        assert_eq!(get_bits_as_u8(&[0b1011_0100], 2, 5), 0b1101);
+    }
+
+    #[test]
+    #[should_panic(expected = "BUG: get_bits_as_u8(): invalid bit range")]
+    fn get_bits_as_u8_rejects_reversed_range() {
+        let _ = get_bits_as_u8(&[0xff], 4, 2);
+    }
+
+    #[test]
+    #[should_panic(expected = "BUG: get_bits_as_u8(): invalid bit range")]
+    fn get_bits_as_u8_rejects_more_than_eight_bits() {
+        let _ = get_bits_as_u8(&[0xff, 0xff], 0, 8);
+    }
 }

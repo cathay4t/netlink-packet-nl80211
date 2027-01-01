@@ -6,7 +6,7 @@ wire behavior, or parsing policy and need a decision before changing.
 
 ## Bugs and improvements
 
-- [ ] **bytes bounds checks** `src/bytes.rs`: `get_bit()` checks
+- [x] **bytes bounds checks** `src/bytes.rs`: `get_bit()` checks
   `data.len() < index` instead of `<=`, so `index == data.len()` panics.
   `get_bits_as_u8()` subtracts `end - start` before checking
   `start <= end` and does not validate the upper bound. Fix both and add
