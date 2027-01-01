@@ -142,8 +142,8 @@ pub struct Ieee80211BtmResponse {
     pub bss_termination_delay: u8,
     /// Target BSSID field: the BSSID of the BSS the STA transitions to,
     /// present if and only if [`Self::status`] is
-    /// [`Ieee80211BtmStatusCode::Accept`]. wpa_supplicant sends zero octets
-    /// when it has not picked the BSS yet.
+    /// [`Ieee80211BtmStatusCode::Accept`]. wpa_supplicant sends six zero
+    /// octets (an all-zero BSSID) when it has not picked the BSS yet.
     pub target_bssid: Option<[u8; ETH_ALEN]>,
     /// BSS Transition Candidate List Entries field: the Neighbor Report
     /// elements of the candidates the STA found, which [`Self::candidates`]

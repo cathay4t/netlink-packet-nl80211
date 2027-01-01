@@ -45,8 +45,7 @@ bitflags::bitflags! {
         /// from the ESS, and the Session Information URL field is present.
         const EssDisassociationImminent = 1 << 4;
         /// Link Removal Imminent (B5): the link of the AP sending the frame
-        /// is being removed from its AP MLD (IEEE 802.11be-2024
-        /// `Table 9-538a`).
+        /// is being removed from its AP MLD (IEEE 802.11be-2024 9.6.13.9).
         const LinkRemovalImminent = 1 << 5;
         const _ = !0;
     }

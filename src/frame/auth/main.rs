@@ -29,8 +29,10 @@ use super::{
 use crate::{Ieee80211MgmtHeader, Ieee80211StatusCode};
 
 /// IEEE 802.11 authentication algorithm, from the Authentication Algorithm
-/// field of an Authentication frame. Values follow the Linux kernel
-/// constants (`WLAN_AUTH_*` in `include/linux/ieee80211.h`).
+/// Number field of an Authentication frame (IEEE 802.11-2024 9.4.1.1).
+/// Values 0-6, 8, 9 and 128 follow the Linux kernel constants (`WLAN_AUTH_*`
+/// in `include/linux/ieee80211.h`); PASN (7) and vendor specific (65 535)
+/// follow IEEE 802.11-2024 Figure 9-137.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 #[non_exhaustive]
 pub enum Ieee80211AuthAlgorithm {

@@ -70,7 +70,7 @@ wire behavior, or parsing policy and need a decision before changing.
   document that `Ieee80211CapabilityInfo`'s `Parseable`/`Emitable` impls
   use host-native `NLA_U16` encoding, while the 802.11 frame field is
   little-endian.
-- [ ] **frame documentation citations** fix incorrect or unclear
+- [x] **frame documentation citations** fix incorrect or unclear
   references in `src/frame.rs`, `src/frame/auth/main.rs`,
   `src/frame/action/btm_request.rs`, and
   `src/frame/action/btm_response.rs`.

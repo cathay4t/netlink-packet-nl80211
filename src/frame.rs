@@ -126,9 +126,9 @@ impl Ieee80211Frame {
     /// The Reason Code field of a Deauthentication or Disassociation frame.
     ///
     /// Deauthentication and Disassociation frames carry the Reason Code field
-    /// directly after the MAC header (IEEE 802.11-2024 §9.3.3.4 and §9.3.3.5).
-    /// Frames of other subtypes, or frames too short to hold the field,
-    /// return `None`.
+    /// directly after the MAC header (IEEE 802.11-2024 §9.3.3.12 and
+    /// §9.3.3.4). Frames of other subtypes, or frames too short to hold the
+    /// field, return `None`.
     pub fn reason_code(&self) -> Option<Ieee80211ReasonCode> {
         let frame = match self {
             Self::Deauth(frame) => return Some(frame.reason_code),
