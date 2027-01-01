@@ -85,6 +85,9 @@ fn test_captured_authenticate_open() {
     assert!(
         captured.contains(&Nl80211Attr::AuthType(Nl80211AuthType::OpenSystem))
     );
+    let mut buf = Vec::new();
+    captured.emit(&mut buf).unwrap();
+    assert_eq!(buf, raw);
 }
 
 // NL80211_CMD_AUTHENTICATE carrying the SAE commit (transaction 1,
@@ -120,6 +123,9 @@ fn test_captured_authenticate_sae_commit() {
     assert_eq!(102, auth_data.len());
     assert_eq!(&auth_data[0..6], &[0x01, 0x00, 0x00, 0x00, 0x13, 0x00]);
     assert!(captured.contains(&Nl80211Attr::AuthType(Nl80211AuthType::Sae)));
+    let mut buf = Vec::new();
+    captured.emit(&mut buf).unwrap();
+    assert_eq!(buf, raw);
 }
 
 // NL80211_CMD_AUTHENTICATE carrying the SAE confirm (transaction 2,
@@ -148,6 +154,9 @@ fn test_captured_authenticate_sae_confirm() {
     assert_eq!(38, auth_data.len());
     assert_eq!(&auth_data[0..6], &[0x02, 0x00, 0x00, 0x00, 0x01, 0x00]);
     assert!(captured.contains(&Nl80211Attr::AuthType(Nl80211AuthType::Sae)));
+    let mut buf = Vec::new();
+    captured.emit(&mut buf).unwrap();
+    assert_eq!(buf, raw);
 }
 
 // NL80211_CMD_ASSOCIATE sent by wpa_supplicant for the WPA2-PSK connection:
@@ -178,7 +187,11 @@ fn test_captured_associate_wpa2() {
         0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0xb0, 0x00, 0x00, 0x00, 0x00, 0x00,
         0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0xcc, 0x00,
     ];
-    let captured = filter_kinds(&parse_attrs(&raw), ASSOC_MODELED_KINDS);
+    let all = parse_attrs(&raw);
+    let mut buf = Vec::new();
+    all.emit(&mut buf).unwrap();
+    assert_eq!(buf, raw);
+    let captured = filter_kinds(&all, ASSOC_MODELED_KINDS);
     let ie = extract_ie(&captured);
     assert_rsn_akm(&ie, vec![Ieee80211AkmSuite::Psk]);
 }
@@ -213,7 +226,11 @@ fn test_captured_associate_sae() {
         0x00, 0x00, 0x00, 0x00, 0x08, 0x00, 0x42, 0x00, 0x01, 0x00, 0x00, 0x00,
         0x04, 0x00, 0xcc, 0x00,
     ];
-    let captured = filter_kinds(&parse_attrs(&raw), ASSOC_MODELED_KINDS);
+    let all = parse_attrs(&raw);
+    let mut buf = Vec::new();
+    all.emit(&mut buf).unwrap();
+    assert_eq!(buf, raw);
+    let captured = filter_kinds(&all, ASSOC_MODELED_KINDS);
     let ie = extract_ie(&captured);
     assert_rsn_akm(&ie, vec![Ieee80211AkmSuite::Sae]);
     assert!(captured.contains(&Nl80211Attr::UseMfp(Nl80211UseMfp::Required)));

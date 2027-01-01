@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 
-use netlink_packet_core::Emitable;
+use netlink_packet_core::{Emitable, Nla, NlaBuffer, Parseable};
 
 use crate::{
     feature::{Nl80211ExtFeature, Nl80211ExtFeatures},
+    Nl80211Attr,
     Nl80211ExtFeature::{
         AssocFrameEncryption, BeaconRateEht, BeaconRateHt, Eppke,
         FastRoamOffload, FourWayHandshakeStaPsk, Ieee8021xAuth, ProbeAp,
@@ -86,4 +87,37 @@ fn emission_rejects_indices_that_do_not_fit_an_nla() {
     let mut data = Vec::new();
 
     assert!(Nl80211ExtFeatures::from(&features).emit(&mut data).is_err());
+}
+
+#[test]
+fn ext_features_attribute_round_trips() {
+    for features in [
+        Vec::new(),
+        vec![Nl80211ExtFeature::VhtIbss, Nl80211ExtFeature::Other(80)],
+    ] {
+        let attr = Nl80211Attr::ExtFeatures(features);
+        let mut raw = Vec::new();
+        attr.emit(&mut raw).unwrap();
+        assert_eq!(
+            Nl80211Attr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap(),
+            attr
+        );
+    }
+
+    let kind = Nl80211Attr::ExtFeatures(Vec::new()).kind();
+    let mut short = Vec::new();
+    short.extend_from_slice(&6u16.to_le_bytes());
+    short.extend_from_slice(&kind.to_le_bytes());
+    short.extend_from_slice(&[0x01, 0x00]);
+    let parsed = Nl80211Attr::parse(&NlaBuffer::new(&short).unwrap()).unwrap();
+    assert_eq!(
+        parsed,
+        Nl80211Attr::ExtFeatures(vec![Nl80211ExtFeature::VhtIbss])
+    );
+    let mut emitted = Vec::new();
+    parsed.emit(&mut emitted).unwrap();
+    assert_eq!(
+        Nl80211Attr::parse(&NlaBuffer::new(&emitted).unwrap()).unwrap(),
+        parsed
+    );
 }

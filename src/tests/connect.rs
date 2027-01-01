@@ -413,6 +413,9 @@ fn test_captured_fullmac_connect_sae_ext_key_request() {
         .attributes
         .contains(&Nl80211Attr::ExternalAuthSupport));
     assert!(message.attributes.contains(&Nl80211Attr::SocketOwner));
+    let mut buf = Vec::new();
+    message.emit(&mut buf).unwrap();
+    assert_eq!(buf, raw[4..]);
 }
 
 // NL80211_AUTHTYPE_EPPKE (8) and NL80211_AUTHTYPE_IEEE8021X (9): modelled

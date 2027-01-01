@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use netlink_packet_core::{
-    EmitWriter, EthernetProtocol, Nla, NlasIterator, Parseable,
+    EmitWriter, Emitable, EthernetProtocol, Nla, NlasIterator, Parseable,
 };
 
 use crate::Nl80211Attr;
@@ -41,6 +41,9 @@ fn test_control_port_ethertype_zero_length_flag_in_wiphy() {
         ],
         attrs
     );
+    let mut buf = Vec::new();
+    attrs.emit(&mut buf).unwrap();
+    assert_eq!(buf, raw);
 }
 
 // The u16 form still parses, and both forms carry the same attribute id with
@@ -65,4 +68,15 @@ fn test_control_port_ethertype_both_forms() {
     // The u16 form round-trips through a 2-byte payload.
     let raw = vec![0x06, 0x00, 0x66, 0x00, 0x8e, 0x88, 0x00, 0x00];
     assert_eq!(vec![value], parse_message_attributes(&raw));
+    let mut attrs = parse_message_attributes(&raw);
+    let mut emitted = Vec::new();
+    attrs.emit(&mut emitted).unwrap();
+    assert_eq!(emitted, raw);
+
+    // The zero-length flag form keeps its bare 4-byte attribute framing.
+    let mut flag_raw = Vec::new();
+    flag.emit(&mut flag_raw).unwrap();
+    assert_eq!(flag_raw, vec![0x04, 0x00, 0x66, 0x00]);
+    attrs = parse_message_attributes(&flag_raw);
+    assert_eq!(attrs, vec![flag]);
 }

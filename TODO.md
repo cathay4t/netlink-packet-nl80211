@@ -83,7 +83,7 @@ wire behavior, or parsing policy and need a decision before changing.
 - [x] **RSNE count overflow** `src/element.rs`: RSNE emission casts
   cipher, AKM, and PMKID counts with `as u16`. Return `EncodeError` when
   a public value has too many entries.
-- [ ] **captured packet and round-trip test gaps** add emit-and-compare
+- [x] **captured packet and round-trip test gaps** add emit-and-compare
   assertions for the captured AUTHENTICATE/ASSOCIATE and FullMAC CONNECT
   tests, a full attribute round trip for the zero-length control port
   ethertype flag, exact variant and emit checks for all EHT-MCS set

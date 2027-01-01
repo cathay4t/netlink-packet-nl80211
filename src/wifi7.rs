@@ -494,17 +494,39 @@ impl Emitable for Ieee80211ElementEhtCap {
 
 #[cfg(test)]
 mod tests {
-    use netlink_packet_core::Parseable;
+    use netlink_packet_core::{Emitable, Parseable};
 
     use super::Ieee80211EhtMcsNssSupp;
 
     #[test]
     fn parses_all_kernel_eht_mcs_set_sizes() {
         for size in [3, 4, 6, 9, 12] {
-            assert!(
-                Ieee80211EhtMcsNssSupp::parse(&vec![0xff; size]).is_ok(),
-                "size {size} must be accepted"
-            );
+            let raw = vec![0xff; size];
+            let parsed = Ieee80211EhtMcsNssSupp::parse(&raw).unwrap();
+            match size {
+                3 => {
+                    assert!(matches!(&parsed, Ieee80211EhtMcsNssSupp::Bw80(_)))
+                }
+                4 => assert!(matches!(
+                    &parsed,
+                    Ieee80211EhtMcsNssSupp::Only20Mhz(_)
+                )),
+                6 => assert!(matches!(
+                    &parsed,
+                    Ieee80211EhtMcsNssSupp::Bw80And160(_)
+                )),
+                9 => assert!(matches!(
+                    &parsed,
+                    Ieee80211EhtMcsNssSupp::MoreThan20Mhz(_)
+                )),
+                12 => {
+                    assert!(matches!(&parsed, Ieee80211EhtMcsNssSupp::Other(_)))
+                }
+                _ => unreachable!(),
+            }
+            let mut emitted = Vec::new();
+            parsed.emit(&mut emitted).unwrap();
+            assert_eq!(emitted, raw, "size {size} must round-trip");
         }
         assert!(Ieee80211EhtMcsNssSupp::parse(&[0; 5]).is_err());
     }
