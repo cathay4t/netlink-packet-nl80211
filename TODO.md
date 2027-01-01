@@ -23,7 +23,7 @@ wire behavior, or parsing policy and need a decision before changing.
   error path computes `mic_len + KEY_DATA_LENGTH_LEN` with a
   caller-supplied `usize`, which overflows for huge values. Validate the
   supported MIC sizes or use checked arithmetic.
-- [ ] **eapol OCI frequency mapping and matching** `src/eapol/kde.rs`:
+- [x] **eapol OCI frequency mapping and matching** `src/eapol/kde.rs`:
   `Ieee80211Oci::from_freq()` maps 5 GHz channels 52-64/100-144/149-177
   to the wrong global operating classes (118/121/125 are correct, not
   116/117/118), truncates the channel to `u8` before range validation so

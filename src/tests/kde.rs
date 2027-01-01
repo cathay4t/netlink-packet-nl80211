@@ -214,11 +214,18 @@ fn test_oci_from_freq() {
         Some(Ieee80211Oci::new(115, 44, 0))
     );
     assert_eq!(
+        Ieee80211Oci::from_freq(5500),
+        Some(Ieee80211Oci::new(121, 100, 0))
+    );
+    assert_eq!(
         Ieee80211Oci::from_freq(5745),
-        Some(Ieee80211Oci::new(118, 149, 0))
+        Some(Ieee80211Oci::new(125, 149, 0))
     );
     assert_eq!(Ieee80211Oci::from_freq(2410), None);
     assert_eq!(Ieee80211Oci::from_freq(5000), None);
+    assert_eq!(Ieee80211Oci::from_freq(5955), None);
+    assert_eq!(Ieee80211Oci::from_freq(6475), None);
+    assert_eq!(Ieee80211Oci::from_freq(6555), None);
 }
 
 #[test]
@@ -226,7 +233,12 @@ fn test_oci_matches_freq() {
     assert!(Ieee80211Oci::new(81, 1, 0).matches_freq(2412));
     assert!(!Ieee80211Oci::new(81, 6, 0).matches_freq(2412));
     assert!(Ieee80211Oci::new(115, 36, 0).matches_freq(5180));
+    assert!(Ieee80211Oci::new(116, 36, 0).matches_freq(5180));
+    assert!(Ieee80211Oci::new(131, 1, 0).matches_freq(5955));
     assert!(!Ieee80211Oci::new(81, 1, 0).matches_freq(5180));
+    assert!(!Ieee80211Oci::new(81, 36, 0).matches_freq(5180));
+    assert!(!Ieee80211Oci::new(131, 1, 0).matches_freq(2412));
+    assert!(!Ieee80211Oci::new(115, 100, 0).matches_freq(5500));
 }
 
 #[test]

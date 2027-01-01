@@ -20,7 +20,8 @@ use crate::{
     bytes::{append_u16_le, parse_u16_le},
     element::{Ieee80211ElementBuffer, ELEMENT_ID_VENDOR},
     mac::ETH_ALEN,
-    Ieee80211AkmSuite, Ieee80211Element, Ieee80211Pmkid,
+    Ieee80211AkmSuite, Ieee80211Element, Ieee80211OperatingClass,
+    Ieee80211Pmkid,
 };
 
 /// OUI of the KDEs defined in IEEE 802.11-2024 `Table 12-10`.
@@ -421,23 +422,24 @@ impl Ieee80211Oci {
     /// Derive the OCI (operating class, channel, segment 0) for a BSS
     /// frequency. 20 MHz primary-channel mapping only: 2.4 GHz uses
     /// operating class 81 (channels 1-13), 5 GHz uses the global
-    /// operating classes 115-118 by channel range. Frequencies without a
-    /// mapping (e.g. 6 GHz or the 5 MHz 2.4 GHz channel 14) return
-    /// `None`.
+    /// operating classes 115, 118, 121, and 125 by channel range.
+    /// Frequencies without a mapping (e.g. 6 GHz or the 5 MHz 2.4 GHz
+    /// channel 14) return `None`.
     pub fn from_freq(freq_mhz: u32) -> Option<Self> {
         if (2412..=2472).contains(&freq_mhz) && (freq_mhz - 2407) % 5 == 0 {
-            let channel = ((freq_mhz - 2407) / 5) as u8;
+            let channel = u8::try_from((freq_mhz - 2407) / 5).ok()?;
             return Some(Self::new(81, channel, 0));
         }
         if freq_mhz >= 5000 && (freq_mhz - 5000) % 5 == 0 {
-            let channel = ((freq_mhz - 5000) / 5) as u8;
+            let channel = (freq_mhz - 5000) / 5;
             let operating_class = match channel {
                 36..=48 => 115,
-                52..=64 => 116,
-                100..=144 => 117,
-                149..=177 => 118,
+                52..=64 => 118,
+                100..=144 => 121,
+                149..=177 => 125,
                 _ => return None,
             };
+            let channel = u8::try_from(channel).ok()?;
             return Some(Self::new(operating_class, channel, 0));
         }
         None
@@ -447,13 +449,13 @@ impl Ieee80211Oci {
         size_of::<Ieee80211OciBuffer>()
     }
 
-    /// Whether this OCI refers to the same primary channel as the given
-    /// frequency: the channel must map to the same primary frequency.
-    /// The segment (channel width) is not checked - a 20 MHz STA
-    /// assumption.
+    /// Whether this OCI refers to the same primary frequency as the given
+    /// frequency, using the global operating class and primary channel
+    /// mapping. The segment and channel width are not checked.
     pub fn matches_freq(self, freq_mhz: u32) -> bool {
-        Self::from_freq(freq_mhz)
-            .is_some_and(|expected| self.channel == expected.channel)
+        Ieee80211OperatingClass::from(self.operating_class)
+            .channel_to_freq(self.channel)
+            .is_some_and(|freq| freq == freq_mhz)
     }
 }
 
