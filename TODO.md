@@ -52,7 +52,7 @@ wire behavior, or parsing policy and need a decision before changing.
   than the length announced by the Field length subfield, accepting
   truncated input and changing it on emit. Reject short payloads while
   still ignoring bytes beyond the announced length.
-- [ ] **country element consistency** `src/element.rs`: emitting a
+- [x] **country element consistency** `src/element.rs`: emitting a
   Country element with no triplets is accepted but produces a body the
   parser rejects, and parsing ignores invalid trailing padding bytes.
   Reject empty triplet lists on emit and validate the padding and length

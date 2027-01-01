@@ -1087,18 +1087,34 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211ElementCountry {
     fn parse(buf: &T) -> Result<Self, DecodeError> {
         let buf = buf.as_ref();
         // IEEE 802.11-2024 9.4.2.7: the minimum size is 6 octets
-        // (country string + environment) followed by triplets.
-        if buf.len() < 6 {
+        // (country string + environment) followed by triplets, plus an
+        // optional zero padding octet to make the body length even.
+        if buf.len() < 6 || buf.len() % 2 != 0 {
             return Err(format!(
-                "Buffer for Ieee80211ElementCountry is smaller than mandatory \
-                 6 byte: {buf:?}"
+                "Invalid Ieee80211ElementCountry length {}: {buf:?}",
+                buf.len()
+            )
+            .into());
+        }
+        let mut triplets_len = buf.len() - 3;
+        if triplets_len % 3 == 1 {
+            if buf[buf.len() - 1] != 0 {
+                return Err(format!(
+                    "Invalid Ieee80211ElementCountry padding: {buf:?}"
+                )
+                .into());
+            }
+            triplets_len -= 1;
+        } else if triplets_len % 3 != 0 {
+            return Err(format!(
+                "Invalid Ieee80211ElementCountry triplet length: {buf:?}"
             )
             .into());
         }
         let country = [buf[0], buf[1]];
         let environment = Ieee80211ElementCountryEnvironment::from(buf[2]);
         let mut triplets: Vec<Ieee80211ElementCountryTriplet> = Vec::new();
-        for i in 0..((buf.len() - 3) / 3) {
+        for i in 0..(triplets_len / 3) {
             let payload = &buf[(i + 1) * 3..(i + 2) * 3];
             triplets.push(Ieee80211ElementCountryTriplet::parse(payload)?);
         }
@@ -1112,6 +1128,12 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211ElementCountry {
 
 impl Emitable for Ieee80211ElementCountry {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        if self.triplets.is_empty() {
+            return Err(EncodeError::new(
+                EncodeErrorKind::InvalidValue,
+                "Country element requires at least one triplet",
+            ));
+        }
         append_bytes(out, &self.country);
         append_u8(out, self.environment.into());
         for triplet in self.triplets.iter() {

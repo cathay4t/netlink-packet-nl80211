@@ -224,6 +224,29 @@ fn country_operating_captured() {
 }
 
 #[test]
+fn country_requires_triplets_and_valid_padding() {
+    let empty = Ieee80211Element::Country(Ieee80211ElementCountry::new(
+        *b"US",
+        Ieee80211ElementCountryEnvironment::IndoorAndOutdoor,
+        Vec::new(),
+    ));
+    let mut buffer = Vec::new();
+    assert!(empty.emit(&mut buffer).is_err());
+
+    assert!(
+        Ieee80211ElementCountry::parse(&[b'U', b'S', b' ', 1, 2, 3]).is_ok()
+    );
+    assert!(Ieee80211ElementCountry::parse(&[
+        b'U', b'S', b' ', 1, 2, 3, 4, 5, 6
+    ])
+    .is_err());
+    assert!(Ieee80211ElementCountry::parse(&[
+        b'U', b'S', b' ', 1, 2, 3, 0, 0, 0, 1
+    ])
+    .is_err());
+}
+
+#[test]
 fn pmkid_requires_exact_length() {
     let raw = [0x11; Ieee80211Pmkid::LENGTH];
     assert_eq!(
