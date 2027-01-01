@@ -77,7 +77,7 @@ wire behavior, or parsing policy and need a decision before changing.
 - [x] **auth frame test coverage** `src/frame/auth/`: add table-driven
   tests asserting every authentication algorithm number and parse/emit
   behavior for all auth frame variants.
-- [ ] **extended features emission copy** `src/attr.rs` and
+- [x] **extended features emission copy** `src/attr.rs` and
   `src/feature.rs`: avoid cloning the feature `Vec` on every emission
   of `Nl80211Attr::ExtFeatures` by borrowing the slice.
 - [ ] **RSNE count overflow** `src/element.rs`: RSNE emission casts

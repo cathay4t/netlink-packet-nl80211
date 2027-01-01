@@ -234,12 +234,13 @@ impl Nl80211ExtFeatures {
         }
         Ok(Self(features))
     }
-}
 
-impl Emitable for Nl80211ExtFeatures {
-    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+    pub(crate) fn emit_features(
+        features: &[Nl80211ExtFeature],
+        out: &mut EmitWriter<'_>,
+    ) -> Result<(), EncodeError> {
         let mut length = Self::CURRENT_LENGTH;
-        for feature in &self.0 {
+        for feature in features {
             let index = feature.index();
             if index > Self::MAX_FEATURE_INDEX {
                 return Err(EncodeError::too_large(format!(
@@ -251,7 +252,7 @@ impl Emitable for Nl80211ExtFeatures {
         }
 
         let mut buffer = vec![0u8; length];
-        for feature in &self.0 {
+        for feature in features {
             let index = feature.index() as usize;
             buffer[index / 8] |= 1 << (index % 8);
         }
@@ -260,8 +261,20 @@ impl Emitable for Nl80211ExtFeatures {
     }
 }
 
+impl Emitable for Nl80211ExtFeatures {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        Self::emit_features(&self.0, out)
+    }
+}
+
+impl From<&[Nl80211ExtFeature]> for Nl80211ExtFeatures {
+    fn from(features: &[Nl80211ExtFeature]) -> Self {
+        Self(features.to_vec())
+    }
+}
+
 impl From<&Vec<Nl80211ExtFeature>> for Nl80211ExtFeatures {
     fn from(features: &Vec<Nl80211ExtFeature>) -> Self {
-        Self(features.clone())
+        Self::from(features.as_slice())
     }
 }
