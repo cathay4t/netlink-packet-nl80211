@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 
 use netlink_packet_core::{
-    Emitable, NetlinkDeserializable, NetlinkHeader, Nla, NlaBuffer, Parseable,
+    DefaultNla, Emitable, NetlinkDeserializable, NetlinkHeader, Nla, NlaBuffer,
+    Parseable,
 };
 use netlink_packet_generic::{GenlHeader, GenlMessage};
 
@@ -30,6 +31,20 @@ fn test_bssid_rejects_oversized_payloads() {
     );
     let buf = NlaBuffer::new(&raw).unwrap();
     assert!(Nl80211SchedScanMatchAttr::parse(&buf).is_err());
+}
+
+#[test]
+fn test_preserve_nonempty_probe_response_flag() {
+    let attr = Nl80211BssInfo::Other(DefaultNla::new(
+        Nl80211BssInfo::ProbeResponseData.kind(),
+        vec![1],
+    ));
+    let mut buf = Vec::new();
+    attr.emit(&mut buf).unwrap();
+    assert_eq!(
+        Nl80211BssInfo::parse(&NlaBuffer::new(&buf).unwrap()).unwrap(),
+        attr
+    );
 }
 
 #[test]
@@ -226,7 +241,7 @@ fn test_get_scan_reply() {
                 Nl80211Attr::Wdev(25769803777),
                 Nl80211Attr::Bss(vec![
                     Nl80211BssInfo::Bssid([214, 178, 106, 168, 188, 177]),
-                    Nl80211BssInfo::RawProbeResponseInformationElements(vec![]),
+                    Nl80211BssInfo::ProbeResponseData,
                     Nl80211BssInfo::Tsf(1765157798523502),
                     Nl80211BssInfo::RawInformationElements(vec![
                         0, 9, 84, 101, 115, 116, 45, 87, 73, 70, 73, 1, 8, 130,

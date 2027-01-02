@@ -123,11 +123,9 @@ pub enum Nl80211BssInfo {
     RawBeaconInformationElements(Vec<u8>),
     ChanWidth(u32),
     BeaconTsf(u64),
-    /// Considering this information element is provided by WIFI hardware
-    /// vendor which might provide malformed data causing parsing error, we
-    /// only store unparsed probe response Information Elements(IEs) here.
-    /// Use [`crate::Ieee80211Elements::parse()`] to parse them.
-    RawProbeResponseInformationElements(Vec<u8>),
+    /// [`Self::RawInformationElements`] and [`Self::Tsf`] are known to
+    /// come from a probe response. Absence does not imply a beacon.
+    ProbeResponseData,
     /// `CLOCK_BOOTTIME` timestamp when this entry was last updated by a
     /// received frame. The value is expected to be accurate to about 10ms.
     /// (u64, nanoseconds)
@@ -154,9 +152,7 @@ impl Nla for Nl80211BssInfo {
             Self::BeaconTsf(_) => NL80211_BSS_BEACON_TSF,
             Self::RawBeaconInformationElements(_) => NL80211_BSS_BEACON_IES,
             Self::Capability(_) => NL80211_BSS_CAPABILITY,
-            Self::RawProbeResponseInformationElements(_) => {
-                NL80211_BSS_PRESP_DATA
-            }
+            Self::ProbeResponseData => NL80211_BSS_PRESP_DATA,
             Self::LastSeenBootTime(_) => NL80211_BSS_LAST_SEEN_BOOTTIME,
             Self::FrequencyOffset(_) => NL80211_BSS_FREQUENCY_OFFSET,
             Self::UseFor(_) => NL80211_BSS_USE_FOR,
@@ -179,10 +175,8 @@ impl Nla for Nl80211BssInfo {
                 append_u64(out, *d)
             }
             Self::RawInformationElements(v)
-            | Self::RawBeaconInformationElements(v)
-            | Self::RawProbeResponseInformationElements(v) => {
-                append_bytes(out, v)
-            }
+            | Self::RawBeaconInformationElements(v) => append_bytes(out, v),
+            Self::ProbeResponseData => (),
             Self::Capability(v) => v.emit_nested(out)?,
             Self::UseFor(v) => v.emit_nested(out)?,
             Self::Other(attr) => append_bytes(out, attr.value()),
@@ -226,8 +220,8 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211BssInfo {
             NL80211_BSS_INFORMATION_ELEMENTS => {
                 Self::RawInformationElements(payload.to_vec())
             }
-            NL80211_BSS_PRESP_DATA => {
-                Self::RawProbeResponseInformationElements(payload.to_vec())
+            NL80211_BSS_PRESP_DATA if payload.is_empty() => {
+                Self::ProbeResponseData
             }
             NL80211_BSS_SIGNAL_MBM => Self::SignalMbm(
                 parse_i32(payload)

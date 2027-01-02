@@ -26,15 +26,6 @@ policy. The suggestions below are proposals, not approved changes.
   For `NL80211_KEY_LTF_SEED` (11), add
   `Nl80211KeyAttr::LtfSeed(Vec<u8>)` with a `NEW_KEY` round trip.
 
-- [ ] **BSS probe response flag semantics**
-  `src/scan/bss_info.rs`: `NL80211_BSS_PRESP_DATA` is a kernel flag, not
-  raw probe-response IEs.
-  **Suggestion:** Replace `RawProbeResponseInformationElements(Vec<u8>)`
-  with a unit variant `ProbeResponseData`. Its presence identifies the
-  source of `RawInformationElements` and `Tsf`; absence does not prove
-  they came from a beacon. Round-trip the flag in `src/tests/scan.rs`
-  and keep unexpected nonempty payloads as `Other(DefaultNla)`.
-
 - [ ] **unrepresentable enum emit values**
   `src/station/rate_info.rs`, `src/channel.rs`, and
   `src/iface/iface_type.rs`: unsupported widths and RU allocations emit
