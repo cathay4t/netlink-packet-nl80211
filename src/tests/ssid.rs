@@ -67,6 +67,7 @@ fn ssid_limits_octets_not_characters() {
     assert!(Nl80211Ssid::new([0; 33]).is_err());
     assert!(Nl80211Ssid::try_from(vec![0; 33]).is_err());
     let text = "\u{00e9}".repeat(17);
+    assert!(text.parse::<Nl80211Ssid>().is_err());
     assert!(Nl80211Ssid::try_from(text.as_str()).is_err());
     assert!(Nl80211Ssid::try_from(text).is_err());
 }

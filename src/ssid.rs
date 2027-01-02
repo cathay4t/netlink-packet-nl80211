@@ -70,6 +70,14 @@ impl TryFrom<&str> for Nl80211Ssid {
     type Error = DecodeError;
 
     fn try_from(value: &str) -> Result<Self, Self::Error> {
+        value.parse()
+    }
+}
+
+impl std::str::FromStr for Nl80211Ssid {
+    type Err = DecodeError;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         Self::new(value)
     }
 }
