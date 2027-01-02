@@ -127,14 +127,6 @@ policy. The suggestions below are proposals, not approved changes.
   offsets 24 and 28, truncated HT Control, and rejection of a flag/field
   mismatch on emit.
 
-- [ ] **sta_mac group-addressed frames** `src/frame/header.rs`:
-  `sta_mac()` returns the multicast/broadcast destination for
-  group-addressed AP frames.
-  **Suggestion:** Return `Option<[u8; 6]>` at the next API break.
-  Return the unicast address opposite the BSSID in either direction,
-  or `None` when no individual STA can be identified. Cover both
-  unicast directions, multicast and broadcast in `src/tests/frame.rs`.
-
 - [ ] **frame type unknown nested attributes**
   `src/frame.rs`: `Nl80211IftypeFrameType::parse()` drops nested
   attributes other than `NL80211_ATTR_FRAME_TYPE`.

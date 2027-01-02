@@ -116,14 +116,20 @@ impl Ieee80211MgmtHeader {
         }
     }
 
-    /// The STA MAC address in an infrastructure BSS: the source address of
-    /// a frame sent to the BSSID, the destination address otherwise.
-    pub fn sta_mac(&self) -> [u8; 6] {
-        if self.da == self.bssid {
-            self.sa
-        } else {
-            self.da
+    /// The individual STA opposite the BSSID in an infrastructure BSS.
+    /// Group-addressed frames and frames without a unique peer return `None`.
+    pub fn sta_mac(&self) -> Option<[u8; 6]> {
+        if self.bssid[0] & 1 != 0 || self.da == self.sa {
+            return None;
         }
+        let sta = if self.da == self.bssid {
+            self.sa
+        } else if self.sa == self.bssid {
+            self.da
+        } else {
+            return None;
+        };
+        (sta[0] & 1 == 0).then_some(sta)
     }
 }
 

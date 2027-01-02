@@ -46,7 +46,7 @@ fn test_parse_open_system_auth() {
     assert_eq!(open.header.sa, AP);
     assert_eq!(open.header.bssid, AP);
     assert_eq!(open.header.seq_ctrl, 0x0020);
-    assert_eq!(open.header.sta_mac(), STA);
+    assert_eq!(open.header.sta_mac(), Some(STA));
     assert_eq!(open.transaction, 2);
     assert_eq!(open.status_code, Ieee80211StatusCode::Success);
     assert!(open.body().is_empty());
@@ -200,7 +200,7 @@ fn test_parse_sae_commit() {
     let frame = Ieee80211AuthFrame::parse(&raw).unwrap();
     assert_eq!(frame.algorithm(), Ieee80211AuthAlgorithm::Sae);
     let sae = frame.sae().unwrap();
-    assert_eq!(sae.header.sta_mac(), STA);
+    assert_eq!(sae.header.sta_mac(), Some(STA));
     assert_eq!(sae.header.bssid, AP);
     assert_eq!(sae.header.duration, 0x013a);
     assert_eq!(sae.header.seq_ctrl, 0x0020);

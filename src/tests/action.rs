@@ -50,7 +50,7 @@ fn test_parse_btm_query() {
     header.seq_ctrl = 0x01a0;
     assert_eq!(btm.header, header);
     assert_eq!(frame.header(), &header);
-    assert_eq!(header.sta_mac(), STA);
+    assert_eq!(header.sta_mac(), Some(STA));
     assert_eq!((frame.category(), frame.action()), (10, 6));
     assert_eq!(
         btm.query,

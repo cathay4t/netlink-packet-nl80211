@@ -22,6 +22,19 @@ fn emit(frame: &impl Emitable) -> Vec<u8> {
     buf
 }
 
+#[test]
+fn test_sta_mac_requires_an_individual_peer_of_the_bssid() {
+    let header = |da, sa| {
+        Ieee80211MgmtHeader::new(Ieee80211FrameTypeMgmt::Deauth, da, sa, AP)
+    };
+    assert_eq!(header(AP, STA).sta_mac(), Some(STA));
+    assert_eq!(header(STA, AP).sta_mac(), Some(STA));
+    assert_eq!(header([0xff; 6], AP).sta_mac(), None);
+    assert_eq!(header([1, 0, 0, 0, 0, 1], AP).sta_mac(), None);
+    assert_eq!(header(STA, [2; 6]).sta_mac(), None);
+    assert_eq!(header(AP, AP).sta_mac(), None);
+}
+
 // An NL80211_CMD_FRAME event delivering to hostapd the Deauthentication
 // frame, reason 3, of a STA using management frame protection: mac80211
 // decrypted it, but left the Protected Frame subfield set.
