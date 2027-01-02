@@ -37,7 +37,7 @@ use netlink_packet_core::{
 };
 
 use crate::{
-    bytes::{emit_indexed_array, parse_indexed_array},
+    bytes::{emit_entries, emit_indexed_array, parse_indexed_array},
     mac::ETH_ALEN,
     Ieee80211AkmSuite, Ieee80211CapabilityInfo, Ieee80211CipherSuite,
     Ieee80211ElementHeCap, Ieee80211ElementHtCap, Ieee80211ElementVhtCap,
@@ -1463,7 +1463,9 @@ impl Nla for Nl80211Attr {
                     append_u32(out, u32::from(*c));
                 }
             }
-            Self::SupportedIftypes(s) => s.as_slice().emit_nested(out)?,
+            Self::SupportedIftypes(s) | Self::SoftwareIftypes(s) => {
+                emit_entries(out, s)?
+            }
             Self::WiphyBands(s) => s.as_slice().emit_nested(out)?,
             Self::SplitWiphyDump => (),
             // Like the kernel, number the commands from 1.
@@ -1472,13 +1474,13 @@ impl Nla for Nl80211Attr {
             Self::WowlanTriggersSupported(s) => {
                 s.as_slice().emit_nested(out)?
             }
-            Self::SoftwareIftypes(s) => s.as_slice().emit_nested(out)?,
             Self::FeatureFlags(d) => append_u32(out, d.bits()),
             Self::ExtFeatures(s) => Nl80211ExtFeatures::emit_features(s, out)?,
             Self::InterfaceCombinations(s) => s.as_slice().emit_nested(out)?,
             Self::HtCapabilityMask(s) => s.emit_nested(out)?,
-            Self::TxFrameTypes(s) => s.as_slice().emit_nested(out)?,
-            Self::RxFrameTypes(s) => s.as_slice().emit_nested(out)?,
+            Self::TxFrameTypes(s) | Self::RxFrameTypes(s) => {
+                emit_entries(out, s)?
+            }
             Self::ExtCapa(v) => v.emit_nested(out)?,
             Self::ExtCapaMask(v) => v.emit_nested(out)?,
             Self::MaxCsaCounters(v) => out.push(*v),

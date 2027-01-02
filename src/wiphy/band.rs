@@ -36,11 +36,12 @@ use netlink_packet_core::{
 };
 
 use crate::{
-    bytes::emit_indexed_array, Ieee80211EhtMacCapInfo, Ieee80211EhtMcsNssSupp,
-    Ieee80211EhtPhyCapInfo, Ieee80211EhtPpeThres, Ieee80211He6GhzCapa,
-    Ieee80211HeMacCapInfo, Ieee80211HeMcsNssSupp, Ieee80211HePhyCapInfo,
-    Ieee80211HePpeThreshold, Ieee80211HtCaps, Ieee80211HtMcsInfo,
-    Ieee80211VhtCapInfo, Ieee80211VhtMcsInfo, Nl80211Iftype,
+    bytes::{emit_entries, emit_indexed_array},
+    Ieee80211EhtMacCapInfo, Ieee80211EhtMcsNssSupp, Ieee80211EhtPhyCapInfo,
+    Ieee80211EhtPpeThres, Ieee80211He6GhzCapa, Ieee80211HeMacCapInfo,
+    Ieee80211HeMcsNssSupp, Ieee80211HePhyCapInfo, Ieee80211HePpeThreshold,
+    Ieee80211HtCaps, Ieee80211HtMcsInfo, Ieee80211VhtCapInfo,
+    Ieee80211VhtMcsInfo, Nl80211Iftype,
 };
 
 #[derive(Debug, PartialEq, Eq, Clone)]
@@ -404,7 +405,7 @@ impl Nla for Nl80211BandIftypeAttr {
 
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
-            Self::Iftypes(d) => d.as_slice().emit_nested(out),
+            Self::Iftypes(d) => emit_entries(out, d),
             Self::HeCapMac(d) => d.emit_nested(out),
             Self::HeCapPhy(d) => d.emit_nested(out),
             Self::HeCapMcsSet(d) => d.emit_nested(out),

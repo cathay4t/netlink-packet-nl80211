@@ -40,7 +40,8 @@ pub use self::{
     header::{Ieee80211FrameControlFlags, Ieee80211MgmtHeader},
 };
 use crate::{
-    attr::NL80211_ATTR_FRAME_TYPE, Ieee80211ReasonCode, Nl80211Iftype,
+    attr::NL80211_ATTR_FRAME_TYPE, bytes::emit_indexed_entry,
+    Ieee80211ReasonCode, Nl80211Iftype,
 };
 
 /// A management frame whose subtype has no typed variant in
@@ -226,14 +227,13 @@ impl Nl80211IftypeFrameType {
     }
 }
 
-impl Nla for Nl80211IftypeFrameType {
+impl Emitable for Nl80211IftypeFrameType {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
-        self.attributes.as_slice().emit_nested(out)?;
-        Ok(())
-    }
-
-    fn kind(&self) -> u16 {
-        u32::from(self.iftype) as u16
+        emit_indexed_entry(
+            out,
+            u32::from(self.iftype),
+            self.attributes.as_slice(),
+        )
     }
 }
 

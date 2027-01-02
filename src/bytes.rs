@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 
 use netlink_packet_core::{
-    append_u32, DecodeError, EmitSink, EmitWriter, Emitable, EncodeError, Nla,
-    NlasIterator, NLA_TYPE_MASK,
+    append_u32, DecodeError, EmitSink, EmitWriter, Emitable, EncodeError,
+    EncodeErrorKind, Nla, NlasIterator, NLA_TYPE_MASK,
 };
 
 pub(crate) fn append_u16_le<S: EmitSink + ?Sized>(out: &mut S, value: u16) {
@@ -97,6 +97,34 @@ impl<V: IndexedEntry + ?Sized> Nla for IndexedNla<'_, V> {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         self.value.emit_entry(out)
     }
+}
+
+/// Check an explicit index before exposing it through the infallible
+/// `Nla::kind()`. The two flag bits are not part of the index.
+pub(crate) fn emit_indexed_entry<V: IndexedEntry + ?Sized>(
+    out: &mut EmitWriter<'_>,
+    index: u32,
+    value: &V,
+) -> Result<(), EncodeError> {
+    let kind = u16::try_from(index)
+        .ok()
+        .filter(|kind| *kind <= NLA_TYPE_MASK)
+        .ok_or_else(|| {
+            EncodeError::new(
+                EncodeErrorKind::InvalidValue,
+                format!(
+                    "Index {index} does not fit in a netlink attribute kind"
+                ),
+            )
+        })?;
+    IndexedNla { kind, value }.emit_nested(out)
+}
+
+pub(crate) fn emit_entries<T: Emitable>(
+    out: &mut EmitWriter<'_>,
+    entries: &[T],
+) -> Result<(), EncodeError> {
+    entries.iter().try_for_each(|entry| entry.emit_nested(out))
 }
 
 /// Emits `entries` as an indexed array: each entry is an attribute whose

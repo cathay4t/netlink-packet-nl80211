@@ -7,9 +7,9 @@ use crate::{
     Ieee80211EhtMcsNssSuppMoreThan20Mhz, Ieee80211EhtPhyCapInfo,
     Ieee80211EhtPpeThres, Ieee80211He6GhzCapa, Ieee80211HeMacCapInfo,
     Ieee80211HePhyCapInfo, Ieee80211HePpeThreshold, Ieee80211HtCaps,
-    Ieee80211OperatingClass, Ieee80211VhtCapInfo, Nl80211BandAttr,
+    Ieee80211OperatingClass, Ieee80211VhtCapInfo, Nl80211Attr, Nl80211BandAttr,
     Nl80211BandIftypeAttr, Nl80211BandIftypeData, Nl80211BitrateAttr,
-    Nl80211Iftype,
+    Nl80211Iftype, Nl80211IftypeFrameType,
 };
 
 #[test]
@@ -30,6 +30,39 @@ fn nested_interface_type_is_a_zero_length_flag() {
         u16::from_ne_bytes([raw[2], raw[3]]),
         u32::from(Nl80211Iftype::Station) as u16
     );
+}
+
+#[test]
+fn interface_types_are_bounded_only_when_used_as_nla_kinds() {
+    for index in [0x3fff, 0x4000, 0x8000, 0x10002, u32::MAX] {
+        let iftype = Nl80211Iftype::Other(index);
+        let scalar = Nl80211Attr::Iftype(iftype);
+        let mut buf = Vec::new();
+        scalar.emit(&mut buf).unwrap();
+        assert_eq!(
+            Nl80211Attr::parse(&NlaBuffer::new(&buf).unwrap()).unwrap(),
+            scalar
+        );
+        for attr in [
+            Nl80211Attr::SupportedIftypes(vec![Nl80211Iftype::Station, iftype]),
+            Nl80211Attr::RxFrameTypes(vec![Nl80211IftypeFrameType::new(
+                iftype,
+                vec![],
+            )]),
+        ] {
+            let mut buf = Vec::new();
+            if index == 0x3fff {
+                attr.emit(&mut buf).unwrap();
+                assert_eq!(
+                    Nl80211Attr::parse(&NlaBuffer::new(&buf).unwrap()).unwrap(),
+                    attr
+                );
+            } else {
+                assert!(attr.emit(&mut buf).is_err());
+                assert!(buf.is_empty());
+            }
+        }
+    }
 }
 
 // Captured NL80211_BAND_ATTR_IFTYPE_DATA for the 5 GHz band of an Intel AX

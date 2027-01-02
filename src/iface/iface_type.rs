@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 
 use netlink_packet_core::{
-    DecodeError, EmitWriter, EncodeError, Nla, NlaBuffer, Parseable,
+    DecodeError, EmitWriter, Emitable, EncodeError, NlaBuffer, Parseable,
 };
+
+use crate::bytes::emit_indexed_entry;
 
 const NL80211_IFTYPE_UNSPECIFIED: u32 = 0;
 const NL80211_IFTYPE_ADHOC: u32 = 1;
@@ -62,13 +64,9 @@ pub enum Nl80211Iftype {
 
 // In the interface type lists, such as NL80211_ATTR_SUPPORTED_IFTYPES, each
 // interface type is an empty attribute whose type is the interface type.
-impl Nla for Nl80211Iftype {
-    fn emit_value(&self, _out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
-        Ok(())
-    }
-
-    fn kind(&self) -> u16 {
-        u32::from(*self) as u16
+impl Emitable for Nl80211Iftype {
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        emit_indexed_entry(out, u32::from(*self), &[])
     }
 }
 

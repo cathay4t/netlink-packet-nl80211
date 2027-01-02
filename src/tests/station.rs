@@ -12,11 +12,29 @@ use netlink_packet_core::{
 use netlink_packet_generic::GenlHeader;
 
 use crate::{
-    Nl80211Attr, Nl80211ChainSignal, Nl80211Command, Nl80211MeshPowerMode,
-    Nl80211Message, Nl80211PeerLinkState, Nl80211RateInfo, Nl80211StaBssParam,
+    Nl80211Attr, Nl80211ChainSignal, Nl80211Command, Nl80211EhtRuAllocation,
+    Nl80211HeRuAllocation, Nl80211MeshPowerMode, Nl80211Message,
+    Nl80211PeerLinkState, Nl80211RateInfo, Nl80211StaBssParam,
     Nl80211StaFlagUpdate, Nl80211StaFlags, Nl80211StaInfo, Nl80211TidStats,
     Nl80211TidStatsEntry, Nl80211TxqStats,
 };
+
+#[test]
+fn test_rate_widths_and_ru_allocations_roundtrip() {
+    for rate in [
+        Nl80211RateInfo::MhzWidth1,
+        Nl80211RateInfo::MhzWidth320,
+        Nl80211RateInfo::HeRuAlloc(Nl80211HeRuAllocation::Tone996),
+        Nl80211RateInfo::EhtRuAlloc(Nl80211EhtRuAllocation::Tone996),
+        Nl80211RateInfo::HeRuAlloc(Nl80211HeRuAllocation::Other(u8::MAX)),
+        Nl80211RateInfo::EhtRuAlloc(Nl80211EhtRuAllocation::Other(u8::MAX)),
+    ] {
+        let mut buf = Vec::new();
+        rate.emit(&mut buf).unwrap();
+        let nla = NlaBuffer::new(&buf).unwrap();
+        assert_eq!(Nl80211RateInfo::parse(&nla).unwrap(), rate);
+    }
+}
 
 // The NL80211_CMD_NEW_STATION event mac80211 sends when it adds a station:
 // the kernel nests the empty NL80211_ATTR_STA_INFO with NLA_F_NESTED.

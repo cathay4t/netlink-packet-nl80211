@@ -43,7 +43,17 @@ pub enum Nl80211RateInfo {
     Bitrate(u16),
     /// MCS index for 802.11n
     Mcs(u8),
-    MhzWidth(u32),
+    MhzWidth1,
+    MhzWidth2,
+    MhzWidth4,
+    MhzWidth5,
+    MhzWidth8,
+    MhzWidth10,
+    MhzWidth16,
+    MhzWidth40,
+    MhzWidth80,
+    MhzWidth160,
+    MhzWidth320,
     /// 400ns guard interval
     ShortGi,
     /// Total bitrate, 100kb/s
@@ -87,21 +97,17 @@ impl Nla for Nl80211RateInfo {
         match self {
             Self::Bitrate(_) => NL80211_RATE_INFO_BITRATE,
             Self::Mcs(_) => NL80211_RATE_INFO_MCS,
-            Self::MhzWidth(1) => NL80211_RATE_INFO_1_MHZ_WIDTH,
-            Self::MhzWidth(2) => NL80211_RATE_INFO_2_MHZ_WIDTH,
-            Self::MhzWidth(4) => NL80211_RATE_INFO_4_MHZ_WIDTH,
-            Self::MhzWidth(5) => NL80211_RATE_INFO_5_MHZ_WIDTH,
-            Self::MhzWidth(8) => NL80211_RATE_INFO_8_MHZ_WIDTH,
-            Self::MhzWidth(10) => NL80211_RATE_INFO_10_MHZ_WIDTH,
-            Self::MhzWidth(16) => NL80211_RATE_INFO_16_MHZ_WIDTH,
-            Self::MhzWidth(40) => NL80211_RATE_INFO_40_MHZ_WIDTH,
-            Self::MhzWidth(80) => NL80211_RATE_INFO_80_MHZ_WIDTH,
-            Self::MhzWidth(160) => NL80211_RATE_INFO_160_MHZ_WIDTH,
-            Self::MhzWidth(320) => NL80211_RATE_INFO_320_MHZ_WIDTH,
-            Self::MhzWidth(freq) => {
-                log::warn!("Invalid Nl80211RateInfo::MhzWidth {freq:?}");
-                u16::MAX
-            }
+            Self::MhzWidth1 => NL80211_RATE_INFO_1_MHZ_WIDTH,
+            Self::MhzWidth2 => NL80211_RATE_INFO_2_MHZ_WIDTH,
+            Self::MhzWidth4 => NL80211_RATE_INFO_4_MHZ_WIDTH,
+            Self::MhzWidth5 => NL80211_RATE_INFO_5_MHZ_WIDTH,
+            Self::MhzWidth8 => NL80211_RATE_INFO_8_MHZ_WIDTH,
+            Self::MhzWidth10 => NL80211_RATE_INFO_10_MHZ_WIDTH,
+            Self::MhzWidth16 => NL80211_RATE_INFO_16_MHZ_WIDTH,
+            Self::MhzWidth40 => NL80211_RATE_INFO_40_MHZ_WIDTH,
+            Self::MhzWidth80 => NL80211_RATE_INFO_80_MHZ_WIDTH,
+            Self::MhzWidth160 => NL80211_RATE_INFO_160_MHZ_WIDTH,
+            Self::MhzWidth320 => NL80211_RATE_INFO_320_MHZ_WIDTH,
             Self::MhzWidth80Plus80 => NL80211_RATE_INFO_80P80_MHZ_WIDTH,
             Self::ShortGi => NL80211_RATE_INFO_SHORT_GI,
             Self::Bitrate32(_) => NL80211_RATE_INFO_BITRATE32,
@@ -135,7 +141,19 @@ impl Nla for Nl80211RateInfo {
             | Self::S1gNss(d)
             | Self::EhtMcs(d)
             | Self::EhtNss(d) => append_u8(out, *d),
-            Self::MhzWidth(_) | Self::ShortGi | Self::MhzWidth80Plus80 => (),
+            Self::MhzWidth1
+            | Self::MhzWidth2
+            | Self::MhzWidth4
+            | Self::MhzWidth5
+            | Self::MhzWidth8
+            | Self::MhzWidth10
+            | Self::MhzWidth16
+            | Self::MhzWidth40
+            | Self::MhzWidth80
+            | Self::MhzWidth160
+            | Self::MhzWidth320
+            | Self::ShortGi
+            | Self::MhzWidth80Plus80 => (),
             Self::Bitrate32(bitrate) => append_u32(out, *bitrate),
             Self::HeGi(d) => append_u8(out, (*d).into()),
             Self::HeRuAlloc(d) => append_u8(out, (*d).into()),
@@ -159,17 +177,17 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211RateInfo {
                 parse_u8(payload)
                     .context("Invalid NL80211_RATE_INFO_MCS value")?,
             ),
-            NL80211_RATE_INFO_1_MHZ_WIDTH => Self::MhzWidth(1),
-            NL80211_RATE_INFO_2_MHZ_WIDTH => Self::MhzWidth(2),
-            NL80211_RATE_INFO_4_MHZ_WIDTH => Self::MhzWidth(4),
-            NL80211_RATE_INFO_5_MHZ_WIDTH => Self::MhzWidth(5),
-            NL80211_RATE_INFO_8_MHZ_WIDTH => Self::MhzWidth(8),
-            NL80211_RATE_INFO_10_MHZ_WIDTH => Self::MhzWidth(10),
-            NL80211_RATE_INFO_16_MHZ_WIDTH => Self::MhzWidth(16),
-            NL80211_RATE_INFO_40_MHZ_WIDTH => Self::MhzWidth(40),
-            NL80211_RATE_INFO_80_MHZ_WIDTH => Self::MhzWidth(80),
-            NL80211_RATE_INFO_160_MHZ_WIDTH => Self::MhzWidth(160),
-            NL80211_RATE_INFO_320_MHZ_WIDTH => Self::MhzWidth(320),
+            NL80211_RATE_INFO_1_MHZ_WIDTH => Self::MhzWidth1,
+            NL80211_RATE_INFO_2_MHZ_WIDTH => Self::MhzWidth2,
+            NL80211_RATE_INFO_4_MHZ_WIDTH => Self::MhzWidth4,
+            NL80211_RATE_INFO_5_MHZ_WIDTH => Self::MhzWidth5,
+            NL80211_RATE_INFO_8_MHZ_WIDTH => Self::MhzWidth8,
+            NL80211_RATE_INFO_10_MHZ_WIDTH => Self::MhzWidth10,
+            NL80211_RATE_INFO_16_MHZ_WIDTH => Self::MhzWidth16,
+            NL80211_RATE_INFO_40_MHZ_WIDTH => Self::MhzWidth40,
+            NL80211_RATE_INFO_80_MHZ_WIDTH => Self::MhzWidth80,
+            NL80211_RATE_INFO_160_MHZ_WIDTH => Self::MhzWidth160,
+            NL80211_RATE_INFO_320_MHZ_WIDTH => Self::MhzWidth320,
             NL80211_RATE_INFO_80P80_MHZ_WIDTH => Self::MhzWidth80Plus80,
             NL80211_RATE_INFO_SHORT_GI => Self::ShortGi,
             NL80211_RATE_INFO_BITRATE32 => Self::Bitrate32(
@@ -303,7 +321,12 @@ const NL80211_RATE_INFO_HE_RU_ALLOC_2X996: u8 = 6;
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 #[non_exhaustive]
 pub enum Nl80211HeRuAllocation {
-    Tone(u32),
+    Tone26,
+    Tone52,
+    Tone106,
+    Tone242,
+    Tone484,
+    Tone996,
     Tone2x996,
 
     Other(u8),
@@ -312,12 +335,12 @@ pub enum Nl80211HeRuAllocation {
 impl From<u8> for Nl80211HeRuAllocation {
     fn from(d: u8) -> Self {
         match d {
-            NL80211_RATE_INFO_HE_RU_ALLOC_26 => Self::Tone(26),
-            NL80211_RATE_INFO_HE_RU_ALLOC_52 => Self::Tone(52),
-            NL80211_RATE_INFO_HE_RU_ALLOC_106 => Self::Tone(106),
-            NL80211_RATE_INFO_HE_RU_ALLOC_242 => Self::Tone(242),
-            NL80211_RATE_INFO_HE_RU_ALLOC_484 => Self::Tone(484),
-            NL80211_RATE_INFO_HE_RU_ALLOC_996 => Self::Tone(996),
+            NL80211_RATE_INFO_HE_RU_ALLOC_26 => Self::Tone26,
+            NL80211_RATE_INFO_HE_RU_ALLOC_52 => Self::Tone52,
+            NL80211_RATE_INFO_HE_RU_ALLOC_106 => Self::Tone106,
+            NL80211_RATE_INFO_HE_RU_ALLOC_242 => Self::Tone242,
+            NL80211_RATE_INFO_HE_RU_ALLOC_484 => Self::Tone484,
+            NL80211_RATE_INFO_HE_RU_ALLOC_996 => Self::Tone996,
             NL80211_RATE_INFO_HE_RU_ALLOC_2X996 => Self::Tone2x996,
             _ => Self::Other(d),
         }
@@ -327,24 +350,12 @@ impl From<u8> for Nl80211HeRuAllocation {
 impl From<Nl80211HeRuAllocation> for u8 {
     fn from(v: Nl80211HeRuAllocation) -> u8 {
         match v {
-            Nl80211HeRuAllocation::Tone(26) => NL80211_RATE_INFO_HE_RU_ALLOC_26,
-            Nl80211HeRuAllocation::Tone(52) => NL80211_RATE_INFO_HE_RU_ALLOC_52,
-            Nl80211HeRuAllocation::Tone(106) => {
-                NL80211_RATE_INFO_HE_RU_ALLOC_106
-            }
-            Nl80211HeRuAllocation::Tone(242) => {
-                NL80211_RATE_INFO_HE_RU_ALLOC_242
-            }
-            Nl80211HeRuAllocation::Tone(484) => {
-                NL80211_RATE_INFO_HE_RU_ALLOC_484
-            }
-            Nl80211HeRuAllocation::Tone(996) => {
-                NL80211_RATE_INFO_HE_RU_ALLOC_996
-            }
-            Nl80211HeRuAllocation::Tone(_) => {
-                log::warn!("Invalid Nl80211HeRuAllocation {v:?}");
-                u8::MAX
-            }
+            Nl80211HeRuAllocation::Tone26 => NL80211_RATE_INFO_HE_RU_ALLOC_26,
+            Nl80211HeRuAllocation::Tone52 => NL80211_RATE_INFO_HE_RU_ALLOC_52,
+            Nl80211HeRuAllocation::Tone106 => NL80211_RATE_INFO_HE_RU_ALLOC_106,
+            Nl80211HeRuAllocation::Tone242 => NL80211_RATE_INFO_HE_RU_ALLOC_242,
+            Nl80211HeRuAllocation::Tone484 => NL80211_RATE_INFO_HE_RU_ALLOC_484,
+            Nl80211HeRuAllocation::Tone996 => NL80211_RATE_INFO_HE_RU_ALLOC_996,
             Nl80211HeRuAllocation::Tone2x996 => {
                 NL80211_RATE_INFO_HE_RU_ALLOC_2X996
             }
@@ -413,10 +424,15 @@ const NL80211_RATE_INFO_EHT_RU_ALLOC_4X996: u8 = 15;
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 #[non_exhaustive]
 pub enum Nl80211EhtRuAllocation {
-    Tone(u32),
+    Tone26,
+    Tone52,
     Tone52Plus26,
+    Tone106,
     Tone106Plus26,
+    Tone242,
+    Tone484,
     Tone484Plus242,
+    Tone996,
     Tone996Plus484,
     Tone996Plus484Plus242,
     Tone2x996,
@@ -431,15 +447,15 @@ pub enum Nl80211EhtRuAllocation {
 impl From<u8> for Nl80211EhtRuAllocation {
     fn from(d: u8) -> Self {
         match d {
-            NL80211_RATE_INFO_EHT_RU_ALLOC_26 => Self::Tone(26),
-            NL80211_RATE_INFO_EHT_RU_ALLOC_52 => Self::Tone(52),
+            NL80211_RATE_INFO_EHT_RU_ALLOC_26 => Self::Tone26,
+            NL80211_RATE_INFO_EHT_RU_ALLOC_52 => Self::Tone52,
             NL80211_RATE_INFO_EHT_RU_ALLOC_52P26 => Self::Tone52Plus26,
-            NL80211_RATE_INFO_EHT_RU_ALLOC_106 => Self::Tone(106),
+            NL80211_RATE_INFO_EHT_RU_ALLOC_106 => Self::Tone106,
             NL80211_RATE_INFO_EHT_RU_ALLOC_106P26 => Self::Tone106Plus26,
-            NL80211_RATE_INFO_EHT_RU_ALLOC_242 => Self::Tone(242),
-            NL80211_RATE_INFO_EHT_RU_ALLOC_484 => Self::Tone(484),
+            NL80211_RATE_INFO_EHT_RU_ALLOC_242 => Self::Tone242,
+            NL80211_RATE_INFO_EHT_RU_ALLOC_484 => Self::Tone484,
             NL80211_RATE_INFO_EHT_RU_ALLOC_484P242 => Self::Tone484Plus242,
-            NL80211_RATE_INFO_EHT_RU_ALLOC_996 => Self::Tone(996),
+            NL80211_RATE_INFO_EHT_RU_ALLOC_996 => Self::Tone996,
             NL80211_RATE_INFO_EHT_RU_ALLOC_996P484 => Self::Tone996Plus484,
             NL80211_RATE_INFO_EHT_RU_ALLOC_996P484P242 => {
                 Self::Tone996Plus484Plus242
@@ -457,27 +473,19 @@ impl From<u8> for Nl80211EhtRuAllocation {
 impl From<Nl80211EhtRuAllocation> for u8 {
     fn from(v: Nl80211EhtRuAllocation) -> u8 {
         match v {
-            Nl80211EhtRuAllocation::Tone(26) => {
-                NL80211_RATE_INFO_EHT_RU_ALLOC_26
-            }
-            Nl80211EhtRuAllocation::Tone(52) => {
-                NL80211_RATE_INFO_EHT_RU_ALLOC_52
-            }
-            Nl80211EhtRuAllocation::Tone(106) => {
+            Nl80211EhtRuAllocation::Tone26 => NL80211_RATE_INFO_EHT_RU_ALLOC_26,
+            Nl80211EhtRuAllocation::Tone52 => NL80211_RATE_INFO_EHT_RU_ALLOC_52,
+            Nl80211EhtRuAllocation::Tone106 => {
                 NL80211_RATE_INFO_EHT_RU_ALLOC_106
             }
-            Nl80211EhtRuAllocation::Tone(242) => {
+            Nl80211EhtRuAllocation::Tone242 => {
                 NL80211_RATE_INFO_EHT_RU_ALLOC_242
             }
-            Nl80211EhtRuAllocation::Tone(484) => {
+            Nl80211EhtRuAllocation::Tone484 => {
                 NL80211_RATE_INFO_EHT_RU_ALLOC_484
             }
-            Nl80211EhtRuAllocation::Tone(996) => {
+            Nl80211EhtRuAllocation::Tone996 => {
                 NL80211_RATE_INFO_EHT_RU_ALLOC_996
-            }
-            Nl80211EhtRuAllocation::Tone(_) => {
-                log::warn!("Invalid Nl80211EhtRuAllocation {v:?}");
-                u8::MAX
             }
             Nl80211EhtRuAllocation::Tone52Plus26 => {
                 NL80211_RATE_INFO_EHT_RU_ALLOC_52P26

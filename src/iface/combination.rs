@@ -5,7 +5,7 @@ use netlink_packet_core::{
     Emitable, EncodeError, ErrorContext, Nla, NlaBuffer, Parseable,
 };
 
-use crate::Nl80211Iftype;
+use crate::{bytes::emit_entries, Nl80211Iftype};
 
 const NL80211_IFACE_COMB_LIMITS: u16 = 1;
 const NL80211_IFACE_COMB_MAXNUM: u16 = 2;
@@ -194,7 +194,7 @@ impl Nla for Nl80211IfaceLimitAttr {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
             Self::Max(d) => append_u32(out, *d),
-            Self::Iftypes(v) => v.as_slice().emit_nested(out)?,
+            Self::Iftypes(v) => emit_entries(out, v)?,
             Self::Other(attr) => append_bytes(out, attr.value()),
         }
         Ok(())

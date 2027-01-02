@@ -13,18 +13,6 @@ policy. The suggestions below are proposals, not approved changes.
   and `EPCS_CFG` with `NL80211_ATTR_EPCS` (336) to round-trip a
   `Nl80211KeyAttr::LtfSeed(Vec<u8>)` and an `Nl80211Attr::Epcs` flag.
 
-- [ ] **unrepresentable enum emit values**
-  `src/station/rate_info.rs`, `src/channel.rs`, and
-  `src/iface/iface_type.rs`: unsupported widths and RU allocations emit
-  sentinels, and `Nla::kind()` can truncate `Nl80211Iftype::Other(u32)`.
-  **Suggestion:** Use enums for representable MHz widths and tone counts
-  rather than inventing wire codes. Keep `Other` for actual unknown
-  codes. Since `kind()` cannot fail, use a checked wrapper for interface
-  types used as NLA kinds, including `Nl80211IftypeFrameType` in
-  `src/frame.rs`. Test `0x3fff` vs `0x4000` (`NLA_TYPE_MASK` excludes
-  both flag bits); scalar `NL80211_ATTR_IFTYPE` must still support the
-  full `u32`.
-
 - [ ] **EHT MCS/NSS role context** `src/wifi7.rs`: EHT Capabilities
   parsing assumes a non-AP sender when the HE width bits are zero.
   **Suggestion:** Pass the sender role alongside HE capabilities via

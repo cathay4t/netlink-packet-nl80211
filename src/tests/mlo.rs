@@ -77,7 +77,7 @@ fn test_captured_new_interface_mlo_links() {
                 Nl80211Attr::WiphyFreq(2412),
                 Nl80211Attr::WiphyFreqOffset(0),
                 Nl80211Attr::WiphyChannelType(Nl80211HtWiphyChannelType::Ht20),
-                Nl80211Attr::ChannelWidth(Nl80211ChannelWidth::Mhz(20)),
+                Nl80211Attr::ChannelWidth(Nl80211ChannelWidth::Mhz20),
                 Nl80211Attr::CenterFreq1(2412),
                 Nl80211Attr::WiphyTxPowerLevel(2000),
             ],
