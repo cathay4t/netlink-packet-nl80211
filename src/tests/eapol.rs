@@ -245,13 +245,13 @@ fn test_parse_eapol_key_ft_message_1() {
     expected.key_length = 16;
     expected.replay_counter = 1;
     expected.key_nonce = raw[17..49].try_into().unwrap();
-    // The Key MIC Present flag is clear, so the 16 zero octets after the
-    // Key Data Length field are padding, not a Key MIC.
-    expected.key_mic.clear();
+    // FT-PSK carries a zero-filled 16-octet Key MIC before Key Data Length.
     assert_eq!(Ieee80211EapolKeyFrame::parse(&raw).unwrap(), expected);
-    let mut canonical = raw[..83].to_vec();
-    canonical[2..4].copy_from_slice(&79_u16.to_be_bytes());
-    assert_eq!(emit(&expected), canonical);
+    assert_eq!(
+        Ieee80211EapolKeyFrame::parse_with_param(&raw, 16).unwrap(),
+        expected
+    );
+    assert_eq!(emit(&expected), raw);
 
     // Reserved bits are kept, but no flag may take a Key Descriptor Version
     // bit.
@@ -267,10 +267,9 @@ fn test_parse_eapol_key_ft_message_1() {
 }
 
 // Message 1 of the 4-way handshake of an FT-SAE initial mobility domain
-// association, captured from an MT7925E station.  The driver appends 40 zero
-// octets after the fixed Key Descriptor even though Key MIC Present is clear.
-// The first two are a zero Key Data Length and the remaining 38 are padding;
-// none of them can be a Key MIC because the flag is clear.
+// association, captured from an MT7925E station. No MIC size exactly fits
+// the 40 zero octets after the fixed Key Descriptor. Without AKM context
+// retain the zero-length fallback; with it, keep the 16-octet FT-SAE field.
 #[test]
 fn test_parse_eapol_key_ft_sae_message_1_with_driver_padding() {
     let mut raw = vec![
@@ -297,7 +296,7 @@ fn test_parse_eapol_key_ft_sae_message_1_with_driver_padding() {
 
     assert_eq!(Ieee80211EapolKeyFrame::parse(&raw).unwrap(), expected);
     assert_eq!(
-        Ieee80211EapolKeyFrame::parse_with_param(&raw, 16).unwrap(),
+        Ieee80211EapolKeyFrame::parse_with_param(&raw, 0).unwrap(),
         expected
     );
     assert_eq!(
@@ -306,6 +305,15 @@ fn test_parse_eapol_key_ft_sae_message_1_with_driver_padding() {
     );
     let mut canonical = raw[..83].to_vec();
     canonical[2..4].copy_from_slice(&79_u16.to_be_bytes());
+    assert_eq!(emit(&expected), canonical);
+
+    expected.key_mic = vec![0; 16];
+    assert_eq!(
+        Ieee80211EapolKeyFrame::parse_with_param(&raw, 16).unwrap(),
+        expected
+    );
+    let mut canonical = raw[..99].to_vec();
+    canonical[2..4].copy_from_slice(&95_u16.to_be_bytes());
     assert_eq!(emit(&expected), canonical);
 }
 
@@ -321,24 +329,53 @@ fn test_parse_eapol_key_without_mic_keeps_declared_key_data() {
     expected.key_length = 16;
     expected.replay_counter = 7;
     expected.key_nonce = [0x33; 32];
-    expected.key_mic.clear();
     expected.key_data = vec![
         0x30, 0x14, 0x01, 0x00, 0x00, 0x0f, 0xac, 0x04, 0x01, 0x00, 0x00, 0x0f,
         0xac, 0x04, 0x01, 0x00, 0x00, 0x0f, 0xac, 0x02, 0x00, 0x00,
     ];
-    let canonical = emit(&expected);
-    let mut padded = canonical.clone();
-    padded.extend_from_slice(&[0; 40]);
+    for len in [0, 16, 24, 32] {
+        expected.key_mic = vec![0; len];
+        let canonical = emit(&expected);
+        let mut padded = canonical.clone();
+        padded.extend_from_slice(&[0; 40]);
+        let mut driver_padded = padded.clone();
+        let body_len = (driver_padded.len() - 4) as u16;
+        driver_padded[2..4].copy_from_slice(&body_len.to_be_bytes());
 
-    assert_eq!(Ieee80211EapolKeyFrame::parse(&padded).unwrap(), expected);
-    assert_eq!(
-        Ieee80211EapolFrame::parse(&padded).unwrap(),
-        Ieee80211EapolFrame::Key(expected)
-    );
-    assert_eq!(
-        emit(&Ieee80211EapolFrame::parse(&padded).unwrap()),
-        canonical
-    );
+        for bytes in [&canonical, &padded, &driver_padded] {
+            assert_eq!(
+                Ieee80211EapolKeyFrame::parse_with_param(bytes, len).unwrap(),
+                expected
+            );
+            let frame = Ieee80211EapolFrame::parse(bytes).unwrap();
+            assert_eq!(frame, Ieee80211EapolFrame::Key(expected.clone()));
+            assert_eq!(emit(&frame), canonical);
+        }
+    }
+}
+
+#[test]
+fn test_eapol_key_mic_must_match_flags() {
+    let mut frame = Ieee80211EapolKeyFrame::new();
+    let mut nonzero = emit(&frame);
+    nonzero[81] = 1;
+    assert!(Ieee80211EapolKeyFrame::parse_with_param(&nonzero, 16).is_err());
+    frame.key_mic[0] = 1;
+    assert!(frame.emit(&mut Vec::new()).is_err());
+    for len in [1, 15, 20, 33] {
+        frame.key_mic = vec![0; len];
+        assert!(frame.emit(&mut Vec::new()).is_err());
+        frame.key_info = Ieee80211EapolKeyInfoFlags::KeyMicPresent;
+        assert!(frame.emit(&mut Vec::new()).is_err());
+        frame.key_info = Ieee80211EapolKeyInfoFlags::empty();
+    }
+    frame.key_mic.clear();
+    let mut missing = emit(&frame);
+    missing[5] |= 1;
+    assert!(Ieee80211EapolKeyFrame::parse(&missing).is_err());
+    assert!(Ieee80211EapolKeyFrame::parse_with_param(&missing, 0).is_err());
+    frame.key_info = Ieee80211EapolKeyInfoFlags::KeyMicPresent;
+    assert!(frame.emit(&mut Vec::new()).is_err());
 }
 
 // The EAP-Request/Identity of the internal EAP server of hostapd, which

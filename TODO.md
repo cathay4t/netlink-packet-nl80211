@@ -22,17 +22,6 @@ policy. The suggestions below are proposals, not approved changes.
   If several fit, keep the whole IE as `Ieee80211Element::Other` with
   its extension ID rather than losing the IE list. Reject truncation.
 
-- [ ] **EAPOL-Key no-MIC Message 1** `src/eapol/key.rs`: when Key MIC
-  Present is clear the parser can mistake the first two zero MIC octets
-  for Key Data Length and discard the actual Key Data.
-  **Suggestion:** Honor `parse_with_param` even with the bit clear:
-  use an empty `key_mic` for AEAD and a zero-filled 16-, 24- or 32-octet
-  field for non-AEAD (IEEE 802.11-2024 12.7.2). Enforce those layouts
-  on emit and reject an empty MIC when the bit is set. Without context,
-  prefer an exact Key Data Length match before allowing driver padding.
-  Test nonempty Key Data in both layouts and retain the padded MT7925E
-  regression from `0c2648d`.
-
 - [ ] **HT Control (`+HTC`) management frames** `src/frame/`: typed
   parsers start the body at octet offset 24 even with `+HTC` set, and
   emitters omit the four HT Control octets.

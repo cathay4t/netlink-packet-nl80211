@@ -185,7 +185,8 @@ pub struct Ieee80211EapolKeyFrame {
     pub key_rsc: [u8; KEY_RSC_LEN],
     /// Reserved field.
     pub reserved: [u8; KEY_RESERVED_LEN],
-    /// Key MIC field, whose size depends on the negotiated AKM.
+    /// Key MIC field, empty for AEAD or 16, 24 or 32 octets for other
+    /// AKMs. When Key MIC Present is clear, a nonempty field is all zero.
     pub key_mic: Vec<u8>,
     /// Key Data field, encrypted when [`key_info`](Self::key_info) has
     /// [`EncryptedKeyData`](Ieee80211EapolKeyInfoFlags::EncryptedKeyData)
@@ -219,10 +220,7 @@ impl Ieee80211EapolKeyFrame {
     }
 
     /// Parse an EAPOL-Key PDU whose Key MIC field is `mic_len` octets long,
-    /// or as long as the first size of [`KEY_MIC_LENS`] that fits the Key
-    /// Data Length field when `mic_len` is `None`.  The Key MIC Present
-    /// subfield is authoritative: a PDU without that flag has no Key MIC and
-    /// may carry padding after its Key Data field.
+    /// or infer the size from the Key Data Length when `mic_len` is `None`.
     fn parse_with_mic_len(
         buf: &[u8],
         mic_len: Option<usize>,
@@ -246,23 +244,9 @@ impl Ieee80211EapolKeyFrame {
         }
         let key_info = key.key_info.get();
         let mic_present = key_info & KEY_INFO_KEY_MIC_PRESENT_MASK != 0;
-        let (key_mic, key_data) = if mic_present {
-            match mic_len {
-                Some(mic_len) => split_key_mic(rest, mic_len, false)?,
-                None => KEY_MIC_LENS
-                    .iter()
-                    .find_map(|&mic_len| {
-                        split_key_mic(rest, mic_len, false).ok()
-                    })
-                    .ok_or_else(|| {
-                        DecodeError::from(format!(
-                            "The Key Data Length field of the EAPOL-Key PDU \
-                             fits no Key MIC field of {KEY_MIC_LENS:?} octets"
-                        ))
-                    })?,
-            }
-        } else {
-            split_key_mic(rest, 0, true)?
+        let (key_mic, key_data) = match mic_len {
+            Some(len) => split_key_mic(rest, len, mic_present)?,
+            None => infer_key_mic(rest, mic_present)?,
         };
         Ok(Self {
             protocol_version: header.protocol_version,
@@ -309,14 +293,46 @@ impl Ieee80211EapolKeyFrame {
     }
 }
 
+fn check_key_mic(mic: &[u8], present: bool) -> Result<(), &'static str> {
+    if mic.is_empty() {
+        if present {
+            return Err("Missing EAPOL-Key MIC with Key MIC Present set");
+        }
+    } else if !KEY_MIC_LENS.contains(&mic.len()) {
+        return Err("Expected a 16-, 24- or 32-octet EAPOL-Key MIC field");
+    } else if !present && mic.iter().any(|&byte| byte != 0) {
+        return Err("Nonzero EAPOL-Key MIC with Key MIC Present clear");
+    }
+    Ok(())
+}
+
+fn infer_key_mic(
+    buf: &[u8],
+    mic_present: bool,
+) -> Result<(&[u8], &[u8]), DecodeError> {
+    // A zero-filled MIC starts with what also looks like a zero Key Data
+    // Length. Do not discard real Key Data as driver padding.
+    let mut padded = None;
+    let aead = (!mic_present).then_some(0);
+    for len in aead.into_iter().chain(KEY_MIC_LENS) {
+        if let Ok(fields) = split_key_mic(buf, len, mic_present) {
+            if len + KEY_DATA_LENGTH_LEN + fields.1.len() == buf.len() {
+                return Ok(fields);
+            }
+            padded.get_or_insert(fields);
+        }
+    }
+    padded.ok_or_else(|| {
+        DecodeError::from("No valid EAPOL-Key MIC and Key Data Length layout")
+    })
+}
+
 /// Split the octets after the Reserved field of an EAPOL-Key PDU into its
-/// Key MIC field of `mic_len` octets and its Key Data field.  When
-/// `allow_padding` is set, octets after the declared Key Data field are
-/// ignored instead of being rejected.
+/// Key MIC field of `mic_len` octets and its Key Data field.
 fn split_key_mic(
     buf: &[u8],
     mic_len: usize,
-    allow_padding: bool,
+    mic_present: bool,
 ) -> Result<(&[u8], &[u8]), DecodeError> {
     let truncated = || {
         DecodeError::from(format!(
@@ -327,18 +343,20 @@ fn split_key_mic(
         ))
     };
     let key_mic = buf.get(..mic_len).ok_or_else(truncated)?;
+    check_key_mic(key_mic, mic_present)?;
     let (key_data_length, key_data) = buf[mic_len..]
         .split_first_chunk::<KEY_DATA_LENGTH_LEN>()
         .ok_or_else(truncated)?;
     let key_data_length = usize::from(u16::from_be_bytes(*key_data_length));
     let available = key_data.len();
-    let key_data = key_data.get(..key_data_length).ok_or_else(|| {
-        DecodeError::from(format!(
+    if key_data_length > available {
+        return Err(DecodeError::from(format!(
             "Key Data Length {key_data_length} of the EAPOL-Key PDU exceeds \
              the {available} octets after a {mic_len}-octet Key MIC"
-        ))
-    })?;
-    if !allow_padding && key_data_length != available {
+        )));
+    }
+    let (key_data, padding) = key_data.split_at(key_data_length);
+    if (mic_present && !padding.is_empty()) || padding.iter().any(|&b| b != 0) {
         return Err(DecodeError::from(format!(
             "Key Data Length {key_data_length} of the EAPOL-Key PDU does not \
              match the {available} octets after a {mic_len}-octet Key MIC"
@@ -348,12 +366,10 @@ fn split_key_mic(
 }
 
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211EapolKeyFrame {
-    /// Parse an EAPOL-Key PDU.  If its Key MIC Present flag is clear, it is
-    /// parsed with a zero-length Key MIC and any padding after the declared
-    /// Key Data field is ignored.  Otherwise the Key MIC field is 16, 24 or
-    /// 32 octets long: the first of those sizes for which the Key Data
-    /// Length field gives the length of the rest of the Packet Body field.
-    /// The octets after the Packet Body field are ignored.
+    /// Infer the MIC field size from the Key Data Length. With Key MIC
+    /// Present clear, try an absent field and zero-filled fields. Prefer an
+    /// exact fit to one with trailing driver zero padding. Octets after the
+    /// Packet Body are ignored.
     ///
     /// The Key MIC field of a PDU sent with a 24- or 32-octet MIC can pass
     /// that test for a shorter size, which a random Key MIC does up to about
@@ -369,11 +385,10 @@ impl<T: AsRef<[u8]> + ?Sized> ParseableParametrized<T, usize>
 {
     /// Parse an EAPOL-Key PDU whose Key MIC field is `mic_len` octets long:
     /// the size IEEE 802.11-2024 Table 12-11 gives for the negotiated AKM,
-    /// or 0 with an AEAD cipher.  A clear Key MIC Present flag overrides
-    /// `mic_len` with zero.  The octets after the Packet Body field are
-    /// ignored.
+    /// or 0 with an AEAD cipher. This size applies even when Key MIC Present
+    /// is clear. In that case driver zero padding after Key Data is ignored.
     fn parse_with_param(buf: &T, mic_len: usize) -> Result<Self, DecodeError> {
-        if !matches!(mic_len, 0 | 16 | 24 | 32) {
+        if mic_len != 0 && !KEY_MIC_LENS.contains(&mic_len) {
             return Err(DecodeError::from(format!(
                 "Unsupported EAPOL-Key MIC length {mic_len}: expected 0, 16, \
                  24, or 32 octets"
@@ -386,6 +401,11 @@ impl<T: AsRef<[u8]> + ?Sized> ParseableParametrized<T, usize>
 impl Emitable for Ieee80211EapolKeyFrame {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         let key_info = self.key_information()?;
+        check_key_mic(
+            &self.key_mic,
+            key_info & KEY_INFO_KEY_MIC_PRESENT_MASK != 0,
+        )
+        .map_err(|msg| EncodeError::new(EncodeErrorKind::InvalidValue, msg))?;
         let key_data_length =
             u16::try_from(self.key_data.len()).map_err(|_| {
                 EncodeError::too_large(format!(
