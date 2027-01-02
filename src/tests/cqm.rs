@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use netlink_packet_core::{
-    Emitable, Nla, NlaBuffer, Parseable, ParseableParametrized,
+    DefaultNla, Emitable, Nla, NlaBuffer, Parseable, ParseableParametrized,
 };
 use netlink_packet_generic::GenlHeader;
 
@@ -38,6 +38,42 @@ fn test_cqm_threshold_roundtrip() {
         ]),
         raw,
     );
+}
+
+#[test]
+fn test_cqm_threshold_lists() {
+    for thresholds in [vec![], vec![0], vec![-85, -70, -55]] {
+        let mut buf = Vec::new();
+        Nl80211CqmAttr::RssiTholdList(thresholds.clone())
+            .emit(&mut buf)
+            .unwrap();
+        let nla = NlaBuffer::new(&buf).unwrap();
+        assert_eq!(nla.kind(), Nl80211CqmAttr::RssiThold(0).kind());
+        assert_eq!(
+            nla.value(),
+            thresholds
+                .iter()
+                .flat_map(|v| v.to_ne_bytes())
+                .collect::<Vec<_>>()
+        );
+        let expected = if thresholds.len() == 1 {
+            Nl80211CqmAttr::RssiThold(thresholds[0])
+        } else {
+            Nl80211CqmAttr::RssiTholdList(thresholds)
+        };
+        assert_eq!(Nl80211CqmAttr::parse(&nla).unwrap(), expected);
+    }
+}
+
+#[test]
+fn test_cqm_rejects_partial_thresholds() {
+    for len in [3, 5] {
+        let mut buf = Vec::new();
+        DefaultNla::new(Nl80211CqmAttr::RssiThold(0).kind(), vec![0; len])
+            .emit(&mut buf)
+            .unwrap();
+        assert!(Nl80211CqmAttr::parse(&NlaBuffer::new(&buf).unwrap()).is_err());
+    }
 }
 
 // `NL80211_CMD_NOTIFY_CQM` event sent by the kernel after

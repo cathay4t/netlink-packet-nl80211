@@ -85,8 +85,12 @@ impl From<Nl80211CqmRssiThresholdEvent> for u32 {
 pub enum Nl80211CqmAttr {
     /// `NL80211_ATTR_CQM_RSSI_THOLD`: RSSI threshold in dBm. The kernel
     /// reports a `NL80211_CMD_NOTIFY_CQM` event when the measured RSSI
-    /// crosses it. Negative value `0` disables RSSI monitoring.
+    /// crosses it. Zero disables RSSI monitoring.
     RssiThold(i32),
+    /// RSSI thresholds in ascending dBm order for devices supporting
+    /// `NL80211_EXT_FEATURE_CQM_RSSI_LIST`. An empty list disables monitoring.
+    /// A single threshold decodes as [`Self::RssiThold`].
+    RssiTholdList(Vec<i32>),
     /// `NL80211_ATTR_CQM_RSSI_HYST`: RSSI hysteresis in dBm, the kernel
     /// re-arms the opposite event only after the signal moved past the
     /// threshold by this amount.
@@ -104,7 +108,9 @@ pub enum Nl80211CqmAttr {
 impl Nla for Nl80211CqmAttr {
     fn kind(&self) -> u16 {
         match self {
-            Self::RssiThold(_) => NL80211_ATTR_CQM_RSSI_THOLD,
+            Self::RssiThold(_) | Self::RssiTholdList(_) => {
+                NL80211_ATTR_CQM_RSSI_THOLD
+            }
             Self::RssiHyst(_) => NL80211_ATTR_CQM_RSSI_HYST,
             Self::RssiThresholdEvent(_) => {
                 NL80211_ATTR_CQM_RSSI_THRESHOLD_EVENT
@@ -117,6 +123,11 @@ impl Nla for Nl80211CqmAttr {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         match self {
             Self::RssiThold(d) => append_i32(out, *d),
+            Self::RssiTholdList(thresholds) => {
+                for threshold in thresholds {
+                    append_i32(out, *threshold);
+                }
+            }
             Self::RssiHyst(d) => append_u32(out, *d),
             Self::RssiThresholdEvent(d) => append_u32(out, u32::from(*d)),
             Self::RssiLevel(d) => append_i32(out, *d),
@@ -130,9 +141,18 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211CqmAttr {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
         let payload = buf.value();
         Ok(match buf.kind_bare() {
-            NL80211_ATTR_CQM_RSSI_THOLD => Self::RssiThold(
-                parse_i32(payload)
-                    .context("Invalid NL80211_ATTR_CQM_RSSI_THOLD value")?,
+            NL80211_ATTR_CQM_RSSI_THOLD if payload.len() == 4 => {
+                Self::RssiThold(
+                    parse_i32(payload)
+                        .context("Invalid NL80211_ATTR_CQM_RSSI_THOLD value")?,
+                )
+            }
+            NL80211_ATTR_CQM_RSSI_THOLD => Self::RssiTholdList(
+                payload
+                    .chunks(4)
+                    .map(parse_i32)
+                    .collect::<Result<_, _>>()
+                    .context("Invalid NL80211_ATTR_CQM_RSSI_THOLD list")?,
             ),
             NL80211_ATTR_CQM_RSSI_HYST => Self::RssiHyst(
                 parse_u32(payload)

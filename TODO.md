@@ -79,16 +79,6 @@ policy. The suggestions below are proposals, not approved changes.
   distinct from pairwise IDs. Reject invalid typed values on emit.
   Test byte preservation for each fallback and reject truncated bodies.
 
-- [ ] **CQM RSSI threshold list** `src/cqm.rs`:
-  `NL80211_ATTR_CQM_RSSI_THOLD` can carry a list of `s32` thresholds
-  when `NL80211_EXT_FEATURE_CQM_RSSI_LIST` is set, but is modeled as a
-  single `i32`.
-  **Suggestion:** Keep `RssiThold(i32)` for exactly four octets. Add
-  `RssiTholdList(Vec<i32>)` for zero or multiple thresholds, encoded
-  consecutively in native byte order, not as nested NLAs. Reject partial
-  words and preserve the supplied order. Test an empty list, the single
-  zero used to disable monitoring, and multiple negative thresholds.
-
 - [ ] **extensible HT/VHT capability elements** `src/wifi4.rs` and
   `src/wifi5.rs`: parsing drops octets beyond the 26-octet HT and
   12-octet VHT prefixes.
