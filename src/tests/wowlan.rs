@@ -158,9 +158,9 @@ fn test_captured_get_wowlan_net_detect() {
                 Nl80211Attr::SchedScanDelay(1),
                 Nl80211Attr::ScanFrequencies(vec![2412, 2437, 2462]),
                 Nl80211Attr::SchedScanMatch(vec![Nl80211SchedScanMatch(vec![
-                    Nl80211SchedScanMatchAttr::Ssid(Nl80211Ssid::from(
-                        "nlcap-hidden",
-                    )),
+                    Nl80211SchedScanMatchAttr::Ssid(
+                        Nl80211Ssid::new("nlcap-hidden").unwrap(),
+                    ),
                 ])]),
                 Nl80211Attr::SchedScanPlans(vec![
                     Nl80211SchedScanPlan(vec![
@@ -213,11 +213,13 @@ fn test_captured_wowlan_wakeup_net_detect() {
         &Nl80211Attr::WowlanTriggers(vec![
             Nl80211WowlanTrigger::NetDetectResults(vec![
                 Nl80211WowlanNetDetectMatch(vec![
-                    Nl80211Attr::Ssid(Nl80211Ssid::from("nlcap-hidden")),
+                    Nl80211Attr::Ssid(
+                        Nl80211Ssid::new("nlcap-hidden").unwrap(),
+                    ),
                     Nl80211Attr::ScanFrequencies(vec![2437]),
                 ]),
                 Nl80211WowlanNetDetectMatch(vec![
-                    Nl80211Attr::Ssid(Nl80211Ssid::from("nlcap-sae")),
+                    Nl80211Attr::Ssid(Nl80211Ssid::new("nlcap-sae").unwrap()),
                     Nl80211Attr::ScanFrequencies(vec![2412, 2462]),
                 ]),
             ]),

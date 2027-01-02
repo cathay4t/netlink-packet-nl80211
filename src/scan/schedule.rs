@@ -81,7 +81,10 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211SchedScanMatchAttr {
         let payload = buf.value();
         Ok(match buf.kind_bare() {
             NL80211_SCHED_SCAN_MATCH_ATTR_SSID => {
-                Self::Ssid(Nl80211Ssid::from(payload))
+                match Nl80211Ssid::new(payload) {
+                    Ok(ssid) => Self::Ssid(ssid),
+                    Err(_) => Self::Other(DefaultNla::parse(buf)?),
+                }
             }
             NL80211_SCHED_SCAN_MATCH_ATTR_RSSI => {
                 Self::Rssi(parse_i32(payload).context(

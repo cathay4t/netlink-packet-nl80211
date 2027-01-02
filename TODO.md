@@ -81,15 +81,6 @@ policy. The suggestions below are proposals, not approved changes.
   padding and wrap overhead. Only compare MIC length to the subfield
   when the negotiated AKM makes it meaningful.
 
-- [ ] **SSID maximum length** `src/ssid.rs`: constructors, parsing, and
-  emission accept SSIDs longer than 32 octets.
-  **Suggestion:** Enforce the limit once in `Nl80211Ssid` with a
-  fallible constructor and `TryFrom` instead of infallible conversions.
-  Use it for SSID IEs, direct attributes, scan lists and scheduled scan
-  matches. Preserve oversized input in the enclosing `Other` variant
-  rather than truncating it. Test the empty wildcard, 32 binary octets
-  including NUL, and rejection by the constructor at 33 octets.
-
 - [ ] **HT Control (`+HTC`) management frames** `src/frame/`: typed
   parsers start the body at octet offset 24 even with `+HTC` set, and
   emitters omit the four HT Control octets.

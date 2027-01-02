@@ -332,7 +332,7 @@ fn test_parse_ies() {
     ];
 
     let expected = Ieee80211Elements(vec![
-        Ieee80211Element::Ssid(Nl80211Ssid::from("Test-WIFI")),
+        Ieee80211Element::Ssid(Nl80211Ssid::new("Test-WIFI").unwrap()),
         Ieee80211Element::SupportedRatesAndSelectors(vec![
             Ieee80211RateAndSelector::BssBasicRateSet(2),
             Ieee80211RateAndSelector::BssBasicRateSet(4),
@@ -427,9 +427,9 @@ fn test_sched_scan_match() {
             attributes: vec![
                 Nl80211Attr::IfIndex(4),
                 Nl80211Attr::SchedScanMatch(vec![Nl80211SchedScanMatch(vec![
-                    Nl80211SchedScanMatchAttr::Ssid(Nl80211Ssid::from(
-                        "WifiRefTest",
-                    )),
+                    Nl80211SchedScanMatchAttr::Ssid(
+                        Nl80211Ssid::new("WifiRefTest").unwrap(),
+                    ),
                 ])]),
             ],
         },

@@ -393,9 +393,9 @@ fn test_captured_fullmac_connect_sae_ext_key_request() {
         .attributes
         .contains(&Nl80211Attr::Mac([0x02, 0x00, 0x00, 0x00, 0x01, 0x00,])));
     assert!(message.attributes.contains(&Nl80211Attr::WiphyFreq(2412)));
-    assert!(message
-        .attributes
-        .contains(&Nl80211Attr::Ssid(Nl80211Ssid::from("fullmac-test-01"))));
+    assert!(message.attributes.contains(&Nl80211Attr::Ssid(
+        Nl80211Ssid::new("fullmac-test-01").unwrap()
+    )));
     assert!(message
         .attributes
         .contains(&Nl80211Attr::AuthType(Nl80211AuthType::Sae)));

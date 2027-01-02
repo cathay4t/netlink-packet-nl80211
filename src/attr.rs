@@ -33,7 +33,7 @@ use netlink_packet_core::{
     append_i32, append_u16, append_u32, append_u64, parse_i32, parse_i8,
     parse_mac, parse_string, parse_u16, parse_u32, parse_u64, parse_u8,
     DecodeError, DefaultNla, EmitWriter, Emitable, EncodeError, ErrorContext,
-    EthernetProtocol, Nla, NlaBuffer, Parseable, NLA_F_NESTED,
+    EthernetProtocol, Nla, NlaBuffer, NlasIterator, Parseable, NLA_F_NESTED,
 };
 
 use crate::{
@@ -1683,13 +1683,10 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                     "Invalid NL80211_ATTR_WIPHY_TX_POWER_LEVEL value",
                 )?)
             }
-            NL80211_ATTR_SSID => {
-                // NL80211_ATTR_SSID is a binary attribute (0..32 octets),
-                // store the octets verbatim: IEEE 802.11 does not require
-                // the SSID to be valid UTF-8, converting it to a string
-                // must not fail the whole message.
-                Self::Ssid(Nl80211Ssid::from(payload))
-            }
+            NL80211_ATTR_SSID => match Nl80211Ssid::new(payload) {
+                Ok(ssid) => Self::Ssid(ssid),
+                Err(_) => Self::Other(DefaultNla::parse(buf)?),
+            },
             NL80211_ATTR_BEACON_INTERVAL => Self::BeaconInterval(
                 parse_u32(payload)
                     .context("Invalid NL80211_ATTR_BEACON_INTERVAL value")?,
@@ -2043,13 +2040,16 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 )?)
             }
             NL80211_ATTR_SCAN_SSIDS => {
-                // Each child NLA holds SSID octets verbatim, IEEE 802.11
-                // does not require the SSID to be valid UTF-8, converting
-                // it to a string must not fail the whole message.
-                Self::ScanSsids(
-                    parse_indexed_array(payload, |v| Ok(Nl80211Ssid::from(v)))
-                        .context("Invalid NL80211_ATTR_SCAN_SSIDS")?,
-                )
+                let entries = NlasIterator::new(payload)
+                    .context("Invalid NL80211_ATTR_SCAN_SSIDS")?;
+                let mut ssids = Vec::new();
+                for entry in entries {
+                    let Ok(ssid) = Nl80211Ssid::new(entry.value()) else {
+                        return Ok(Self::Other(DefaultNla::parse(buf)?));
+                    };
+                    ssids.push(ssid);
+                }
+                Self::ScanSsids(ssids)
             }
             NL80211_ATTR_SCAN_FLAGS => {
                 Self::ScanFlags(Nl80211ScanFlags::parse(payload)?)

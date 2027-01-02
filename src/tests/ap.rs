@@ -154,9 +154,8 @@ fn test_captured_start_ap_request() {
     assert!(attrs.contains(&Nl80211Attr::IfIndex(571)));
     assert!(attrs.contains(&Nl80211Attr::BeaconInterval(100)));
     assert!(attrs.contains(&Nl80211Attr::DtimPeriod(2)));
-    assert!(attrs.contains(&Nl80211Attr::Ssid(Nl80211Ssid::from(
-        b"Test-WIFI".as_slice()
-    ))));
+    assert!(attrs
+        .contains(&Nl80211Attr::Ssid(Nl80211Ssid::new(b"Test-WIFI").unwrap())));
     assert!(
         attrs.contains(&Nl80211Attr::HiddenSsid(Nl80211HiddenSsid::NotInUse))
     );
@@ -190,7 +189,7 @@ fn test_captured_start_ap_hidden_ssid() {
     assert_eq!(
         parse_attrs(&raw),
         vec![
-            Nl80211Attr::Ssid(Nl80211Ssid::from("nlcap-hidden")),
+            Nl80211Attr::Ssid(Nl80211Ssid::new("nlcap-hidden").unwrap()),
             Nl80211Attr::HiddenSsid(Nl80211HiddenSsid::ZeroLen),
         ]
     );

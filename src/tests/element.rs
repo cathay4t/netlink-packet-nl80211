@@ -51,7 +51,7 @@ fn captured_supported_operating_classes() -> Ieee80211Element {
 #[test]
 fn ssid() {
     let val: Ieee80211Element =
-        Ieee80211Element::Ssid(Nl80211Ssid::from("test-ssid"));
+        Ieee80211Element::Ssid(Nl80211Ssid::new("test-ssid").unwrap());
     let mut buffer = Vec::new();
     val.emit(&mut buffer).unwrap();
     assert_eq!(<Ieee80211Element>::parse(&buffer).unwrap(), val);
@@ -681,7 +681,7 @@ fn test_psk_association_ht_he_ies() {
         0x00, 0x82, 0x80, 0xdd, 0x07, 0x00, 0x50, 0xf2, 0x02, 0x00, 0x01, 0x00,
     ];
     let expected = Ieee80211Elements(vec![
-        Ieee80211Element::Ssid(Nl80211Ssid::from(b"nlcap-hidden".as_slice())),
+        Ieee80211Element::Ssid(Nl80211Ssid::new(b"nlcap-hidden").unwrap()),
         Ieee80211Element::SupportedRatesAndSelectors(
             [2, 4, 11, 22, 12, 18, 24, 36]
                 .map(Ieee80211RateAndSelector::Rate)

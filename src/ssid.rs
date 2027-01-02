@@ -1,19 +1,29 @@
 // SPDX-License-Identifier: MIT
 
-use netlink_packet_core::{EmitWriter, EncodeError};
+use netlink_packet_core::{DecodeError, EmitWriter, EncodeError};
 
 use crate::bytes::IndexedEntry;
 
 /// IEEE 802.11 SSID octets.
 ///
-/// SSIDs are arbitrary binary strings. [`as_str`](Self::as_str) provides a
-/// UTF-8 view when one exists.
+/// SSIDs contain 0 to 32 arbitrary octets. [`as_str`](Self::as_str)
+/// provides a UTF-8 view when one exists.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Nl80211Ssid(Vec<u8>);
 
 impl Nl80211Ssid {
-    pub fn new(value: impl AsRef<[u8]>) -> Self {
-        Self(value.as_ref().to_vec())
+    /// Construct an SSID, rejecting values longer than 32 octets.
+    pub fn new(value: impl AsRef<[u8]>) -> Result<Self, DecodeError> {
+        let value = value.as_ref();
+        Self::check_len(value.len())?;
+        Ok(Self(value.to_vec()))
+    }
+
+    fn check_len(len: usize) -> Result<(), DecodeError> {
+        if len > 32 {
+            return Err(format!("SSID has {len} octets, maximum is 32").into());
+        }
+        Ok(())
     }
 
     pub fn as_str(&self) -> Option<&str> {
@@ -31,27 +41,36 @@ impl AsRef<[u8]> for Nl80211Ssid {
     }
 }
 
-impl From<Vec<u8>> for Nl80211Ssid {
-    fn from(value: Vec<u8>) -> Self {
-        Self(value)
+impl TryFrom<Vec<u8>> for Nl80211Ssid {
+    type Error = DecodeError;
+
+    fn try_from(value: Vec<u8>) -> Result<Self, Self::Error> {
+        Self::check_len(value.len())?;
+        Ok(Self(value))
     }
 }
 
-impl From<&[u8]> for Nl80211Ssid {
-    fn from(value: &[u8]) -> Self {
-        Self(value.to_vec())
+impl TryFrom<&[u8]> for Nl80211Ssid {
+    type Error = DecodeError;
+
+    fn try_from(value: &[u8]) -> Result<Self, Self::Error> {
+        Self::new(value)
     }
 }
 
-impl From<String> for Nl80211Ssid {
-    fn from(value: String) -> Self {
-        Self(value.into_bytes())
+impl TryFrom<String> for Nl80211Ssid {
+    type Error = DecodeError;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        Self::try_from(value.into_bytes())
     }
 }
 
-impl From<&str> for Nl80211Ssid {
-    fn from(value: &str) -> Self {
-        Self(value.as_bytes().to_vec())
+impl TryFrom<&str> for Nl80211Ssid {
+    type Error = DecodeError;
+
+    fn try_from(value: &str) -> Result<Self, Self::Error> {
+        Self::new(value)
     }
 }
 

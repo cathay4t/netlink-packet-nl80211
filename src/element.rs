@@ -378,10 +378,10 @@ impl Ieee80211Element {
         he_phy_caps: Option<&Ieee80211HePhyCapInfo>,
     ) -> Result<Self, DecodeError> {
         Ok(match header.element_id {
-            // IEEE 802.11 SSID holds 0..32 arbitrary octets, store the
-            // octets verbatim: the SSID is not required to be valid UTF-8,
-            // converting it to a string must not fail the element list.
-            ELEMENT_ID_SSID => Self::Ssid(Nl80211Ssid::from(body)),
+            ELEMENT_ID_SSID => match Nl80211Ssid::new(body) {
+                Ok(ssid) => Self::Ssid(ssid),
+                Err(_) => Self::Other(ELEMENT_ID_SSID, body.to_vec()),
+            },
             ELEMENT_ID_SUPPORTED_RATES => Self::SupportedRatesAndSelectors(
                 body.iter()
                     .map(|d| Ieee80211RateAndSelector::from(*d))

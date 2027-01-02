@@ -62,7 +62,7 @@ fn test_parse_neighbor_report_request_ssid_lci_civic() {
     ];
     let mut expected = Ieee80211NeighborReportRequest::new(1);
     expected.elements = vec![
-        Ieee80211Element::Ssid(Nl80211Ssid::from("nlcap-wnm")),
+        Ieee80211Element::Ssid(Nl80211Ssid::new("nlcap-wnm").unwrap()),
         // Measurement Token 1, Measurement Type LCI (8), Location Subject
         // Remote (1) and a Maximum Age subelement of 0xffff.
         Ieee80211Element::MeasurementRequest(
