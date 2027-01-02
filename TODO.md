@@ -45,15 +45,6 @@ policy. The suggestions below are proposals, not approved changes.
   Test nonempty Key Data in both layouts and retain the padded MT7925E
   regression from `0c2648d`.
 
-- [ ] **EAPOL Transition Disable bitmap length** `src/eapol/kde.rs`:
-  longer bitmaps already round-trip as `Element(Vendor)` but callers
-  cannot read the known flags from them.
-  **Suggestion:** Keep `TransitionDisable` for one octet and add
-  `TransitionDisableExtended(Ieee80211TransitionDisable, Vec<u8>)` for
-  longer bitmaps (WPA3 v3.3, Table 4). Preserve unknown first-octet
-  bits and the entire suffix, including trailing zeros. Test both sizes
-  and leave an empty bitmap as a vendor element.
-
 - [ ] **FTE MIC length with multiple AKMs** `src/eapol/kde.rs` and
   `src/element.rs`: an RSNE listing several AKMs does not identify the
   negotiated one. The MIC Length subfield can be reserved.

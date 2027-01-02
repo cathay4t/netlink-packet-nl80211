@@ -72,6 +72,41 @@ fn test_key_data_message_3() {
     assert_eq!(emit(&expected), raw[..raw.len() - 2]);
 }
 
+#[test]
+fn test_transition_disable_bitmap_lengths() {
+    let flags = Ieee80211TransitionDisable::Wpa3Personal
+        | Ieee80211TransitionDisable::from_bits_retain(0x80);
+    let short =
+        Ieee80211KeyData(vec![Ieee80211KeyDataElement::TransitionDisable(
+            flags,
+        )]);
+    let mut extended = emit(&short);
+    assert_eq!(Ieee80211KeyData::parse(&extended).unwrap(), short);
+    extended[1] += 2;
+    extended.extend_from_slice(&[0x40, 0]);
+    let parsed = Ieee80211KeyData::parse(&extended).unwrap();
+    assert_eq!(
+        parsed.0,
+        [Ieee80211KeyDataElement::TransitionDisableExtended(
+            flags,
+            vec![0x40, 0],
+        )]
+    );
+    assert_eq!(emit(&parsed), extended);
+
+    let mut empty = emit(&short);
+    empty.pop();
+    empty[1] -= 1;
+    let parsed = Ieee80211KeyData::parse(&empty).unwrap();
+    assert!(matches!(
+        parsed.0.as_slice(),
+        [Ieee80211KeyDataElement::Element(Ieee80211Element::Vendor(
+            _
+        ))]
+    ));
+    assert_eq!(emit(&parsed), empty);
+}
+
 // Message 1 of the group key handshake, padded with 0xdd 0x00 0x00.
 #[test]
 fn test_key_data_group_message_1() {

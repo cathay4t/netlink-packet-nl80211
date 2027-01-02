@@ -123,6 +123,9 @@ pub enum Ieee80211KeyDataElement {
     /// Wi-Fi Alliance Transition Disable KDE (50-6F-9A:32) with a
     /// one-octet Transition Disable Bitmap.
     TransitionDisable(Ieee80211TransitionDisable),
+    /// A longer Transition Disable Bitmap (WPA3 v3.3 Table 4): flags
+    /// from the first octet and all remaining octets in wire order.
+    TransitionDisableExtended(Ieee80211TransitionDisable, Vec<u8>),
     /// An element, such as the RSNE or the RSNXE. A KDE not listed above,
     /// or one whose length does not match its format, is kept as
     /// [`Ieee80211Element::Vendor`].
@@ -176,12 +179,15 @@ impl Ieee80211KeyDataElement {
             (KDE_OUI, KDE_TYPE_BIGTK) => {
                 Self::Bigtk(Ieee80211MgmtKeyKde::parse(data).ok()?)
             }
-            (WFA_OUI, WFA_KDE_TYPE_TRANSITION_DISABLE) => match data {
-                [bitmap] => Self::TransitionDisable(
-                    Ieee80211TransitionDisable::from_bits_retain(*bitmap),
-                ),
-                _ => return None,
-            },
+            (WFA_OUI, WFA_KDE_TYPE_TRANSITION_DISABLE) => {
+                let (&first, rest) = data.split_first()?;
+                let flags = Ieee80211TransitionDisable::from_bits_retain(first);
+                if rest.is_empty() {
+                    Self::TransitionDisable(flags)
+                } else {
+                    Self::TransitionDisableExtended(flags, rest.to_vec())
+                }
+            }
             _ => return None,
         })
     }
@@ -228,6 +234,11 @@ impl Emitable for Ieee80211KeyDataElement {
             }
             Self::TransitionDisable(v) => {
                 data.push(v.bits());
+                (WFA_OUI, WFA_KDE_TYPE_TRANSITION_DISABLE)
+            }
+            Self::TransitionDisableExtended(flags, rest) => {
+                data.push(flags.bits());
+                data.extend_from_slice(rest);
                 (WFA_OUI, WFA_KDE_TYPE_TRANSITION_DISABLE)
             }
             Self::Element(v) => return v.emit_nested(out),
