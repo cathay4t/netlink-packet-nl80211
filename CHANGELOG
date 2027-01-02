@@ -1,5 +1,122 @@
 # Changelog
 
+## [1.0.0-rc7] - 2027-01-02
+### Breaking changes
+
+- Replace `Nl80211KeyType::Pmk` with `Nl80211KeyType::PeerKey` to match the
+  kernel's DLS PeerKey type, and model key type 3 as
+  `Nl80211KeyType::Cigtk`. (`2fcb1a4`)
+- Replace `From<usize> for Nl80211ExtFeature` with `TryFrom<usize>` so an
+  out-of-range index cannot alias a known feature. (`8ceea10`)
+- Replace `Nl80211BssInfo::RawProbeResponseInformationElements` with the
+  `Nl80211BssInfo::ProbeResponseData` flag. Unexpected nonempty payloads
+  are preserved as `Nl80211BssInfo::Other`. (`220bb68`)
+- Change `Nl80211Attr::WiphyTxPowerLevel` from `u32` to `i32` to carry
+  signed mBm values. (`0951e07`)
+- Rename `Ieee80211StatusCode::DeniedLocalMacAddressNotSupported` to
+  `Ieee80211StatusCode::DeniedLocalMacAddressPolicyViolation`, including
+  its display string. `FromStr` still accepts the old spelling.
+  (`3a74bb7`)
+- Rename `Nl80211Command::ProbeClient` to `Nl80211Command::ProbePeer` and
+  keep `Nl80211Command::ProbeClient` as an alias. (`d4a1ea2`)
+- Change `Ieee80211MgmtHeader::sta_mac()` to return `Option<[u8; 6]>`,
+  returning `None` for group-addressed frames and frames without a unique
+  station opposite the BSSID. (`651d14b`)
+- Change `Nl80211IftypeFrameType::attributes` from
+  `Vec<Ieee80211FrameType>` to `Vec<Nl80211IftypeFrameTypeAttr>` so
+  unknown attributes keep their flags, payload and position in RX and TX
+  frame type lists. (`621d4dc`)
+- Make `Nl80211Ssid::new` and the `Nl80211Ssid` conversions fallible,
+  rejecting SSIDs longer than 32 octets. (`f34ea34`)
+- Add extension fields to `Ieee80211ElementHtCap` and
+  `Ieee80211ElementVhtCap` to preserve octets after the known fields,
+  including trailing zeros, and enforce the fixed nl80211 capability
+  layouts. The types are no longer `Copy`. (`ae1401b`)
+- Replace the payload variants `Nl80211ChannelWidth::Mhz`,
+  `Nl80211RateInfo::MhzWidth`, `Nl80211HeRuAllocation::Tone` and
+  `Nl80211EhtRuAllocation::Tone` with named variants for the supported
+  widths and tone allocations. (`7c1810e`)
+- Replace `Nla` with `Emitable` for `Nl80211Iftype` and
+  `Nl80211IftypeFrameType`, and reject interface type indices that do not
+  fit in a netlink attribute kind instead of truncating them.
+  (`7c1810e`)
+
+### New features
+
+- Parse and emit `NL80211_ATTR_MLO_SUPPORT` as
+  `Nl80211Attr::MloSupport` in wiphy information and CONNECT requests.
+  (`d3d7e96`)
+- Parse and emit `NL80211_ATTR_SUPPORTED_SELECTORS` as BSS membership
+  selectors of up to 128 seven-bit IDs, preserving malformed payloads as
+  `Other`. (`7bdad9f`)
+- Map Linux nl80211 commands 157 through 169 as typed
+  `Nl80211Command` variants, including `UpdateBeacon` and the new NAN,
+  EPCS and PD commands. (`d4a1ea2`)
+- Parse and emit CQM RSSI threshold lists while preserving the scalar
+  form for a single threshold. (`ca216f3`)
+- Support `FromStr` for `Nl80211Ssid` using the same 32-octet length check
+  as the checked conversions. (`7ba2f15`)
+- Model the optional HT Control field in `Ieee80211MgmtHeader` and parse
+  and emit management frames with `+HTC` set. (`88bf276`)
+- Parse `Ieee80211Elements` and `Ieee80211KeyData` with a supplied AKM via
+  `ParseableParametrized`. Infer the FTE layout when the advertised suites
+  agree, and keep the FTE opaque when choosing an offset would be
+  ambiguous. (`9a30f74`)
+- Add `Ieee80211SenderRole` and sender-aware EHT Capabilities parsing so
+  EHT-MCS and PPE maps are located using the AP or non-AP layout when HE
+  width bits are clear. (`de7798a`)
+- Retain extended Transition Disable bitmaps as
+  `Ieee80211KeyDataElement::TransitionDisableExtended` without losing
+  unrecognized bits or extension bytes. (`5405a3e`)
+
+### Bug fixes
+
+- Fix `get_bit()` and `get_bits_as_u8()` bounds checks so out-of-range
+  indices and reversed ranges return errors instead of panicking or
+  underflowing. (`70315ea`)
+- Reject `NL80211_ATTR_SUPPORTED_COMMANDS` values above `0xff` instead of
+  aliasing them onto known commands. (`faac17b`)
+- Reject `Nl80211KeyDefaultType` kinds above `u8` while parsing instead of
+  aliasing them onto known types. (`bf7bff4`)
+- Validate EAPOL-Key MIC lengths up front and avoid overflow in the
+  truncated-frame error path. (`2c210cd`)
+- Fix global operating class channel mappings to match IEEE 802.11
+  Table E-4, including 2.4 GHz, 5 GHz and 6 GHz classes. (`e7633ff`)
+- Fix `Ieee80211Oci` frequency mapping and matching to use Table E-4
+  classes, validate before narrowing, and compare primary frequencies
+  across bands. (`4d52e29`)
+- Parse and emit band HT and VHT capabilities in native endianness as the
+  kernel sends them. (`604f294`)
+- Require exact lengths for fixed-size BSSID and PMKID payloads instead of
+  silently dropping trailing octets. (`bb379a0`)
+- Reject truncated RSN Extension fields instead of accepting and
+  re-emitting altered data. (`1158a3a`)
+- Validate Country element triplet alignment and length, and reject
+  non-zero padding and empty triplet lists on emit. (`2f15100`)
+- Parse Enable control Measurement Request elements without a request
+  field when no triggered measurement is requested. (`8e7873c`)
+- Correct BTM request optional-field error messages for missing or
+  present fields. (`df2ad9a`)
+- Emit extended feature lists without allocating and cloning them on
+  every emission. (`d0d101f`)
+- Reject RSNE pairwise cipher, AKM and PMKID counts that exceed `u16`
+  before emitting truncated wire fields. (`06649e0`)
+- Keep legacy netlink nested flags for scan frequencies, key, rekey data
+  and WoWLAN triggers matching the Linux wire format. (`5949052`)
+- Preserve unknown EAPOL versions and inner EAP fields while enforcing the
+  outer EAPOL type and body length. (`3ccbc59`)
+- Require exact sizes for fixed HE and EHT subfields, and reject trailing
+  WoWLAN token stream data instead of silently losing it. (`ea954a1`)
+- Validate FT key holder identifiers and wrapped key subelements,
+  preserving malformed complete subelements as `Other` and rejecting
+  invalid typed values on emission. (`77d08a5`)
+- Preserve malformed GTK and pairwise Key ID KDEs as vendor elements,
+  validate GTK length against the RSNE group cipher, and reject invalid
+  typed values on emission. (`9d92937`)
+- Distinguish absent and zero-filled Message 1 MIC fields, prefer an exact
+  Key Data Length before tolerating driver zero padding, and validate MIC
+  fields against the Key MIC Present flag on parse and emit. (`3f93b2e`)
+
 ## [1.0.0-rc6] - 2026-12-29
 ### Breaking changes
 
