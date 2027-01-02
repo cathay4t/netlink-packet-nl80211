@@ -166,6 +166,28 @@ fn test_ft_reassoc_resp_ies() {
     );
     assert_eq!(emit(&fte.subelements[2]), raw[172..209]);
 
+    // Complete GTK, IGTK and BIGTK subelements with reserved bits, an
+    // identifier of the wrong type, or a mismatched Key Length.
+    for (range, offset, value) in [
+        (172..209, 2, 4),
+        (172..209, 3, 1),
+        (172..209, 4, 0),
+        (172..209, 4, 17),
+        (209..244, 2, 6),
+        (209..244, 10, 32),
+        (244..279, 2, 5),
+        (244..279, 3, 1),
+    ] {
+        let mut bytes = raw[range].to_vec();
+        bytes[offset] = value;
+        let parsed = Ieee80211FtSubelement::parse(&bytes).unwrap();
+        assert_eq!(
+            parsed,
+            Ieee80211FtSubelement::Other(bytes[0], bytes[2..].to_vec())
+        );
+        assert_eq!(emit(&parsed), bytes);
+    }
+
     // An FTE too short for its MIC and nonces, or whose last subelement is
     // truncated, is an error.
     let body = raw[63..279].to_vec();
@@ -279,12 +301,63 @@ fn test_ft_key_data_message_2() {
 }
 
 #[test]
+fn test_ft_subelement_limits() {
+    for len in [0, 1, 48, 49] {
+        let id = vec![b'a'; len];
+        let typed = Ieee80211FtSubelement::R0khId(id.clone());
+        let opaque = Ieee80211FtSubelement::Other(3, id);
+        let bytes = emit(&opaque);
+        let parsed = Ieee80211FtSubelement::parse(&bytes).unwrap();
+        if matches!(len, 1 | 48) {
+            assert_eq!(parsed, typed);
+        } else {
+            assert_eq!(parsed, opaque);
+            assert!(typed.emit(&mut Vec::new()).is_err());
+        }
+        assert_eq!(emit(&parsed), bytes);
+    }
+
+    for (len, wrapped_len) in [(13, 24), (16, 24), (17, 32), (32, 40)] {
+        let wrapped = vec![0; wrapped_len];
+        for key_id in 0..=7 {
+            let key = if key_id < 4 {
+                Ieee80211FtSubelement::Gtk(Ieee80211FtGtkSubelement::new(
+                    key_id,
+                    len,
+                    [0; 8],
+                    wrapped.clone(),
+                ))
+            } else {
+                let key = Ieee80211FtMgmtKeySubelement::new(
+                    key_id.into(),
+                    [0; 6],
+                    len,
+                    wrapped.clone(),
+                );
+                if key_id < 6 {
+                    Ieee80211FtSubelement::Igtk(key)
+                } else {
+                    Ieee80211FtSubelement::Bigtk(key)
+                }
+            };
+            let bytes = emit(&key);
+            assert_eq!(Ieee80211FtSubelement::parse(&bytes).unwrap(), key);
+            assert!(Ieee80211FtSubelement::parse(&bytes[..bytes.len() - 1])
+                .is_err());
+        }
+    }
+}
+
+#[test]
 fn test_ft_emit_invalid() {
     let mut buf = Vec::new();
     let mut fte = Ieee80211ElementFastBssTransition::new();
     fte.mic_length = Ieee80211FtMicLength::Other(8);
     assert!(fte.emit(&mut buf).is_err());
     assert!(buf.is_empty());
+    fte.mic_length = Ieee80211FtMicLength::Octets16;
+    fte.mic.pop();
+    assert!(fte.emit(&mut buf).is_err());
 
     for subelement in [
         Ieee80211FtSubelement::Gtk(Ieee80211FtGtkSubelement::new(
@@ -292,6 +365,30 @@ fn test_ft_emit_invalid() {
             16,
             [0; 8],
             vec![0; 24],
+        )),
+        Ieee80211FtSubelement::Gtk(Ieee80211FtGtkSubelement::new(
+            1,
+            16,
+            [0; 8],
+            vec![0; 25],
+        )),
+        Ieee80211FtSubelement::Igtk(Ieee80211FtMgmtKeySubelement::new(
+            6,
+            [0; 6],
+            16,
+            vec![0; 24],
+        )),
+        Ieee80211FtSubelement::Bigtk(Ieee80211FtMgmtKeySubelement::new(
+            5,
+            [0; 6],
+            16,
+            vec![0; 24],
+        )),
+        Ieee80211FtSubelement::Bigtk(Ieee80211FtMgmtKeySubelement::new(
+            7,
+            [0; 6],
+            33,
+            vec![0; 48],
         )),
         Ieee80211FtSubelement::R0khId(vec![0; 256]),
     ] {

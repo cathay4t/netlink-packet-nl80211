@@ -50,16 +50,6 @@ policy. The suggestions below are proposals, not approved changes.
   distinct from pairwise IDs. Reject invalid typed values on emit.
   Test byte preservation for each fallback and reject truncated bodies.
 
-- [ ] **FTE subelement validation** `src/ft.rs`: R0KH-ID, GTK, IGTK, and
-  BIGTK parsing accepts lengths/key IDs outside the spec.
-  **Suggestion:** As for R1KH-ID, keep complete but invalid subelements
-  as `Other(id, data)`. Reject truncation and invalid typed emission.
-  Test R0KH-ID lengths 1-48 and key IDs 0-3 (GTK), 4-5 (IGTK) and
-  6-7 (BIGTK).
-  Check wrapped sizes (24-40 octets) against the declared key length,
-  padding and wrap overhead. Only compare MIC length to the subfield
-  when the negotiated AKM makes it meaningful.
-
 - [ ] **HT Control (`+HTC`) management frames** `src/frame/`: typed
   parsers start the body at octet offset 24 even with `+HTC` set, and
   emitters omit the four HT Control octets.

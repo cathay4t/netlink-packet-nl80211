@@ -45,6 +45,19 @@ const FT_GTK_HEADER_LEN: usize = 11;
 /// subelements.
 const FT_MGMT_KEY_HEADER_LEN: usize = 9;
 
+// IEEE 802.11-2024 13.8.5 and 12.7.2: pad to at least two 8-octet
+// blocks, then account for the extra block added by the key wrap.
+fn check_wrapped_key(key_len: u8, wrapped_len: usize) -> Result<(), String> {
+    let padded_len = usize::from(key_len).max(16).next_multiple_of(8);
+    if key_len == 0 || padded_len > 32 || wrapped_len != padded_len + 8 {
+        return Err(format!(
+            "Invalid FTE key length {key_len} with {wrapped_len} wrapped \
+             octets"
+        ));
+    }
+    Ok(())
+}
+
 bitflags::bitflags! {
     /// FT Capability and Policy field of the Mobility Domain element (IEEE
     /// 802.11-2024 `Figure 9-435`).
@@ -312,6 +325,13 @@ impl<T: AsRef<[u8]> + ?Sized> ParseableParametrized<T, Ieee80211AkmSuite>
 
 impl Emitable for Ieee80211ElementFastBssTransition {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        // The MIC Length subfield is reserved for fixed-size FT AKMs.
+        if !matches!(self.mic.len(), 16 | 24 | 32) {
+            return Err(EncodeError::new(
+                EncodeErrorKind::InvalidValue,
+                format!("Invalid FTE MIC length {}", self.mic.len()),
+            ));
+        }
         let mic_length = u8::from(self.mic_length);
         if mic_length & !FTE_MIC_LENGTH_MASK != 0 {
             return Err(EncodeError::new(
@@ -356,8 +376,7 @@ pub enum Ieee80211FtSubelement {
     Oci(Ieee80211Oci),
     /// BIGTK subelement.
     Bigtk(Ieee80211FtMgmtKeySubelement),
-    /// A subelement not listed above, or one whose length does not match
-    /// its format: the Subelement ID and the Data field.
+    /// An unknown or malformed subelement: its Subelement ID and Data.
     Other(u8, Vec<u8>),
 }
 
@@ -380,7 +399,18 @@ impl Ieee80211FtSubelement {
                 .map(Self::Bigtk),
             _ => None,
         };
-        subelement.unwrap_or_else(|| Self::Other(id, data.to_vec()))
+        subelement
+            .filter(Self::valid_for_id)
+            .unwrap_or_else(|| Self::Other(id, data.to_vec()))
+    }
+
+    fn valid_for_id(&self) -> bool {
+        match self {
+            Self::R0khId(v) => (1..=48).contains(&v.len()),
+            Self::Igtk(v) => matches!(v.key_id, 4 | 5),
+            Self::Bigtk(v) => matches!(v.key_id, 6 | 7),
+            _ => true,
+        }
     }
 
     fn id(&self) -> u8 {
@@ -418,6 +448,12 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211FtSubelement {
 
 impl Emitable for Ieee80211FtSubelement {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        if !self.valid_for_id() {
+            return Err(EncodeError::new(
+                EncodeErrorKind::InvalidValue,
+                format!("Invalid identifier in FTE subelement {}", self.id()),
+            ));
+        }
         let length = u8::try_from(self.data_len()).map_err(|_| {
             EncodeError::too_large(format!(
                 "FTE subelement {} does not fit in its Length field: {} \
@@ -440,8 +476,6 @@ impl Emitable for Ieee80211FtSubelement {
 }
 
 /// Data of the GTK subelement of the FTE (IEEE 802.11-2024 `Figure 9-439`).
-///
-/// The reserved bits of the Key Info field are not kept.
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
 pub struct Ieee80211FtGtkSubelement {
@@ -475,22 +509,24 @@ impl Ieee80211FtGtkSubelement {
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211FtGtkSubelement {
     fn parse(buf: &T) -> Result<Self, DecodeError> {
         let buf = buf.as_ref();
-        let (&[key_info, _, key_length, rsc @ ..], wrapped_key) = buf
+        let (&[key_id, reserved, key_length, rsc @ ..], wrapped_key) = buf
             .split_first_chunk::<FT_GTK_HEADER_LEN>()
             .ok_or_else(|| {
                 DecodeError::buffer_too_small(buf.len(), FT_GTK_HEADER_LEN)
             })?;
-        Ok(Self::new(
-            key_info & KEY_ID_MASK,
-            key_length,
-            rsc,
-            wrapped_key.to_vec(),
-        ))
+        if key_id & !KEY_ID_MASK != 0 || reserved != 0 {
+            return Err("Reserved bits set in FTE GTK Key Info".into());
+        }
+        check_wrapped_key(key_length, wrapped_key.len())?;
+        Ok(Self::new(key_id, key_length, rsc, wrapped_key.to_vec()))
     }
 }
 
 impl Emitable for Ieee80211FtGtkSubelement {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        check_wrapped_key(self.key_length, self.wrapped_key.len()).map_err(
+            |msg| EncodeError::new(EncodeErrorKind::InvalidValue, msg),
+        )?;
         append_u16_le(out, check_key_id(self.key_id)?.into());
         append_u8(out, self.key_length);
         append_bytes(out, &self.rsc);
@@ -539,17 +575,28 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211FtMgmtKeySubelement {
             .ok_or_else(|| {
                 DecodeError::buffer_too_small(buf.len(), FT_MGMT_KEY_HEADER_LEN)
             })?;
-        Ok(Self::new(
-            u16::from_le_bytes([key_id0, key_id1]),
-            ipn,
-            key_length,
-            wrapped_key.to_vec(),
-        ))
+        let key_id = u16::from_le_bytes([key_id0, key_id1]);
+        if !(4..=7).contains(&key_id) {
+            return Err(
+                format!("Invalid FTE management key ID {key_id}").into()
+            );
+        }
+        check_wrapped_key(key_length, wrapped_key.len())?;
+        Ok(Self::new(key_id, ipn, key_length, wrapped_key.to_vec()))
     }
 }
 
 impl Emitable for Ieee80211FtMgmtKeySubelement {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        if !(4..=7).contains(&self.key_id) {
+            return Err(EncodeError::new(
+                EncodeErrorKind::InvalidValue,
+                format!("Invalid FTE management key ID {}", self.key_id),
+            ));
+        }
+        check_wrapped_key(self.key_length, self.wrapped_key.len()).map_err(
+            |msg| EncodeError::new(EncodeErrorKind::InvalidValue, msg),
+        )?;
         append_u16_le(out, self.key_id);
         append_bytes(out, &self.ipn);
         append_u8(out, self.key_length);
