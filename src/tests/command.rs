@@ -36,6 +36,27 @@ fn test_parse_frame_reply_as_action() {
 }
 
 #[test]
+fn test_supported_commands_preserve_new_and_unknown_ids() {
+    let commands = Nl80211Attr::SupportedCommands(
+        [84, 157, 169, u8::MAX]
+            .into_iter()
+            .map(Nl80211Command::from)
+            .collect(),
+    );
+    let mut buf = Vec::new();
+    commands.emit(&mut buf).unwrap();
+    assert_eq!(
+        Nl80211Attr::parse(&NlaBuffer::new(&buf).unwrap()).unwrap(),
+        Nl80211Attr::SupportedCommands(vec![
+            Nl80211Command::ProbeClient,
+            Nl80211Command::EpcsCfg,
+            Nl80211Command::UpdateBeacon,
+            Nl80211Command::Other(u8::MAX),
+        ])
+    );
+}
+
+#[test]
 fn test_supported_commands_rejects_out_of_range_command() {
     let kind = Nl80211Attr::SupportedCommands(Vec::new()).kind();
     let mut raw = Vec::new();

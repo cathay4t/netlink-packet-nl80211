@@ -448,7 +448,7 @@ fn test_captured_wiphy_supported_commands() {
         Nl80211Command::SetChannel,
         Nl80211Command::TdlsMgmt,
         Nl80211Command::TdlsOper,
-        Nl80211Command::ProbeClient,
+        Nl80211Command::ProbePeer,
         Nl80211Command::SetNoackMap,
         Nl80211Command::RegisterBeacons,
         Nl80211Command::StartP2PDevice,

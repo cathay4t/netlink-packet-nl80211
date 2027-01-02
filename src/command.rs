@@ -87,7 +87,7 @@ const NL80211_CMD_PMKSA_CANDIDATE: u8 = 80;
 const NL80211_CMD_TDLS_OPER: u8 = 81;
 const NL80211_CMD_TDLS_MGMT: u8 = 82;
 const NL80211_CMD_UNEXPECTED_FRAME: u8 = 83;
-const NL80211_CMD_PROBE_CLIENT: u8 = 84;
+const NL80211_CMD_PROBE_PEER: u8 = 84;
 const NL80211_CMD_REGISTER_BEACONS: u8 = 85;
 const NL80211_CMD_UNEXPECTED_4ADDR_FRAME: u8 = 86;
 const NL80211_CMD_SET_NOACK_MAP: u8 = 87;
@@ -160,6 +160,19 @@ const NL80211_CMD_SET_HW_TIMESTAMP: u8 = 153;
 const NL80211_CMD_LINKS_REMOVED: u8 = 154;
 const NL80211_CMD_SET_TID_TO_LINK_MAPPING: u8 = 155;
 const NL80211_CMD_ASSOC_MLO_RECONF: u8 = 156;
+const NL80211_CMD_EPCS_CFG: u8 = 157;
+const NL80211_CMD_NAN_NEXT_DW_NOTIFICATION: u8 = 158;
+const NL80211_CMD_NAN_CLUSTER_JOINED: u8 = 159;
+const NL80211_CMD_INCUMBENT_SIGNAL_DETECT: u8 = 160;
+const NL80211_CMD_NAN_SET_LOCAL_SCHED: u8 = 161;
+const NL80211_CMD_NAN_SCHED_UPDATE_DONE: u8 = 162;
+const NL80211_CMD_NAN_SET_PEER_SCHED: u8 = 163;
+const NL80211_CMD_NAN_ULW_UPDATE: u8 = 164;
+const NL80211_CMD_NAN_CHANNEL_EVAC: u8 = 165;
+const NL80211_CMD_START_PD: u8 = 166;
+const NL80211_CMD_STOP_PD: u8 = 167;
+const NL80211_CMD_NAN_SET_NON_EVAC_CHANNELS: u8 = 168;
+const NL80211_CMD_UPDATE_BEACON: u8 = 169;
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 #[non_exhaustive]
@@ -247,7 +260,7 @@ pub enum Nl80211Command {
     TdlsOper,
     TdlsMgmt,
     UnexpectedFrame,
-    ProbeClient,
+    ProbePeer,
     RegisterBeacons,
     Unexpected4addrFrame,
     SetNoackMap,
@@ -320,6 +333,19 @@ pub enum Nl80211Command {
     LinksRemoved,
     SetTidToLinkMapping,
     AssocMloReconf,
+    EpcsCfg,
+    NanNextDwNotification,
+    NanClusterJoined,
+    IncumbentSignalDetect,
+    NanSetLocalSched,
+    NanSchedUpdateDone,
+    NanSetPeerSched,
+    NanUlwUpdate,
+    NanChannelEvac,
+    StartPd,
+    StopPd,
+    NanSetNonEvacChannels,
+    UpdateBeacon,
     Other(u8),
 }
 
@@ -340,6 +366,8 @@ impl Nl80211Command {
     /// `NL80211_CMD_ACTION_TX_STATUS`, the former name of
     /// `NL80211_CMD_FRAME_TX_STATUS`.
     pub const ActionTxStatus: Self = Self::FrameTxStatus;
+    /// `NL80211_CMD_PROBE_CLIENT`, the former name of `NL80211_CMD_PROBE_PEER`.
+    pub const ProbeClient: Self = Self::ProbePeer;
 }
 
 impl From<u8> for Nl80211Command {
@@ -428,7 +456,7 @@ impl From<u8> for Nl80211Command {
             NL80211_CMD_TDLS_OPER => Self::TdlsOper,
             NL80211_CMD_TDLS_MGMT => Self::TdlsMgmt,
             NL80211_CMD_UNEXPECTED_FRAME => Self::UnexpectedFrame,
-            NL80211_CMD_PROBE_CLIENT => Self::ProbeClient,
+            NL80211_CMD_PROBE_PEER => Self::ProbePeer,
             NL80211_CMD_REGISTER_BEACONS => Self::RegisterBeacons,
             NL80211_CMD_UNEXPECTED_4ADDR_FRAME => Self::Unexpected4addrFrame,
             NL80211_CMD_SET_NOACK_MAP => Self::SetNoackMap,
@@ -507,6 +535,21 @@ impl From<u8> for Nl80211Command {
             NL80211_CMD_LINKS_REMOVED => Self::LinksRemoved,
             NL80211_CMD_SET_TID_TO_LINK_MAPPING => Self::SetTidToLinkMapping,
             NL80211_CMD_ASSOC_MLO_RECONF => Self::AssocMloReconf,
+            NL80211_CMD_EPCS_CFG => Self::EpcsCfg,
+            NL80211_CMD_NAN_NEXT_DW_NOTIFICATION => Self::NanNextDwNotification,
+            NL80211_CMD_NAN_CLUSTER_JOINED => Self::NanClusterJoined,
+            NL80211_CMD_INCUMBENT_SIGNAL_DETECT => Self::IncumbentSignalDetect,
+            NL80211_CMD_NAN_SET_LOCAL_SCHED => Self::NanSetLocalSched,
+            NL80211_CMD_NAN_SCHED_UPDATE_DONE => Self::NanSchedUpdateDone,
+            NL80211_CMD_NAN_SET_PEER_SCHED => Self::NanSetPeerSched,
+            NL80211_CMD_NAN_ULW_UPDATE => Self::NanUlwUpdate,
+            NL80211_CMD_NAN_CHANNEL_EVAC => Self::NanChannelEvac,
+            NL80211_CMD_START_PD => Self::StartPd,
+            NL80211_CMD_STOP_PD => Self::StopPd,
+            NL80211_CMD_NAN_SET_NON_EVAC_CHANNELS => {
+                Self::NanSetNonEvacChannels
+            }
+            NL80211_CMD_UPDATE_BEACON => Self::UpdateBeacon,
             _ => Self::Other(d),
         }
     }
@@ -606,7 +649,7 @@ impl From<Nl80211Command> for u8 {
             Nl80211Command::TdlsOper => NL80211_CMD_TDLS_OPER,
             Nl80211Command::TdlsMgmt => NL80211_CMD_TDLS_MGMT,
             Nl80211Command::UnexpectedFrame => NL80211_CMD_UNEXPECTED_FRAME,
-            Nl80211Command::ProbeClient => NL80211_CMD_PROBE_CLIENT,
+            Nl80211Command::ProbePeer => NL80211_CMD_PROBE_PEER,
             Nl80211Command::RegisterBeacons => NL80211_CMD_REGISTER_BEACONS,
             Nl80211Command::Unexpected4addrFrame => {
                 NL80211_CMD_UNEXPECTED_4ADDR_FRAME
@@ -717,6 +760,27 @@ impl From<Nl80211Command> for u8 {
                 NL80211_CMD_SET_TID_TO_LINK_MAPPING
             }
             Nl80211Command::AssocMloReconf => NL80211_CMD_ASSOC_MLO_RECONF,
+            Nl80211Command::EpcsCfg => NL80211_CMD_EPCS_CFG,
+            Nl80211Command::NanNextDwNotification => {
+                NL80211_CMD_NAN_NEXT_DW_NOTIFICATION
+            }
+            Nl80211Command::NanClusterJoined => NL80211_CMD_NAN_CLUSTER_JOINED,
+            Nl80211Command::IncumbentSignalDetect => {
+                NL80211_CMD_INCUMBENT_SIGNAL_DETECT
+            }
+            Nl80211Command::NanSetLocalSched => NL80211_CMD_NAN_SET_LOCAL_SCHED,
+            Nl80211Command::NanSchedUpdateDone => {
+                NL80211_CMD_NAN_SCHED_UPDATE_DONE
+            }
+            Nl80211Command::NanSetPeerSched => NL80211_CMD_NAN_SET_PEER_SCHED,
+            Nl80211Command::NanUlwUpdate => NL80211_CMD_NAN_ULW_UPDATE,
+            Nl80211Command::NanChannelEvac => NL80211_CMD_NAN_CHANNEL_EVAC,
+            Nl80211Command::StartPd => NL80211_CMD_START_PD,
+            Nl80211Command::StopPd => NL80211_CMD_STOP_PD,
+            Nl80211Command::NanSetNonEvacChannels => {
+                NL80211_CMD_NAN_SET_NON_EVAC_CHANNELS
+            }
+            Nl80211Command::UpdateBeacon => NL80211_CMD_UPDATE_BEACON,
             Nl80211Command::Other(d) => d,
         }
     }

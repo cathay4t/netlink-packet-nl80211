@@ -15,16 +15,13 @@ policy. The suggestions below are proposals, not approved changes.
   via `kind_bare()` and round-trip the captures in `src/tests/key.rs`
   and `src/tests/wowlan.rs` without adding flags.
 
-- [ ] **missing newer UAPI definitions** `src/command.rs`, `src/key.rs`
-  and `src/attr.rs`: decide how closely to track `nl80211.h`.
-  **Suggestion:** Check the header at each release, but add typed
-  support for new IDs such as `EPCS_CFG` (157) as captures become
-  available. Keep `Other` for the rest. `PROBE_CLIENT` is an alias for
-  `PROBE_PEER` (84), not a second command. At the next API break, make
-  `ProbePeer` the variant and `ProbeClient` an associated constant like
-  `Action`. Test both names against the capture in `src/tests/wiphy.rs`.
-  For `NL80211_KEY_LTF_SEED` (11), add
-  `Nl80211KeyAttr::LtfSeed(Vec<u8>)` with a `NEW_KEY` round trip.
+- [ ] **newer UAPI attributes** `src/key.rs` and `src/attr.rs`: decide
+  which attributes to type as the kernel UAPI grows.
+  **Suggestion:** Check the header at each release and prioritize
+  attributes with representative captures. Keep `Other` for the rest.
+  Request `nlmon` captures of `NEW_KEY` with `NL80211_KEY_LTF_SEED` (11)
+  and `EPCS_CFG` with `NL80211_ATTR_EPCS` (336) to round-trip a
+  `Nl80211KeyAttr::LtfSeed(Vec<u8>)` and an `Nl80211Attr::Epcs` flag.
 
 - [ ] **unrepresentable enum emit values**
   `src/station/rate_info.rs`, `src/channel.rs`, and
