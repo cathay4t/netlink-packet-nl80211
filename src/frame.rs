@@ -9,8 +9,8 @@ mod disassoc;
 mod header;
 
 use netlink_packet_core::{
-    append_u16, parse_u16, DecodeError, EmitWriter, Emitable, EncodeError,
-    ErrorContext, Nla, NlaBuffer, NlasIterator, Parseable,
+    append_u16, parse_u16, DecodeError, DefaultNla, EmitWriter, Emitable,
+    EncodeError, ErrorContext, Nla, NlaBuffer, Parseable,
 };
 
 use self::header::parse_mgmt_frame;
@@ -207,8 +207,8 @@ impl Emitable for Ieee80211Frame {
 pub struct Nl80211IftypeFrameType {
     /// Interface type, carried as the attribute type of the entry.
     pub iftype: Nl80211Iftype,
-    /// One `NL80211_ATTR_FRAME_TYPE` per frame type.
-    pub attributes: Vec<Ieee80211FrameType>,
+    /// Frame types and unknown attributes in wire order.
+    pub attributes: Vec<Nl80211IftypeFrameTypeAttr>,
 }
 
 impl Nl80211IftypeFrameType {
@@ -216,7 +216,13 @@ impl Nl80211IftypeFrameType {
         iftype: Nl80211Iftype,
         attributes: Vec<Ieee80211FrameType>,
     ) -> Self {
-        Self { iftype, attributes }
+        Self {
+            iftype,
+            attributes: attributes
+                .into_iter()
+                .map(Nl80211IftypeFrameTypeAttr::FrameType)
+                .collect(),
+        }
     }
 }
 
@@ -233,21 +239,47 @@ impl Nla for Nl80211IftypeFrameType {
 
 impl<'a> Parseable<NlaBuffer<'a>> for Nl80211IftypeFrameType {
     fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
-        let payload = buf.value();
-        let iftype = Nl80211Iftype::from(buf.kind_bare() as u32);
-        let mut attributes = Vec::new();
-        for nla in NlasIterator::new(payload)? {
-            // We are discarding other kind of NLA, but linux kernel
-            // most likely will not add new NLA type for
-            // NL80211_ATTR_TX_FRAME_TYPES.
-            if nla.kind_bare() == NL80211_ATTR_FRAME_TYPE {
-                attributes.push(Ieee80211FrameType::from(
-                    parse_u16(nla.value())
-                        .context("Invalid NL80211_ATTR_FRAME_TYPE value")?,
-                ));
-            }
+        Ok(Self {
+            iftype: Nl80211Iftype::from(u32::from(buf.kind_bare())),
+            attributes: Vec::parse(buf)?,
+        })
+    }
+}
+
+/// A child of an interface's RX or TX frame type list.
+#[derive(Debug, PartialEq, Eq, Clone)]
+#[non_exhaustive]
+pub enum Nl80211IftypeFrameTypeAttr {
+    FrameType(Ieee80211FrameType),
+    Other(DefaultNla),
+}
+
+impl Nla for Nl80211IftypeFrameTypeAttr {
+    fn kind(&self) -> u16 {
+        match self {
+            Self::FrameType(frame) => frame.kind(),
+            Self::Other(attr) => attr.kind(),
         }
-        Ok(Self { iftype, attributes })
+    }
+
+    fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        match self {
+            Self::FrameType(frame) => frame.emit_value(out),
+            Self::Other(attr) => attr.emit_value(out),
+        }
+    }
+}
+
+impl<'a> Parseable<NlaBuffer<'a>> for Nl80211IftypeFrameTypeAttr {
+    fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
+        Ok(match buf.kind_bare() {
+            NL80211_ATTR_FRAME_TYPE => Self::FrameType(
+                parse_u16(buf.value())
+                    .context("Invalid NL80211_ATTR_FRAME_TYPE value")?
+                    .into(),
+            ),
+            _ => Self::Other(DefaultNla::parse(buf)?),
+        })
     }
 }
 

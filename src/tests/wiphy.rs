@@ -4,7 +4,8 @@
 // for mac80211_hwsim radios, captured on an `nlmon` interface.
 
 use netlink_packet_core::{
-    Emitable, Nla, NlaBuffer, NlasIterator, Parseable, ParseableParametrized,
+    DefaultNla, Emitable, Nla, NlaBuffer, NlasIterator, Parseable,
+    ParseableParametrized, NLA_F_NESTED,
 };
 use netlink_packet_generic::GenlHeader;
 
@@ -16,7 +17,8 @@ use crate::{
     Nl80211Features, Nl80211Frequency, Nl80211FrequencyAttr, Nl80211IfaceComb,
     Nl80211IfaceCombAttr, Nl80211IfaceLimit, Nl80211IfaceLimitAttr,
     Nl80211Iftype, Nl80211IftypeExtCapa, Nl80211IftypeFrameType,
-    Nl80211Message, Nl80211TxPowerSetting, Nl80211TxqStats, Nl80211WmmRule,
+    Nl80211IftypeFrameTypeAttr, Nl80211Message, Nl80211TxPowerSetting,
+    Nl80211TxqStats, Nl80211WmmRule,
 };
 
 // NL80211_ATTR_MAC_ADDRS of hwsim radio 0: the kernel nests the three
@@ -564,6 +566,35 @@ fn test_captured_wiphy_interface_combinations() {
     let mut buf = Vec::new();
     expected.emit(&mut buf).unwrap();
     assert_eq!(buf, raw);
+}
+
+#[test]
+fn test_frame_types_preserve_interleaved_unknown_attributes() {
+    let frame = Ieee80211FrameType::Management(Ieee80211FrameTypeMgmt::Auth);
+    let mut entry =
+        Nl80211IftypeFrameType::new(Nl80211Iftype::Ap, vec![frame, frame]);
+    let mut nested = Vec::new();
+    frame.emit(&mut nested).unwrap();
+    entry.attributes.insert(
+        1,
+        Nl80211IftypeFrameTypeAttr::Other(DefaultNla::new(
+            0x1234 | NLA_F_NESTED,
+            nested,
+        )),
+    );
+    for attr in [
+        Nl80211Attr::RxFrameTypes(vec![entry.clone()]),
+        Nl80211Attr::TxFrameTypes(vec![entry]),
+    ] {
+        let mut buf = Vec::new();
+        attr.emit(&mut buf).unwrap();
+        let parsed =
+            Nl80211Attr::parse(&NlaBuffer::new(&buf).unwrap()).unwrap();
+        assert_eq!(parsed, attr);
+        let mut emitted = Vec::new();
+        parsed.emit(&mut emitted).unwrap();
+        assert_eq!(emitted, buf);
+    }
 }
 
 // NL80211_ATTR_RX_FRAME_TYPES: the management frame subtypes userspace may

@@ -108,7 +108,7 @@ pub use self::{
         Ieee80211FrameType, Ieee80211FrameTypeCtl, Ieee80211FrameTypeData,
         Ieee80211FrameTypeExt, Ieee80211FrameTypeMgmt, Ieee80211MgmtHeader,
         Ieee80211NeighborReportRequest, Ieee80211NeighborReportResponse,
-        Nl80211IftypeFrameType,
+        Nl80211IftypeFrameType, Nl80211IftypeFrameTypeAttr,
     },
     ft::{
         Ieee80211ElementFastBssTransition, Ieee80211ElementMobilityDomain,

@@ -109,15 +109,6 @@ policy. The suggestions below are proposals, not approved changes.
   offsets 24 and 28, truncated HT Control, and rejection of a flag/field
   mismatch on emit.
 
-- [ ] **frame type unknown nested attributes**
-  `src/frame.rs`: `Nl80211IftypeFrameType::parse()` drops nested
-  attributes other than `NL80211_ATTR_FRAME_TYPE`.
-  **Suggestion:** Change `attributes` to one ordered list of a
-  non-exhaustive enum with `FrameType(Ieee80211FrameType)` and
-  `Other(DefaultNla)`. A separate unknown list loses ordering. Keep
-  `new()` accepting frame types by wrapping them. Test an unknown
-  flagged child between repeated frame types in both RX and TX lists.
-
 - [ ] **fixed-length parser trailing bytes policy**
   `src/bytes.rs`: `parse_array()` reads a prefix, so callers parsing
   whole fixed-size attributes can silently discard extra bytes.
