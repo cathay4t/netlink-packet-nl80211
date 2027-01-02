@@ -13,6 +13,7 @@ use zerocopy::{
 use super::Ieee80211FrameTypeMgmt;
 
 const MGMT_HEADER_LEN: usize = size_of::<Ieee80211MgmtHeaderBuffer>();
+const HT_CONTROL_LEN: usize = 4;
 
 /// Protocol Version and Type subfields of the Frame Control field.
 const FRAME_CTRL_VERSION_TYPE_MASK: u16 = 0x000F;
@@ -42,13 +43,13 @@ bitflags::bitflags! {
         const MoreData = 1 << 5;
         /// Protected Frame (B14).
         const ProtectedFrame = 1 << 6;
-        /// +HTC (B15): an HT Control field follows the MAC header.
+        /// +HTC (B15): the MAC header includes an HT Control field.
         const Htc = 1 << 7;
         const _ = !0;
     }
 }
 
-/// Raw little-endian wire layout of the MAC header of a management frame.
+/// Fixed part of the MAC header of a management frame.
 #[derive(
     Debug,
     PartialEq,
@@ -62,7 +63,7 @@ bitflags::bitflags! {
     Unaligned,
 )]
 #[repr(C, packed)]
-pub(crate) struct Ieee80211MgmtHeaderBuffer {
+struct Ieee80211MgmtHeaderBuffer {
     frame_control: U16,
     duration: U16,
     da: [u8; 6],
@@ -71,11 +72,8 @@ pub(crate) struct Ieee80211MgmtHeaderBuffer {
     seq_ctrl: U16,
 }
 
-/// The MAC header fields present in every IEEE 802.11 management frame
-/// (IEEE Std 802.11-2024 §9.3.3.1, Figure 9-128). The HT Control field that
-/// follows them when [`Ieee80211FrameControlFlags::Htc`] is set is not
-/// modelled: mac80211 strips it from received frames, and cfg80211 refuses
-/// to transmit a management frame with +HTC set.
+/// The MAC header of an IEEE 802.11 management frame (IEEE Std 802.11-2024
+/// §9.3.3.1, Figure 9-128): 24 octets, or 28 with HT Control.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 #[non_exhaustive]
 pub struct Ieee80211MgmtHeader {
@@ -93,6 +91,9 @@ pub struct Ieee80211MgmtHeader {
     pub bssid: [u8; 6],
     /// Sequence Control.
     pub seq_ctrl: u16,
+    /// HT Control in wire order, present exactly when
+    /// [`Ieee80211FrameControlFlags::Htc`] is set.
+    pub ht_control: Option<[u8; HT_CONTROL_LEN]>,
 }
 
 impl Ieee80211MgmtHeader {
@@ -113,6 +114,7 @@ impl Ieee80211MgmtHeader {
             sa,
             bssid,
             seq_ctrl: 0,
+            ht_control: None,
         }
     }
 
@@ -133,36 +135,18 @@ impl Ieee80211MgmtHeader {
     }
 }
 
-impl TryFrom<&Ieee80211MgmtHeaderBuffer> for Ieee80211MgmtHeader {
-    type Error = DecodeError;
-
-    fn try_from(raw: &Ieee80211MgmtHeaderBuffer) -> Result<Self, Self::Error> {
-        let frame_control = raw.frame_control.get();
-        if frame_control & FRAME_CTRL_VERSION_TYPE_MASK != FRAME_CTRL_PV0_MGMT {
-            return Err(DecodeError::from(format!(
-                "not a management frame: frame control {frame_control:#06x}"
-            )));
-        }
-        Ok(Self {
-            subtype: Ieee80211FrameTypeMgmt::from(
-                frame_control & FRAME_CTRL_SUBTYPE_MASK,
-            ),
-            flags: Ieee80211FrameControlFlags::from_bits_retain(
-                (frame_control >> FRAME_CTRL_FLAGS_SHIFT) as u8,
-            ),
-            duration: raw.duration.get(),
-            da: raw.da,
-            sa: raw.sa,
-            bssid: raw.bssid,
-            seq_ctrl: raw.seq_ctrl.get(),
-        })
-    }
-}
-
 impl TryFrom<&Ieee80211MgmtHeader> for Ieee80211MgmtHeaderBuffer {
     type Error = EncodeError;
 
     fn try_from(header: &Ieee80211MgmtHeader) -> Result<Self, Self::Error> {
+        if header.flags.contains(Ieee80211FrameControlFlags::Htc)
+            != header.ht_control.is_some()
+        {
+            return Err(EncodeError::new(
+                EncodeErrorKind::InvalidValue,
+                "+HTC flag does not match the presence of HT Control",
+            ));
+        }
         let subtype = u16::from(header.subtype);
         if subtype & !FRAME_CTRL_SUBTYPE_MASK != 0 {
             return Err(EncodeError::new(
@@ -191,7 +175,41 @@ pub(crate) fn parse_mgmt_frame(
         .map_err(|_| {
             DecodeError::buffer_too_small(data.len(), MGMT_HEADER_LEN)
         })?;
-    Ok((Ieee80211MgmtHeader::try_from(raw)?, body))
+    let frame_control = raw.frame_control.get();
+    if frame_control & FRAME_CTRL_VERSION_TYPE_MASK != FRAME_CTRL_PV0_MGMT {
+        return Err(DecodeError::from(format!(
+            "not a management frame: frame control {frame_control:#06x}"
+        )));
+    }
+    let flags = Ieee80211FrameControlFlags::from_bits_retain(
+        (frame_control >> FRAME_CTRL_FLAGS_SHIFT) as u8,
+    );
+    let (ht_control, body) = if flags.contains(Ieee80211FrameControlFlags::Htc)
+    {
+        let (control, body) =
+            body.split_first_chunk::<HT_CONTROL_LEN>().ok_or_else(|| {
+                DecodeError::buffer_too_small(
+                    data.len(),
+                    MGMT_HEADER_LEN + HT_CONTROL_LEN,
+                )
+            })?;
+        (Some(*control), body)
+    } else {
+        (None, body)
+    };
+    let header = Ieee80211MgmtHeader {
+        subtype: Ieee80211FrameTypeMgmt::from(
+            frame_control & FRAME_CTRL_SUBTYPE_MASK,
+        ),
+        flags,
+        duration: raw.duration.get(),
+        da: raw.da,
+        sa: raw.sa,
+        bssid: raw.bssid,
+        seq_ctrl: raw.seq_ctrl.get(),
+        ht_control,
+    };
+    Ok((header, body))
 }
 
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211MgmtHeader {
@@ -207,6 +225,9 @@ impl Emitable for Ieee80211MgmtHeader {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
         let raw = Ieee80211MgmtHeaderBuffer::try_from(self)?;
         out.extend_from_slice(raw.as_bytes());
+        if let Some(control) = &self.ht_control {
+            out.extend_from_slice(control);
+        }
         Ok(())
     }
 }

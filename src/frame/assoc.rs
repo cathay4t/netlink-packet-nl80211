@@ -11,21 +11,17 @@ use zerocopy::{
     KnownLayout, Unaligned,
 };
 
-use super::{
-    capability::Ieee80211CapabilityInfo, header::Ieee80211MgmtHeaderBuffer,
-};
+use super::{capability::Ieee80211CapabilityInfo, header::parse_mgmt_frame};
 use crate::{
     element::parse_complete_elements_from, Ieee80211Element,
     Ieee80211FrameTypeMgmt, Ieee80211MgmtHeader, Ieee80211SenderRole,
     Ieee80211StatusCode,
 };
 
-/// The MAC header and the fixed fields of the frame body of an Association
-/// Response or Reassociation Response frame.
+/// Fixed fields of an Association Response or Reassociation Response body.
 #[derive(FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned)]
 #[repr(C, packed)]
 struct Ieee80211AssocRespFrameBuffer {
-    header: Ieee80211MgmtHeaderBuffer,
     capability: U16,
     status_code: U16,
     aid: U16,
@@ -102,21 +98,20 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211AssocRespFrame {
     /// Fails on a frame of another subtype, or when trailing octets do not
     /// hold a complete element.
     fn parse(buf: &T) -> Result<Self, DecodeError> {
-        let data = buf.as_ref();
-        let (raw, rest) = Ieee80211AssocRespFrameBuffer::ref_from_prefix(data)
-            .map_err(|_| {
-                DecodeError::buffer_too_small(
-                    data.len(),
-                    size_of::<Ieee80211AssocRespFrameBuffer>(),
-                )
-            })?;
-        let header = Ieee80211MgmtHeader::try_from(&raw.header)?;
+        let (header, body) = parse_mgmt_frame(buf.as_ref())?;
         if !is_assoc_resp(header.subtype) {
             return Err(DecodeError::from(format!(
                 "not a management (Re)Association Response frame: subtype {:?}",
                 header.subtype
             )));
         }
+        let (raw, rest) = Ieee80211AssocRespFrameBuffer::ref_from_prefix(body)
+            .map_err(|_| {
+                DecodeError::buffer_too_small(
+                    body.len(),
+                    size_of::<Ieee80211AssocRespFrameBuffer>(),
+                )
+            })?;
         let mut frame = Self::new(
             header,
             Ieee80211CapabilityInfo::from_bits_retain(raw.capability.get()),
@@ -145,8 +140,8 @@ impl Emitable for Ieee80211AssocRespFrame {
                 ),
             ));
         }
+        self.header.emit_nested(out)?;
         let raw = Ieee80211AssocRespFrameBuffer {
-            header: Ieee80211MgmtHeaderBuffer::try_from(&self.header)?,
             capability: U16::new(self.capability.bits()),
             status_code: U16::new(u16::from(self.status_code)),
             aid: U16::new(self.aid),

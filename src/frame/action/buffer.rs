@@ -3,22 +3,16 @@
 use std::mem::size_of;
 
 use netlink_packet_core::{
-    DecodeError, EmitWriter, EncodeError, EncodeErrorKind,
+    DecodeError, EmitWriter, Emitable, EncodeError, EncodeErrorKind,
 };
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
 use crate::{
-    frame::header::Ieee80211MgmtHeaderBuffer, Ieee80211FrameTypeMgmt,
+    frame::header::parse_mgmt_frame, Ieee80211FrameTypeMgmt,
     Ieee80211MgmtHeader,
 };
 
-/// Fixed 26 bytes of a management Action frame: 24-byte MAC header plus the
-/// category and action octets.
-pub(crate) const ACTION_FRAME_FIXED_LEN: usize =
-    size_of::<Ieee80211ActionFrameBuffer>();
-
-/// Raw little-endian wire layout of the fixed part of an Action frame. The
-/// remaining Action body is variable length and is kept separately.
+/// Fixed fields of an Action frame body, after the MAC header.
 #[derive(
     Debug,
     PartialEq,
@@ -32,7 +26,6 @@ pub(crate) const ACTION_FRAME_FIXED_LEN: usize =
 )]
 #[repr(C, packed)]
 struct Ieee80211ActionFrameBuffer {
-    header: Ieee80211MgmtHeaderBuffer,
     category: u8,
     action: u8,
 }
@@ -49,12 +42,7 @@ pub(crate) struct Ieee80211ActionFrameFixed {
 pub(crate) fn parse_action_frame(
     data: &[u8],
 ) -> Result<(Ieee80211ActionFrameFixed, &[u8]), DecodeError> {
-    let (raw, body) = Ieee80211ActionFrameBuffer::ref_from_prefix(data)
-        .map_err(|_| {
-            DecodeError::buffer_too_small(data.len(), ACTION_FRAME_FIXED_LEN)
-        })?;
-
-    let header = Ieee80211MgmtHeader::try_from(&raw.header)?;
+    let (header, body) = parse_mgmt_frame(data)?;
     if header.subtype != Ieee80211FrameTypeMgmt::Action {
         return Err(DecodeError::from(format!(
             "not a management Action frame: subtype {:?}",
@@ -62,6 +50,13 @@ pub(crate) fn parse_action_frame(
         )));
     }
 
+    let (raw, body) = Ieee80211ActionFrameBuffer::ref_from_prefix(body)
+        .map_err(|_| {
+            DecodeError::buffer_too_small(
+                body.len(),
+                size_of::<Ieee80211ActionFrameBuffer>(),
+            )
+        })?;
     Ok((
         Ieee80211ActionFrameFixed {
             header,
@@ -79,6 +74,7 @@ pub(crate) fn emit_action_frame(
     out: &mut EmitWriter<'_>,
 ) -> Result<(), EncodeError> {
     let raw = Ieee80211ActionFrameBuffer::try_from(fixed)?;
+    fixed.header.emit_nested(out)?;
     out.extend_from_slice(raw.as_bytes());
     out.extend_from_slice(body);
     Ok(())
@@ -100,7 +96,6 @@ impl TryFrom<&Ieee80211ActionFrameFixed> for Ieee80211ActionFrameBuffer {
             ));
         }
         Ok(Self {
-            header: Ieee80211MgmtHeaderBuffer::try_from(&fixed.header)?,
             category: fixed.category,
             action: fixed.action,
         })

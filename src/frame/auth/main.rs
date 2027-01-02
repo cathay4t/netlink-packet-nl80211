@@ -5,10 +5,7 @@ use netlink_packet_core::{
 };
 
 use super::{
-    buffer::{
-        emit_auth_frame, parse_auth_frame, Ieee80211AuthFrameFixed,
-        AUTH_FRAME_FIXED_LEN,
-    },
+    buffer::{emit_auth_frame, parse_auth_frame, Ieee80211AuthFrameFixed},
     eppke::{Ieee80211AuthFrameEppke, WLAN_AUTH_EPPKE},
     fils_public_key::{Ieee80211AuthFrameFilsPublicKey, WLAN_AUTH_FILS_PK},
     fils_shared_key::{Ieee80211AuthFrameFilsSharedKey, WLAN_AUTH_FILS_SK},
@@ -109,10 +106,9 @@ impl From<Ieee80211AuthAlgorithm> for u16 {
 /// `NL80211_ATTR_FRAME` of an `NL80211_CMD_AUTHENTICATE` event
 /// (IEEE Std 802.11-2024 §9.3.3.11, Table 9-70).
 ///
-/// Each algorithm-specific variant models the 24-byte MAC header
-/// (DA/SA/BSSID/sequence, see §9.2.4.3 and §9.2.4.4) together with the
-/// Authentication algorithm number, transaction sequence number and status
-/// code.
+/// Each algorithm-specific variant models the MAC header together with
+/// the Authentication algorithm number, transaction sequence number and
+/// status code.
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
 pub enum Ieee80211AuthFrame {
@@ -220,15 +216,8 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211AuthFrame {
     /// Parse an Authentication management frame from its raw bytes.
     fn parse(buf: &T) -> Result<Self, DecodeError> {
         let data: &[u8] = buf.as_ref();
-        let Some(&[alg_low, alg_high]) = data.get(24..26) else {
-            return Err(DecodeError::buffer_too_small(
-                data.len(),
-                AUTH_FRAME_FIXED_LEN,
-            ));
-        };
-        let algorithm = Ieee80211AuthAlgorithm::from(u16::from_le_bytes([
-            alg_low, alg_high,
-        ]));
+        let (fixed, _) = parse_auth_frame(data, None)?;
+        let algorithm = Ieee80211AuthAlgorithm::from(fixed.auth_alg);
 
         Ok(match algorithm {
             Ieee80211AuthAlgorithm::OpenSystem => {

@@ -29,7 +29,7 @@ use crate::{Ieee80211FrameType, Ieee80211FrameTypeMgmt, Ieee80211MgmtHeader};
 /// §9.3.3.13, Table 9-73).
 ///
 /// Each modelled category/action pair is a typed variant carrying the full
-/// 24-byte MAC header together with the parsed Action body. Unknown pairs
+/// MAC header together with the parsed Action body. Unknown pairs
 /// are preserved in [`Other`](Self::Other). When an Action category/action
 /// pair is missing, please contribute a typed variant upstream instead of
 /// hand-building frames; for one-off raw frames,

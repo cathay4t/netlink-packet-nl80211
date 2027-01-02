@@ -22,6 +22,51 @@ fn emit(frame: &impl Emitable) -> Vec<u8> {
     buf
 }
 
+// mac80211 strips HT Control. Extend just the header of an existing frame
+// and verify that both the wire body and its typed interpretation survive.
+fn check_ht_control(mut frame: Ieee80211Frame, original: &[u8]) {
+    let header = match &mut frame {
+        Ieee80211Frame::AssocResp(v) => &mut v.header,
+        Ieee80211Frame::Auth(Ieee80211AuthFrame::OpenSystem(v)) => {
+            &mut v.header
+        }
+        Ieee80211Frame::Action(
+            Ieee80211ActionFrame::NeighborReportRequest(v),
+        ) => &mut v.header,
+        Ieee80211Frame::Deauth(v) => &mut v.header,
+        Ieee80211Frame::Disassoc(v) => &mut v.header,
+        Ieee80211Frame::Other(v) => &mut v.header,
+        _ => panic!("unexpected frame"),
+    };
+    let control = [0x11, 0x22, 0x33, 0x44];
+    header.flags |= Ieee80211FrameControlFlags::Htc;
+    header.ht_control = Some(control);
+    let bytes = emit(&frame);
+    assert_eq!(bytes[1], original[1] | 0x80);
+    assert_eq!(bytes[24..28], control);
+    assert_eq!(bytes[28..], original[24..]);
+    assert_eq!(Ieee80211Frame::parse(&bytes).unwrap(), frame);
+}
+
+#[test]
+fn test_ht_control_requires_flag_and_complete_field() {
+    let mut header =
+        Ieee80211MgmtHeader::new(Ieee80211FrameTypeMgmt::Action, AP, STA, AP);
+    let mut out = Vec::new();
+    header.flags = Ieee80211FrameControlFlags::Htc;
+    assert!(header.emit(&mut out).is_err());
+    header.ht_control = Some([0; 4]);
+    let bytes = emit(&header);
+    assert_eq!(Ieee80211MgmtHeader::parse(&bytes).unwrap(), header);
+    for len in 24..28 {
+        assert!(Ieee80211MgmtHeader::parse(&bytes[..len]).is_err());
+        assert!(Ieee80211Frame::parse(&bytes[..len]).is_err());
+    }
+    header.flags = Ieee80211FrameControlFlags::empty();
+    assert!(header.emit(&mut out).is_err());
+    assert!(out.is_empty());
+}
+
 #[test]
 fn test_sta_mac_requires_an_individual_peer_of_the_bssid() {
     let header = |da, sa| {
@@ -77,12 +122,14 @@ fn test_parse_deauthentication_frame() {
         Some(Ieee80211ReasonCode::DeauthLeaving)
     );
     assert_eq!(emit(&frame), raw);
+    check_ht_control(frame, &raw);
 
     // A body too short for its Reason Code field stays Other.
     let truncated = &raw[..25];
     let frame = Ieee80211Frame::parse(truncated).unwrap();
     assert!(matches!(frame, Ieee80211Frame::Other(_)));
     assert_eq!(emit(&frame), truncated);
+    check_ht_control(frame, truncated);
 }
 
 // The Reason Code of a Disassociation frame is parsed from its body too.
@@ -101,6 +148,7 @@ fn test_disassoc_reason_code() {
     let mut buf = Vec::new();
     frame.emit(&mut buf).unwrap();
     assert_eq!(Ieee80211Frame::parse(&buf).unwrap(), frame);
+    check_ht_control(frame, &buf);
 }
 
 // The Association Response tested in assoc.rs. Cut short of the end of its
@@ -120,6 +168,7 @@ fn test_parse_association_response_frame() {
     assert_eq!(frame.header(), &assoc.header);
     assert_eq!(frame, Ieee80211Frame::AssocResp(assoc));
     assert_eq!(emit(&frame), raw);
+    check_ht_control(frame, &raw);
 
     let truncated = &raw[..63];
     let frame = Ieee80211Frame::parse(truncated).unwrap();
@@ -147,6 +196,7 @@ fn test_parse_authentication_frame() {
     assert_eq!(frame.reason_code(), None);
     assert_eq!(frame, Ieee80211Frame::Auth(auth));
     assert_eq!(emit(&frame), raw);
+    check_ht_control(frame, &raw);
 
     let truncated = &raw[..28];
     let frame = Ieee80211Frame::parse(truncated).unwrap();
@@ -177,6 +227,7 @@ fn test_parse_action_frame() {
     assert_eq!(frame.header(), action.header());
     assert_eq!(frame, Ieee80211Frame::Action(action));
     assert_eq!(emit(&frame), raw);
+    check_ht_control(frame, &raw);
 }
 
 // An NL80211_CMD_CONTROL_PORT_FRAME event carries no 802.11 frame in its
