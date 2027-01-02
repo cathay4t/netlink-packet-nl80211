@@ -121,15 +121,6 @@ policy. The suggestions below are proposals, not approved changes.
   padding and wrap overhead. Only compare MIC length to the subfield
   when the negotiated AKM makes it meaningful.
 
-- [ ] **status code 125 name** `src/event_status.rs`: the public variant
-  and strings say "not supported" while IEEE 802.11-2024 defines
-  `DENIED_LOCAL_MAC_ADDRESS_POLICY_VIOLATION`.
-  **Suggestion:** At the next API break use
-  `DeniedLocalMacAddressPolicyViolation` and display
-  `denied_local_mac_address_policy_violation`. Keep accepting
-  `denied_local_mac_address_not_supported` in `FromStr` for existing
-  configurations. Test both spellings against the same wire value 125.
-
 - [ ] **SSID maximum length** `src/ssid.rs`: constructors, parsing, and
   emission accept SSIDs longer than 32 octets.
   **Suggestion:** Enforce the limit once in `Nl80211Ssid` with a

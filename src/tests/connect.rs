@@ -139,6 +139,18 @@ fn test_captured_control_port_over_nl80211() {
     assert_eq!(buf, raw);
 }
 
+#[test]
+fn test_local_mac_policy_status_code() {
+    let status = Ieee80211StatusCode::DeniedLocalMacAddressPolicyViolation;
+    assert_eq!(Ieee80211StatusCode::from(125), status);
+    assert_eq!(u16::from(status), 125);
+    let name = "denied_local_mac_address_policy_violation";
+    assert_eq!(status.to_string(), name);
+    for input in [name, "denied_local_mac_address_not_supported"] {
+        assert_eq!(input.parse::<Ieee80211StatusCode>().unwrap(), status);
+    }
+}
+
 // NL80211_ATTR_STATUS_CODE = 0 (success) from the CMD_CONNECT event.
 #[test]
 fn test_captured_status_code() {

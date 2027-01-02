@@ -233,7 +233,7 @@ pub enum Ieee80211StatusCode {
     /// IEEE 802.11 status code 124.
     DeniedHeNotSupported,
     /// IEEE 802.11 status code 125.
-    DeniedLocalMacAddressNotSupported,
+    DeniedLocalMacAddressPolicyViolation,
     /// IEEE 802.11 status code 126.
     SaeHashToElement,
     /// IEEE 802.11 status code 127.
@@ -557,7 +557,7 @@ impl From<u16> for Ieee80211StatusCode {
             IEEE_UNKNOWN_PASSWORD_IDENTIFIER => Self::UnknownPasswordIdentifier,
             IEEE_DENIED_HE_NOT_SUPPORTED => Self::DeniedHeNotSupported,
             IEEE_DENIED_LOCAL_MAC_ADDRESS_POLICY_VIOLATION => {
-                Self::DeniedLocalMacAddressNotSupported
+                Self::DeniedLocalMacAddressPolicyViolation
             }
             IEEE_SAE_HASH_TO_ELEMENT => Self::SaeHashToElement,
             IEEE_SAE_PK => Self::SaePk,
@@ -843,7 +843,7 @@ impl From<Ieee80211StatusCode> for u16 {
             Ieee80211StatusCode::DeniedHeNotSupported => {
                 IEEE_DENIED_HE_NOT_SUPPORTED
             }
-            Ieee80211StatusCode::DeniedLocalMacAddressNotSupported => {
+            Ieee80211StatusCode::DeniedLocalMacAddressPolicyViolation => {
                 IEEE_DENIED_LOCAL_MAC_ADDRESS_POLICY_VIOLATION
             }
             Ieee80211StatusCode::SaeHashToElement => IEEE_SAE_HASH_TO_ELEMENT,
@@ -1109,8 +1109,8 @@ impl std::fmt::Display for Ieee80211StatusCode {
             Self::DeniedHeNotSupported => {
                 f.write_str("denied_he_not_supported")
             }
-            Self::DeniedLocalMacAddressNotSupported => {
-                f.write_str("denied_local_mac_address_not_supported")
+            Self::DeniedLocalMacAddressPolicyViolation => {
+                f.write_str("denied_local_mac_address_policy_violation")
             }
             Self::SaeHashToElement => f.write_str("sae_hash_to_element"),
             Self::SaePk => f.write_str("sae_pk"),
@@ -1313,8 +1313,9 @@ impl std::str::FromStr for Ieee80211StatusCode {
                 Ok(Self::UnknownPasswordIdentifier)
             }
             "denied_he_not_supported" => Ok(Self::DeniedHeNotSupported),
-            "denied_local_mac_address_not_supported" => {
-                Ok(Self::DeniedLocalMacAddressNotSupported)
+            "denied_local_mac_address_policy_violation"
+            | "denied_local_mac_address_not_supported" => {
+                Ok(Self::DeniedLocalMacAddressPolicyViolation)
             }
             "sae_hash_to_element" => Ok(Self::SaeHashToElement),
             "sae_pk" => Ok(Self::SaePk),
