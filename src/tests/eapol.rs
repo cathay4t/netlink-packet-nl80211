@@ -358,6 +358,14 @@ fn test_parse_eapol_eap_request_identity() {
         Ieee80211EapolFrame::Other(raw[..8].to_vec())
     );
     assert!(Ieee80211EapolKeyFrame::parse(&raw).is_err());
+
+    let mut opaque = raw;
+    opaque[0] = u8::MAX; // Unknown EAPOL version.
+    opaque[4] = u8::MAX; // Unknown EAP code.
+    opaque[6..8].copy_from_slice(&u16::MAX.to_be_bytes());
+    let frame = Ieee80211EapolEapFrame::parse(&opaque).unwrap();
+    assert_eq!(frame.payload, opaque[4..]);
+    assert_eq!(emit(&frame), opaque);
 }
 
 // The EAP-Response/Identity of wpa_supplicant to that request.

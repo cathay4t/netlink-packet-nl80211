@@ -17,8 +17,10 @@ use super::header::{
 pub struct Ieee80211EapolEapFrame {
     /// Protocol Version field of the EAPOL header: 1 for IEEE 802.1X-2001,
     /// 2 for IEEE 802.1X-2004, 3 for IEEE 802.1X-2010 and later.
+    /// Unknown versions are retained.
     pub protocol_version: u8,
-    /// The EAP packet in the Packet Body field.
+    /// Opaque EAP packet. The EAP consumer, not this EAPOL codec, is
+    /// responsible for checking its Code and inner Length fields.
     pub payload: Vec<u8>,
 }
 
@@ -34,8 +36,8 @@ impl Ieee80211EapolEapFrame {
 }
 
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211EapolEapFrame {
-    /// Parse an EAPOL-EAP PDU. The octets after its Packet Body field are
-    /// ignored.
+    /// Check the EAPOL Packet Type and Packet Body Length. Octets after
+    /// the declared body are ignored.
     fn parse(buf: &T) -> Result<Self, DecodeError> {
         let (header, body) = Ieee80211EapolHeaderBuffer::split(buf.as_ref())?;
         if header.packet_type != EAPOL_PACKET_TYPE_EAP {

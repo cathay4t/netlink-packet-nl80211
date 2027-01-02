@@ -54,14 +54,6 @@ policy. The suggestions below are proposals, not approved changes.
   bits and the entire suffix, including trailing zeros. Test both sizes
   and leave an empty bitmap as a vendor element.
 
-- [ ] **EAPOL-EAP payload validation** `src/eapol/eap.rs` and
-  `src/eapol/header.rs`: should this codec enforce EAP semantics?
-  **Suggestion:** Document `payload` as opaque EAP bytes and retain
-  unknown protocol versions. Check packet type and outer EAPOL body
-  length, leaving EAP code and inner length checks to the EAP consumer.
-  Test that an unknown code round-trips but a truncated outer body
-  fails typed parsing and is preserved by `Ieee80211EapolFrame::Other`.
-
 - [ ] **FTE MIC length with multiple AKMs** `src/eapol/kde.rs` and
   `src/element.rs`: an RSNE listing several AKMs does not identify the
   negotiated one. The MIC Length subfield can be reserved.
