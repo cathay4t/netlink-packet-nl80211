@@ -28,6 +28,7 @@ pub struct Ieee80211Elements(pub Vec<Ieee80211Element>);
 #[derive(Default)]
 pub(crate) struct ElementContext {
     ft_akm: FtAkm,
+    pub(crate) group_cipher: Option<Ieee80211CipherSuite>,
     he_phy_caps: Option<Ieee80211HePhyCapInfo>,
 }
 
@@ -407,6 +408,7 @@ impl Ieee80211Element {
             ELEMENT_ID_RSN => {
                 let rsn = Ieee80211ElementRsn::parse(body)?;
                 context.ft_akm.update(&rsn.akm_suites);
+                context.group_cipher = rsn.group_cipher;
                 Self::Rsn(rsn)
             }
             ELEMENT_ID_MEASUREMENT_REQUEST => Self::MeasurementRequest(

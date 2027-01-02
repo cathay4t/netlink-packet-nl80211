@@ -33,14 +33,6 @@ policy. The suggestions below are proposals, not approved changes.
   Test nonempty Key Data in both layouts and retain the padded MT7925E
   regression from `0c2648d`.
 
-- [ ] **EAPOL KDE reserved fields** `src/eapol/kde.rs`: GTK and Key ID
-  KDEs silently clear reserved bits on re-emission.
-  **Suggestion:** Keep a complete KDE as `Element(Vendor)` if reserved
-  bits are set, the GTK is empty or inconsistent with a known cipher,
-  or the Key ID KDE is not two octets with ID 0 or 1. Keep GTK IDs 0-3
-  distinct from pairwise IDs. Reject invalid typed values on emit.
-  Test byte preservation for each fallback and reject truncated bodies.
-
 - [ ] **HT Control (`+HTC`) management frames** `src/frame/`: typed
   parsers start the body at octet offset 24 even with `+HTC` set, and
   emitters omit the four HT Control octets.

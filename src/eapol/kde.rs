@@ -20,8 +20,8 @@ use crate::{
     bytes::{append_u16_le, parse_u16_le},
     element::{ElementContext, Ieee80211ElementBuffer, ELEMENT_ID_VENDOR},
     mac::ETH_ALEN,
-    Ieee80211AkmSuite, Ieee80211Element, Ieee80211OperatingClass,
-    Ieee80211Pmkid,
+    Ieee80211AkmSuite, Ieee80211CipherSuite, Ieee80211Element,
+    Ieee80211OperatingClass, Ieee80211Pmkid,
 };
 
 /// OUI of the KDEs defined in IEEE 802.11-2024 `Table 12-10`.
@@ -46,8 +46,6 @@ pub(crate) const KEY_ID_MASK: u8 = 0b11;
 const GTK_KDE_HEADER_LEN: usize = 2;
 /// Octets of the Key ID and IPN fields of the IGTK and BIGTK KDEs.
 const MGMT_KEY_KDE_HEADER_LEN: usize = 8;
-/// Octets of the Key ID KDE data.
-const KEY_ID_KDE_LEN: usize = 2;
 
 /// The Key Data field of an EAPOL-Key frame: its KDEs and elements in wire
 /// order (IEEE 802.11-2024 12.7.2).
@@ -97,7 +95,28 @@ impl Ieee80211KeyData {
 
 impl Emitable for Ieee80211KeyData {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        let mut group_cipher = None;
         for element in &self.0 {
+            match element {
+                Ieee80211KeyDataElement::Element(Ieee80211Element::Rsn(
+                    rsn,
+                )) => {
+                    group_cipher = rsn.group_cipher;
+                }
+                Ieee80211KeyDataElement::Gtk(gtk)
+                    if !gtk.matches_cipher(group_cipher) =>
+                {
+                    return Err(EncodeError::new(
+                        EncodeErrorKind::InvalidValue,
+                        format!(
+                            "GTK length {} does not match the RSNE group \
+                             cipher",
+                            gtk.gtk.len()
+                        ),
+                    ));
+                }
+                _ => {}
+            }
             element.emit_nested(out)?;
         }
         Ok(())
@@ -139,8 +158,8 @@ pub enum Ieee80211KeyDataElement {
     /// A longer Transition Disable Bitmap (WPA3 v3.3 Table 4): flags
     /// from the first octet and all remaining octets in wire order.
     TransitionDisableExtended(Ieee80211TransitionDisable, Vec<u8>),
-    /// An element, such as the RSNE or the RSNXE. A KDE not listed above,
-    /// or one whose length does not match its format, is kept as
+    /// An element, such as the RSNE or the RSNXE. Unknown KDEs and KDEs
+    /// with invalid lengths, reserved bits or key IDs are kept as
     /// [`Ieee80211Element::Vendor`].
     Element(Ieee80211Element),
 }
@@ -152,7 +171,7 @@ impl Ieee80211KeyDataElement {
         context: &mut ElementContext,
     ) -> Result<Self, DecodeError> {
         if header.element_id == ELEMENT_ID_VENDOR {
-            if let Some(kde) = Self::parse_kde(body) {
+            if let Some(kde) = Self::parse_kde(body, context.group_cipher) {
                 return Ok(kde);
             }
         }
@@ -163,12 +182,18 @@ impl Ieee80211KeyDataElement {
 
     /// The KDE held by the body of a vendor specific element, `None` when
     /// the KDE is unknown or its data does not match the KDE format.
-    fn parse_kde(body: &[u8]) -> Option<Self> {
+    fn parse_kde(
+        body: &[u8],
+        group_cipher: Option<Ieee80211CipherSuite>,
+    ) -> Option<Self> {
         let (&[oui0, oui1, oui2, data_type], data) =
             body.split_first_chunk::<KDE_HEADER_LEN>()?;
         Some(match ([oui0, oui1, oui2], data_type) {
             (KDE_OUI, KDE_TYPE_GTK) => {
-                Self::Gtk(Ieee80211GtkKde::parse(data).ok()?)
+                let gtk = Ieee80211GtkKde::parse(data).ok()?;
+                return gtk
+                    .matches_cipher(group_cipher)
+                    .then_some(Self::Gtk(gtk));
             }
             (KDE_OUI, KDE_TYPE_MAC_ADDRESS) => {
                 Self::MacAddress(parse_mac(data).ok()?)
@@ -181,8 +206,11 @@ impl Ieee80211KeyDataElement {
             (KDE_OUI, KDE_TYPE_IGTK) => {
                 Self::Igtk(Ieee80211MgmtKeyKde::parse(data).ok()?)
             }
-            (KDE_OUI, KDE_TYPE_KEY_ID) if data.len() == KEY_ID_KDE_LEN => {
-                Self::KeyId(data[0] & KEY_ID_MASK)
+            (KDE_OUI, KDE_TYPE_KEY_ID) => {
+                let &[id @ 0..=1, 0] = data else {
+                    return None;
+                };
+                Self::KeyId(id)
             }
             (KDE_OUI, KDE_TYPE_OCI) => {
                 Self::Oci(Ieee80211Oci::parse(data).ok()?)
@@ -232,7 +260,13 @@ impl Emitable for Ieee80211KeyDataElement {
                 (KDE_OUI, KDE_TYPE_IGTK)
             }
             Self::KeyId(v) => {
-                data.extend_from_slice(&[check_key_id(*v)?, 0]);
+                if *v > 1 {
+                    return Err(EncodeError::new(
+                        EncodeErrorKind::InvalidValue,
+                        format!("Invalid pairwise Key ID {v}: expected 0 or 1"),
+                    ));
+                }
+                data.extend_from_slice(&[*v, 0]);
                 (KDE_OUI, KDE_TYPE_KEY_ID)
             }
             Self::Oci(v) => {
@@ -300,25 +334,52 @@ impl Ieee80211GtkKde {
     pub fn new(key_id: u8, gtk: Vec<u8>) -> Self {
         Self { key_id, gtk }
     }
+
+    // IEEE 802.11-2024 Table 12-8 and Linux enum ieee80211_key_len.
+    fn matches_cipher(&self, cipher: Option<Ieee80211CipherSuite>) -> bool {
+        use Ieee80211CipherSuite::{
+            Ccmp128, Ccmp256, Gcmp128, Gcmp256, Other, Sms4, Tkip, Wep104,
+            Wep40,
+        };
+
+        let len = match cipher {
+            None | Some(Other(_)) => return true,
+            Some(Wep40) => 5,
+            Some(Wep104) => 13,
+            Some(Ccmp128 | Gcmp128) => 16,
+            Some(Tkip | Ccmp256 | Gcmp256 | Sms4) => 32,
+            _ => return false,
+        };
+        self.gtk.len() == len
+    }
 }
 
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211GtkKde {
     fn parse(buf: &T) -> Result<Self, DecodeError> {
         let buf = buf.as_ref();
-        let (&[key_info, _], gtk) = buf
+        let (&[key_id, reserved], gtk) = buf
             .split_first_chunk::<GTK_KDE_HEADER_LEN>()
             .ok_or_else(|| {
                 DecodeError::buffer_too_small(buf.len(), GTK_KDE_HEADER_LEN)
             })?;
-        Ok(Self {
-            key_id: key_info & KEY_ID_MASK,
-            gtk: gtk.to_vec(),
-        })
+        if key_id & !KEY_ID_MASK != 0 || reserved != 0 {
+            return Err("Reserved bits set in GTK KDE".into());
+        }
+        if gtk.is_empty() {
+            return Err("Empty GTK in GTK KDE".into());
+        }
+        Ok(Self::new(key_id, gtk.to_vec()))
     }
 }
 
 impl Emitable for Ieee80211GtkKde {
     fn emit_value(&self, out: &mut EmitWriter<'_>) -> Result<(), EncodeError> {
+        if self.gtk.is_empty() {
+            return Err(EncodeError::new(
+                EncodeErrorKind::InvalidValue,
+                "Empty GTK in GTK KDE",
+            ));
+        }
         append_u8(out, check_key_id(self.key_id)?);
         append_u8(out, 0);
         append_bytes(out, &self.gtk);

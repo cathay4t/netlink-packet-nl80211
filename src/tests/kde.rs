@@ -70,6 +70,64 @@ fn test_key_data_message_3() {
     assert_eq!(Ieee80211KeyData::parse(&raw).unwrap(), expected);
     // The trailing 0xdd 0x00 is the padding added before the AES key wrap.
     assert_eq!(emit(&expected), raw[..raw.len() - 2]);
+
+    // Shorten the GTK without truncating its KDE. Only the preceding
+    // CCMP-128 RSNE tells us that it must be 16 octets.
+    let mut short = raw[..57].to_vec();
+    assert!(Ieee80211KeyData::parse(&short).is_err());
+    short[35] -= 1;
+    let parsed = Ieee80211KeyData::parse(&short).unwrap();
+    assert_eq!(
+        parsed.0[2],
+        Ieee80211KeyDataElement::Element(Ieee80211Element::Vendor(
+            short[36..].to_vec()
+        ))
+    );
+    assert_eq!(emit(&parsed), short);
+    let standalone = Ieee80211KeyDataElement::parse(&short[34..]).unwrap();
+    assert!(matches!(standalone, Ieee80211KeyDataElement::Gtk(_)));
+    let invalid = Ieee80211KeyData(vec![expected.0[0].clone(), standalone]);
+    let mut buf = Vec::new();
+    assert!(invalid.emit(&mut buf).is_err());
+    assert!(buf.is_empty());
+}
+
+#[test]
+fn test_gtk_and_pairwise_key_id_fields() {
+    let key_id =
+        emit(&Ieee80211KeyData(vec![Ieee80211KeyDataElement::KeyId(1)]));
+    let gtk = emit(&Ieee80211KeyData(vec![Ieee80211KeyDataElement::Gtk(
+        Ieee80211GtkKde::new(3, vec![0; 16]),
+    )]));
+    for bytes in [&key_id, &gtk] {
+        let parsed = Ieee80211KeyData::parse(bytes).unwrap();
+        assert!(!matches!(parsed.0[0], Ieee80211KeyDataElement::Element(_)));
+        assert_eq!(emit(&parsed), *bytes);
+    }
+
+    for (original, fields) in [
+        (&key_id, &[2, 0][..]),
+        (&key_id, &[3, 0]),
+        (&key_id, &[4, 0]),
+        (&key_id, &[1, 1]),
+        (&key_id, &[1]),
+        (&key_id, &[1, 0, 0]),
+        (&gtk, &[3, 0]),
+        (&gtk, &[4, 0, 1]),
+        (&gtk, &[3, 1, 1]),
+    ] {
+        let mut bytes = original[..6].to_vec();
+        bytes.extend_from_slice(fields);
+        bytes[1] = (bytes.len() - 2) as u8;
+        let parsed = Ieee80211KeyData::parse(&bytes).unwrap();
+        assert_eq!(
+            parsed.0,
+            [Ieee80211KeyDataElement::Element(Ieee80211Element::Vendor(
+                bytes[2..].to_vec()
+            ))]
+        );
+        assert_eq!(emit(&parsed), bytes);
+    }
 }
 
 #[test]
@@ -220,7 +278,10 @@ fn test_key_data_message_1_mld_mac_address() {
 #[test]
 fn test_key_data_emit_invalid() {
     for key_data in [
+        Ieee80211KeyDataElement::KeyId(2),
+        Ieee80211KeyDataElement::KeyId(3),
         Ieee80211KeyDataElement::KeyId(4),
+        Ieee80211KeyDataElement::Gtk(Ieee80211GtkKde::new(1, Vec::new())),
         Ieee80211KeyDataElement::Gtk(Ieee80211GtkKde::new(4, vec![0; 16])),
         Ieee80211KeyDataElement::Gtk(Ieee80211GtkKde::new(1, vec![0; 250])),
     ] {
