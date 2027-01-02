@@ -2,6 +2,7 @@
 
 use netlink_packet_core::{
     DefaultNla, Emitable, EncodeErrorKind, Nla, NlaBuffer, Parseable,
+    ParseableParametrized,
 };
 
 use crate::{
@@ -27,8 +28,8 @@ use crate::{
     Ieee80211HtMcsInfo, Ieee80211HtTransmitBeamformingCaps,
     Ieee80211HtTxParameter, Ieee80211IdleOptions, Ieee80211OperatingClass,
     Ieee80211Pmkid, Ieee80211RateAndSelector, Ieee80211RmEnabledCapabilities,
-    Ieee80211RsnCapabilities, Ieee80211RsnExtCapabilities, Ieee80211VhtCapInfo,
-    Ieee80211VhtMcsInfo, Nl80211Attr, Nl80211Ssid,
+    Ieee80211RsnCapabilities, Ieee80211RsnExtCapabilities, Ieee80211SenderRole,
+    Ieee80211VhtCapInfo, Ieee80211VhtMcsInfo, Nl80211Attr, Nl80211Ssid,
 };
 
 fn captured_supported_operating_classes() -> Ieee80211Element {
@@ -846,6 +847,69 @@ fn test_psk_association_ht_he_ies() {
         let mut he_cap = raw[99..120].to_vec();
         he_cap[6] |= 1 << bit;
         assert!(Ieee80211ElementHeCap::parse(&he_cap).is_err());
+    }
+
+    check_eht_sender_role(&raw[96..120], &raw[120..139], &raw[139..146]);
+}
+
+fn check_eht_sender_role(he: &[u8], eht: &[u8], following: &[u8]) {
+    use Ieee80211SenderRole::{Ap, NonApSta};
+
+    // Clear the captured HE channel width bits. The three-octet EHT map
+    // followed by two PPE octets now fits an AP but not a 20 MHz-only STA.
+    let mut he = he.to_vec();
+    he[9] = 0;
+    let phy = Ieee80211ElementHeCap::parse(&he[3..]).unwrap().phy_caps;
+    let ap =
+        Ieee80211ElementEhtCap::parse_with_param(&eht[3..], (phy, Ap)).unwrap();
+    assert!(matches!(ap.mcs_nss_set, Ieee80211EhtMcsNssSupp::Bw80(_)));
+    let bytes = [he.as_slice(), eht].concat();
+    assert_eq!(
+        Ieee80211Elements::parse(&bytes).unwrap().0[1],
+        Ieee80211Element::EhtCapability(ap)
+    );
+    assert!(Ieee80211Elements::parse_with_param(&bytes, NonApSta).is_err());
+    assert!(Ieee80211ElementEhtCap::parse(&eht[3..eht.len() - 1]).is_err());
+
+    let mut eht = eht.to_vec();
+    let fourth = eht.len() - 2;
+    eht.insert(fourth, eht[fourth - 1]);
+    eht[1] += 1;
+    let sta =
+        Ieee80211ElementEhtCap::parse_with_param(&eht[3..], (phy, NonApSta))
+            .unwrap();
+    assert!(matches!(
+        sta.mcs_nss_set,
+        Ieee80211EhtMcsNssSupp::Only20Mhz(_)
+    ));
+    assert_eq!(Ieee80211ElementEhtCap::parse(&eht[3..]).unwrap(), sta);
+    assert!(
+        Ieee80211ElementEhtCap::parse_with_param(&eht[3..], (phy, Ap)).is_err()
+    );
+
+    // The fourth map octet can also start a three-octet PPE field
+    // (NSS_PE=1, one RU). Either interpretation consumes the entire IE.
+    eht[fourth] = 0x11;
+    let opaque =
+        Ieee80211Element::Other(ELEMENT_ID_EXTENSION, eht[2..].to_vec());
+    assert_eq!(Ieee80211Element::parse(&eht).unwrap(), opaque);
+    let bytes = [he.as_slice(), &eht, following].concat();
+    let elements = Ieee80211Elements::parse(&bytes).unwrap();
+    assert_eq!(elements.0[1], opaque);
+    assert_eq!(elements.0[2], Ieee80211Element::parse(following).unwrap());
+    let mut emitted = Vec::new();
+    elements.emit(&mut emitted).unwrap();
+    assert_eq!(emitted, bytes);
+    for (sender, ppe_len) in [(Ap, 3), (NonApSta, 2)] {
+        let parsed =
+            Ieee80211Elements::parse_with_param(&bytes, sender).unwrap();
+        let Ieee80211Element::EhtCapability(cap) = &parsed.0[1] else {
+            panic!("expected EHT capabilities");
+        };
+        assert_eq!(cap.ppe_thresholds.as_ref().unwrap().0.len(), ppe_len);
+        emitted.clear();
+        parsed.emit(&mut emitted).unwrap();
+        assert_eq!(emitted, bytes);
     }
 }
 

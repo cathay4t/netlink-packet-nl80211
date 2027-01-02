@@ -15,8 +15,9 @@ use super::{
     capability::Ieee80211CapabilityInfo, header::Ieee80211MgmtHeaderBuffer,
 };
 use crate::{
-    element::parse_complete_elements, Ieee80211Element, Ieee80211FrameTypeMgmt,
-    Ieee80211MgmtHeader, Ieee80211StatusCode,
+    element::parse_complete_elements_from, Ieee80211Element,
+    Ieee80211FrameTypeMgmt, Ieee80211MgmtHeader, Ieee80211SenderRole,
+    Ieee80211StatusCode,
 };
 
 /// The MAC header and the fixed fields of the frame body of an Association
@@ -122,8 +123,9 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211AssocRespFrame {
             Ieee80211StatusCode::from(raw.status_code.get()),
             raw.aid.get(),
         );
-        frame.elements = parse_complete_elements(rest)
-            .context("Invalid (Re)Association Response elements")?;
+        frame.elements =
+            parse_complete_elements_from(rest, Ieee80211SenderRole::Ap)
+                .context("Invalid (Re)Association Response elements")?;
         Ok(frame)
     }
 }

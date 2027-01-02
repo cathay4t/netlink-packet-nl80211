@@ -13,15 +13,6 @@ policy. The suggestions below are proposals, not approved changes.
   and `EPCS_CFG` with `NL80211_ATTR_EPCS` (336) to round-trip a
   `Nl80211KeyAttr::LtfSeed(Vec<u8>)` and an `Nl80211Attr::Epcs` flag.
 
-- [ ] **EHT MCS/NSS role context** `src/wifi7.rs`: EHT Capabilities
-  parsing assumes a non-AP sender when the HE width bits are zero.
-  **Suggestion:** Pass the sender role alongside HE capabilities via
-  `ParseableParametrized`. With zero width bits test a 3-octet map for
-  an AP and 4 octets for a 20 MHz-only non-AP STA (IEEE 802.11be-2024
-  9.4.2.323.4). Without context, infer only a unique MCS/PPE split.
-  If several fit, keep the whole IE as `Ieee80211Element::Other` with
-  its extension ID rather than losing the IE list. Reject truncation.
-
 - [ ] **HT Control (`+HTC`) management frames** `src/frame/`: typed
   parsers start the body at octet offset 24 even with `+HTC` set, and
   emitters omit the four HT Control octets.

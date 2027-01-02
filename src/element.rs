@@ -24,18 +24,35 @@ use crate::{
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub struct Ieee80211Elements(pub Vec<Ieee80211Element>);
 
+/// The sender of an information element, for layouts that differ between
+/// an AP and a non-AP STA.
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+#[non_exhaustive]
+pub enum Ieee80211SenderRole {
+    Ap,
+    NonApSta,
+}
+
 /// Information supplied by the caller or preceding elements in the list.
 #[derive(Default)]
 pub(crate) struct ElementContext {
     ft_akm: FtAkm,
     pub(crate) group_cipher: Option<Ieee80211CipherSuite>,
     he_phy_caps: Option<Ieee80211HePhyCapInfo>,
+    sender: Option<Ieee80211SenderRole>,
 }
 
 impl ElementContext {
     pub(crate) fn with_akm(akm: Ieee80211AkmSuite) -> Self {
         Self {
             ft_akm: FtAkm::Negotiated(akm),
+            ..Self::default()
+        }
+    }
+
+    fn with_sender(sender: Ieee80211SenderRole) -> Self {
+        Self {
+            sender: Some(sender),
             ..Self::default()
         }
     }
@@ -64,6 +81,20 @@ impl<T: AsRef<[u8]> + ?Sized> ParseableParametrized<T, Ieee80211AkmSuite>
     }
 }
 
+impl<T: AsRef<[u8]> + ?Sized> ParseableParametrized<T, Ieee80211SenderRole>
+    for Ieee80211Elements
+{
+    /// Use the sender's role and the preceding HE Capabilities element to
+    /// determine the EHT-MCS map length.
+    fn parse_with_param(
+        buf: &T,
+        sender: Ieee80211SenderRole,
+    ) -> Result<Self, DecodeError> {
+        parse_elements(buf.as_ref(), false, ElementContext::with_sender(sender))
+            .map(Self)
+    }
+}
+
 /// Parse `buf`, which holds complete elements only: unlike
 /// [`Ieee80211Elements::parse`], fail on trailing octets too short for
 /// their Length field.
@@ -71,6 +102,13 @@ pub(crate) fn parse_complete_elements(
     buf: &[u8],
 ) -> Result<Vec<Ieee80211Element>, DecodeError> {
     parse_elements(buf, true, ElementContext::default())
+}
+
+pub(crate) fn parse_complete_elements_from(
+    buf: &[u8],
+    sender: Ieee80211SenderRole,
+) -> Result<Vec<Ieee80211Element>, DecodeError> {
+    parse_elements(buf, true, ElementContext::with_sender(sender))
 }
 
 /// Parse the elements of `buf`. Trailing octets too short for their Length
@@ -463,12 +501,18 @@ impl Ieee80211Element {
                     context.he_phy_caps = Some(he.phy_caps);
                     Self::HeCapability(he)
                 }
-                Some(ELEMENT_ID_EXTENSION_EHT_CAP) => Self::EhtCapability(
-                    Ieee80211ElementEhtCap::parse_with_he_phy(
+                Some(ELEMENT_ID_EXTENSION_EHT_CAP) => {
+                    match Ieee80211ElementEhtCap::parse_with_context(
                         &body[1..],
                         context.he_phy_caps.as_ref(),
-                    )?,
-                ),
+                        context.sender,
+                    )? {
+                        Some(cap) => Self::EhtCapability(cap),
+                        None => {
+                            Self::Other(ELEMENT_ID_EXTENSION, body.to_vec())
+                        }
+                    }
+                }
                 _ => Self::Other(ELEMENT_ID_EXTENSION, body.to_vec()),
             },
             element_id => Self::Other(element_id, body.to_vec()),

@@ -4,10 +4,10 @@
 
 use netlink_packet_core::{
     append_bytes, append_u8, DecodeError, EmitWriter, Emitable, EncodeError,
-    Parseable,
+    Parseable, ParseableParametrized,
 };
 
-use crate::{bytes::parse_array, Ieee80211HePhyCapInfo};
+use crate::{bytes::parse_array, Ieee80211HePhyCapInfo, Ieee80211SenderRole};
 
 const EHT_MAC_CAP_INFO_LEN: usize = 2;
 
@@ -327,83 +327,56 @@ impl Ieee80211ElementEhtCap {
         }
     }
 
-    /// Length of the Supported EHT-MCS And NSS Set field, derived from the
-    /// HE PHY Capabilities Information field and the Support For 320 MHz In
-    /// 6 GHz subfield of the EHT PHY Capabilities Information field, as the
-    /// kernel `ieee80211_eht_mcs_nss_size()` does.
-    fn mcs_nss_len(
-        he_phy: &Ieee80211HePhyCapInfo,
+    /// Candidate lengths of the Supported EHT-MCS And NSS Set field (IEEE
+    /// 802.11be-2024 9.4.2.323.4 and Linux `ieee80211_eht_mcs_nss_size`).
+    fn mcs_nss_lengths(
+        he_phy: Option<&Ieee80211HePhyCapInfo>,
         eht_phy: &Ieee80211EhtPhyCapInfo,
-    ) -> usize {
+        sender: Option<Ieee80211SenderRole>,
+    ) -> &'static [usize] {
+        let Some(he_phy) = he_phy else {
+            return match sender {
+                Some(Ieee80211SenderRole::Ap) => &[3, 6, 9, 12],
+                _ => &[3, 4, 6, 9, 12],
+            };
+        };
         let he_cap0 = he_phy.0[0];
         if he_cap0 & 0x02 != 0 {
-            return Ieee80211EhtMcsNssSuppBw::LENGTH;
+            return &[3];
         }
-        let mut count = 0;
-        if he_cap0 & 0x04 != 0 {
-            count += Ieee80211EhtMcsNssSuppBw::LENGTH;
-        }
-        if he_cap0 & 0x08 != 0 {
-            count += Ieee80211EhtMcsNssSuppBw::LENGTH;
-        }
-        if eht_phy.0[0] & 0x02 != 0 {
-            count += Ieee80211EhtMcsNssSuppBw::LENGTH;
-        }
-        if count > 0 {
-            count
-        } else {
-            Ieee80211EhtMcsNssSuppOnly20Mhz::LENGTH
+        let count =
+            (he_cap0 & 0x0c).count_ones() + (eht_phy.0[0] & 0x02).count_ones();
+        match count {
+            0 => match sender {
+                Some(Ieee80211SenderRole::Ap) => &[3],
+                Some(Ieee80211SenderRole::NonApSta) => &[4],
+                None => &[3, 4],
+            },
+            1 => &[3],
+            2 => &[6],
+            _ => &[9],
         }
     }
 
     /// Length of the EHT PPE Thresholds field, derived from its NSS_PE and
     /// RU Index Bitmask subfields like `ieee80211_eht_ppe_size()`.
-    fn ppe_len(header: u16, phy_caps: &Ieee80211EhtPhyCapInfo) -> usize {
+    fn ppe_len(ppe: &[u8], phy_caps: &Ieee80211EhtPhyCapInfo) -> Option<usize> {
         if phy_caps.0[5] & 0x08 == 0 {
-            return 0;
+            return Some(0);
         }
+        let header = u16::from_le_bytes(*ppe.first_chunk()?);
         let nss_pe = usize::from(header & 0x0f);
         let ru_index_bitmask = u32::from((header >> 4) & 0x1f);
         let n = ru_index_bitmask.count_ones() as usize * (1 + nss_pe);
-        (n * 6 + 9).div_ceil(8)
+        Some((n * 6 + 9).div_ceil(8))
     }
 
-    fn infer_mcs_nss_len(
-        phy_caps: &Ieee80211EhtPhyCapInfo,
-        rest: &[u8],
-    ) -> Result<usize, DecodeError> {
-        let ppe_present = phy_caps.0[5] & 0x08 != 0;
-        let mut matches = Vec::new();
-        for len in [3, 4, 6, 9, 12] {
-            if rest.len() < len {
-                continue;
-            }
-            let ppe = &rest[len..];
-            if !ppe_present {
-                if ppe.is_empty() {
-                    matches.push(len);
-                }
-            } else if ppe.len() >= 2 {
-                let header = u16::from_le_bytes([ppe[0], ppe[1]]);
-                if ppe.len() == Self::ppe_len(header, phy_caps) {
-                    matches.push(len);
-                }
-            }
-        }
-        match matches.as_slice() {
-            [len] => Ok(*len),
-            _ => Err(format!(
-                "Cannot determine the Supported EHT-MCS And NSS Set length \
-                 without the preceding HE Capabilities element: {rest:?}"
-            )
-            .into()),
-        }
-    }
-
-    pub(crate) fn parse_with_he_phy(
+    /// `None` means multiple complete MCS/PPE layouts fit the element.
+    pub(crate) fn parse_with_context(
         buf: &[u8],
         he_phy: Option<&Ieee80211HePhyCapInfo>,
-    ) -> Result<Self, DecodeError> {
+        sender: Option<Ieee80211SenderRole>,
+    ) -> Result<Option<Self>, DecodeError> {
         if buf.len() < Self::FIXED_LENGTH {
             return Err(format!(
                 "Invalid EHT Capabilities element, expecting at least {} \
@@ -416,67 +389,55 @@ impl Ieee80211ElementEhtCap {
         let phy_caps =
             Ieee80211EhtPhyCapInfo::parse(&buf[2..Self::FIXED_LENGTH])?;
         let rest = &buf[Self::FIXED_LENGTH..];
-        let mcs_len = match he_phy {
-            Some(he_phy) => Self::mcs_nss_len(he_phy, &phy_caps),
-            None => Self::infer_mcs_nss_len(&phy_caps, rest)?,
-        };
-        if rest.len() < mcs_len {
-            return Err(format!(
-                "Invalid EHT Capabilities element: the EHT-MCS And NSS Set \
-                 field needs {mcs_len} octets, but only {} follow the fixed \
-                 fields",
+        let lengths = Self::mcs_nss_lengths(he_phy, &phy_caps, sender);
+        let mut matches = lengths.iter().copied().filter(|&len| {
+            rest.get(len..).is_some_and(|ppe| {
+                Self::ppe_len(ppe, &phy_caps) == Some(ppe.len())
+            })
+        });
+        let mcs_len = matches.next().ok_or_else(|| {
+            DecodeError::from(format!(
+                "Invalid EHT Capabilities element: no EHT-MCS map of length \
+                 {lengths:?} and PPE thresholds fit the remaining {} octets",
                 rest.len()
-            )
-            .into());
+            ))
+        })?;
+        if matches.next().is_some() {
+            return Ok(None);
         }
         let (mcs, ppe) = rest.split_at(mcs_len);
         let mcs_nss_set = Ieee80211EhtMcsNssSupp::parse(mcs)?;
-        let ppe_present = phy_caps.0[5] & 0x08 != 0;
-        let ppe_thresholds = if ppe_present {
-            if ppe.len() < 2 {
-                return Err(format!(
-                    "Invalid EHT Capabilities element: the PPE Thresholds \
-                     Present subfield is set but only {} octets follow the \
-                     EHT-MCS And NSS Set field",
-                    ppe.len()
-                )
-                .into());
-            }
-            let header = u16::from_le_bytes([ppe[0], ppe[1]]);
-            let needed = Self::ppe_len(header, &phy_caps);
-            if ppe.len() < needed {
-                return Err(format!(
-                    "Invalid EHT Capabilities element: the EHT PPE Thresholds \
-                     field needs {needed} octets, got {}",
-                    ppe.len()
-                )
-                .into());
-            }
-            Some(Ieee80211EhtPpeThres::parse(ppe)?)
-        } else {
-            if !ppe.is_empty() {
-                return Err(format!(
-                    "Invalid EHT Capabilities element: the PPE Thresholds \
-                     Present subfield is clear but {} octets follow the \
-                     EHT-MCS And NSS Set field",
-                    ppe.len()
-                )
-                .into());
-            }
-            None
-        };
-        Ok(Self {
+        let ppe_thresholds =
+            (!ppe.is_empty()).then(|| Ieee80211EhtPpeThres(ppe.to_vec()));
+        Ok(Some(Self {
             mac_caps,
             phy_caps,
             mcs_nss_set,
             ppe_thresholds,
-        })
+        }))
     }
 }
 
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211ElementEhtCap {
+    /// Infer a unique MCS/PPE split or fail if the layout is ambiguous.
     fn parse(buf: &T) -> Result<Self, DecodeError> {
-        Self::parse_with_he_phy(buf.as_ref(), None)
+        Self::parse_with_context(buf.as_ref(), None, None)?
+            .ok_or_else(|| "Ambiguous EHT-MCS map length".into())
+    }
+}
+
+impl<T: AsRef<[u8]> + ?Sized>
+    ParseableParametrized<T, (Ieee80211HePhyCapInfo, Ieee80211SenderRole)>
+    for Ieee80211ElementEhtCap
+{
+    /// Parse the EHT Capabilities body with the sender's HE PHY capabilities
+    /// and role.
+    fn parse_with_param(
+        buf: &T,
+        (he_phy, sender): (Ieee80211HePhyCapInfo, Ieee80211SenderRole),
+    ) -> Result<Self, DecodeError> {
+        Self::parse_with_context(buf.as_ref(), Some(&he_phy), Some(sender))?
+            .ok_or_else(|| "Ambiguous EHT-MCS map length".into())
     }
 }
 

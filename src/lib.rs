@@ -85,6 +85,7 @@ pub use self::{
         Ieee80211ErpParameters, Ieee80211IdleOptions, Ieee80211Pmkid,
         Ieee80211RateAndSelector, Ieee80211RmEnabledCapabilities,
         Ieee80211RsnCapabilities, Ieee80211RsnExtCapabilities,
+        Ieee80211SenderRole,
     },
     event_status::{Ieee80211ReasonCode, Ieee80211StatusCode},
     ext_cap::{Ieee80211ExtendedCapability, Nl80211IftypeExtCapa},
