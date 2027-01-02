@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-use netlink_packet_core::{Emitable, EncodeErrorKind, Parseable};
+use netlink_packet_core::{
+    DefaultNla, Emitable, EncodeErrorKind, Nla, NlaBuffer, Parseable,
+};
 
 use crate::{
     element::{
@@ -26,7 +28,7 @@ use crate::{
     Ieee80211HtTxParameter, Ieee80211IdleOptions, Ieee80211OperatingClass,
     Ieee80211Pmkid, Ieee80211RateAndSelector, Ieee80211RmEnabledCapabilities,
     Ieee80211RsnCapabilities, Ieee80211RsnExtCapabilities, Ieee80211VhtCapInfo,
-    Ieee80211VhtMcsInfo, Nl80211Ssid,
+    Ieee80211VhtMcsInfo, Nl80211Attr, Nl80211Ssid,
 };
 
 fn captured_supported_operating_classes() -> Ieee80211Element {
@@ -656,6 +658,35 @@ fn test_ocv_ext_key_id_association_ies() {
     assert_eq!(rsn.group_mgmt_cipher, None);
 }
 
+fn check_capability_extension(ie: &Ieee80211Element) {
+    let mut buf = Vec::new();
+    ie.emit(&mut buf).unwrap();
+    buf[1] += 2;
+    buf.extend_from_slice(&[0x80, 0]);
+    let parsed = Ieee80211Element::parse(&buf).unwrap();
+    let mut emitted = Vec::new();
+    parsed.emit(&mut emitted).unwrap();
+    assert_eq!(emitted, buf);
+
+    let attr = match parsed {
+        Ieee80211Element::HtCapability(cap) => {
+            assert_eq!(cap.extra, [0x80, 0]);
+            Nl80211Attr::HtCapability(cap)
+        }
+        Ieee80211Element::VhtCapability(cap) => {
+            assert_eq!(cap.extra, [0x80, 0]);
+            Nl80211Attr::VhtCapability(cap)
+        }
+        _ => panic!("expected an HT or VHT Capabilities element"),
+    };
+    assert!(attr.emit(&mut Vec::new()).is_err());
+    let mut nla = Vec::new();
+    DefaultNla::new(attr.kind(), buf[2..].to_vec())
+        .emit(&mut nla)
+        .unwrap();
+    assert!(Nl80211Attr::parse(&NlaBuffer::new(&nla).unwrap()).is_err());
+}
+
 // The NL80211_ATTR_REQ_IE of the NL80211_CMD_ASSOCIATE event of a WPA2-PSK
 // station, captured on an `nlmon` interface while hostapd 2.12 and
 // wpa_supplicant 2.12 ran on mac80211_hwsim radios of Linux 7.3: the elements
@@ -789,7 +820,8 @@ fn test_psk_association_ht_he_ies() {
     expected.emit(&mut buffer).unwrap();
     assert_eq!(buffer, raw);
 
-    // The HT Capabilities element has a fixed 26-octet body.
+    // The HT Capabilities element has a 26-octet prefix.
+    check_capability_extension(&expected.0[5]);
     assert_eq!(
         Ieee80211Element::HtCapability(
             Ieee80211ElementHtCap::parse(&raw[58..84]).unwrap()
@@ -885,6 +917,7 @@ fn test_vht_association_vht_he_ies() {
     elements.emit(&mut buffer).unwrap();
     assert_eq!(buffer, raw);
 
-    // The VHT Capabilities element has a fixed 12-octet body.
+    // The VHT Capabilities element has a 12-octet prefix.
+    check_capability_extension(&elements.0[5]);
     assert!(Ieee80211ElementVhtCap::parse(&raw[85..96]).is_err());
 }

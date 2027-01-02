@@ -57,6 +57,21 @@ use crate::{
     Nl80211WpaVersions,
 };
 
+// The IEs can grow, but nl80211 carries fixed-size kernel structures.
+fn parse_fixed_capability<T: Parseable<[u8]>>(
+    payload: &[u8],
+    len: usize,
+) -> Result<T, DecodeError> {
+    if payload.len() != len {
+        return Err(format!(
+            "Expected {len} capability octets, got {}",
+            payload.len()
+        )
+        .into());
+    }
+    T::parse(payload)
+}
+
 fn parse_cipher_suites(
     payload: &[u8],
 ) -> Result<Vec<Ieee80211CipherSuite>, DecodeError> {
@@ -1395,7 +1410,22 @@ impl Nla for Nl80211Attr {
             | Self::StaListenInterval(d)
             | Self::InactivityTimeout(d) => append_u16(out, *d),
             Self::StaCapability(d) => append_u16(out, d.bits()),
-            Self::HtCapability(v) => v.emit_nested(out)?,
+            Self::HtCapability(v) if v.extra.is_empty() => {
+                v.emit_nested(out)?
+            }
+            Self::VhtCapability(v) | Self::VhtCapabilityMask(v)
+                if v.extra.is_empty() =>
+            {
+                v.emit_nested(out)?
+            }
+            Self::HtCapability(_)
+            | Self::VhtCapability(_)
+            | Self::VhtCapabilityMask(_) => {
+                return Err(EncodeError::too_large(
+                    "nl80211 HT/VHT capability attributes cannot carry IE \
+                     extensions",
+                ));
+            }
             Self::HeCapability(v) => v.emit_nested(out)?,
             Self::StaFlags2(d) => d.emit_nested(out)?,
             Self::HiddenSsid(d) => append_u32(out, u32::from(*d)),
@@ -1451,8 +1481,6 @@ impl Nla for Nl80211Attr {
             Self::RxFrameTypes(s) => s.as_slice().emit_nested(out)?,
             Self::ExtCapa(v) => v.emit_nested(out)?,
             Self::ExtCapaMask(v) => v.emit_nested(out)?,
-            Self::VhtCapability(v) => v.emit_nested(out)?,
-            Self::VhtCapabilityMask(v) => v.emit_nested(out)?,
             Self::MaxCsaCounters(v) => out.push(*v),
             Self::IftypeExtCapa(s) => s.as_slice().emit_nested(out)?,
             Self::EmlCapability(d)
@@ -1732,9 +1760,9 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
             NL80211_ATTR_STA_SUPPORTED_OPER_CLASSES => {
                 Self::StaSupportedOperClasses(payload.to_vec())
             }
-            NL80211_ATTR_HT_CAPABILITY => {
-                Self::HtCapability(Ieee80211ElementHtCap::parse(payload)?)
-            }
+            NL80211_ATTR_HT_CAPABILITY => Self::HtCapability(
+                parse_fixed_capability(payload, Ieee80211ElementHtCap::LENGTH)?,
+            ),
             NL80211_ATTR_HE_CAPABILITY => {
                 Self::HeCapability(Ieee80211ElementHeCap::parse(payload)?)
             }
@@ -1962,9 +1990,12 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                     "Invalid NL80211_ATTR_INTERFACE_COMBINATIONS value",
                 )?,
             ),
-            NL80211_ATTR_HT_CAPABILITY_MASK => Self::HtCapabilityMask(
-                Ieee80211HtCapabilityMask::parse(payload)?,
-            ),
+            NL80211_ATTR_HT_CAPABILITY_MASK => {
+                Self::HtCapabilityMask(parse_fixed_capability(
+                    payload,
+                    Ieee80211HtCapabilityMask::LENGTH,
+                )?)
+            }
             NL80211_ATTR_RX_FRAME_TYPES => Self::RxFrameTypes(
                 Vec::parse(payload)
                     .context("Invalid NL80211_ATTR_RX_FRAME_TYPES")?,
@@ -1995,10 +2026,16 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 Self::ExtCapaMask(Ieee80211ExtendedCapability::parse(payload)?)
             }
             NL80211_ATTR_VHT_CAPABILITY => {
-                Self::VhtCapability(Ieee80211ElementVhtCap::parse(payload)?)
+                Self::VhtCapability(parse_fixed_capability(
+                    payload,
+                    Ieee80211ElementVhtCap::LENGTH,
+                )?)
             }
             NL80211_ATTR_VHT_CAPABILITY_MASK => {
-                Self::VhtCapabilityMask(Ieee80211ElementVhtCap::parse(payload)?)
+                Self::VhtCapabilityMask(parse_fixed_capability(
+                    payload,
+                    Ieee80211ElementVhtCap::LENGTH,
+                )?)
             }
             NL80211_ATTR_MAX_CSA_COUNTERS => Self::MaxCsaCounters(
                 parse_u8(payload)

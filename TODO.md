@@ -62,15 +62,6 @@ policy. The suggestions below are proposals, not approved changes.
   distinct from pairwise IDs. Reject invalid typed values on emit.
   Test byte preservation for each fallback and reject truncated bodies.
 
-- [ ] **extensible HT/VHT capability elements** `src/wifi4.rs` and
-  `src/wifi5.rs`: parsing drops octets beyond the 26-octet HT and
-  12-octet VHT prefixes.
-  **Suggestion:** Preserve an `extra: Vec<u8>` suffix on both elements
-  and initialize it empty in `new()`. This costs `Copy` but keeps known
-  fields accessible on newer IEs. Round-trip extended and ordinary IEs
-  and reject short ones. Keep fixed-size nl80211 capability and mask
-  length checks separate from the IE rules.
-
 - [ ] **FTE subelement validation** `src/ft.rs`: R0KH-ID, GTK, IGTK, and
   BIGTK parsing accepts lengths/key IDs outside the spec.
   **Suggestion:** As for R1KH-ID, keep complete but invalid subelements

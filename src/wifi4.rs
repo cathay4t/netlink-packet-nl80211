@@ -216,7 +216,7 @@ impl Emitable for Ieee80211HtCapabilityMask {
 ///
 /// The reserved bits of the A-MPDU Parameters, Supported MCS Set and HT
 /// Extended Capabilities fields are not kept.
-#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+#[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
 pub struct Ieee80211ElementHtCap {
     /// HT Capabilities Info
@@ -231,11 +231,13 @@ pub struct Ieee80211ElementHtCap {
     pub transmit_beamforming_cap: Ieee80211HtTransmitBeamformingCaps,
     /// ASEL Capabilities
     pub asel_cap: Ieee80211HtAselCaps,
+    /// Extension octets after the known HT Capabilities fields.
+    pub extra: Vec<u8>,
 }
 
 impl Ieee80211ElementHtCap {
-    // Hard coded to 26 by IEEE 802.11n-2009
-    pub const LENGTH: usize = 26;
+    /// Length of the known fields, excluding any extension octets.
+    pub const LENGTH: usize = NL80211_HT_CAPABILITY_LEN;
 
     pub fn new(
         caps: Ieee80211HtCaps,
@@ -252,6 +254,7 @@ impl Ieee80211ElementHtCap {
             ht_ext_cap,
             transmit_beamforming_cap,
             asel_cap,
+            extra: Vec::new(),
         }
     }
 }
@@ -303,6 +306,7 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211ElementHtCap {
             ht_ext_cap,
             transmit_beamforming_cap,
             asel_cap,
+            extra: buf[Self::LENGTH..].to_vec(),
         })
     }
 }
@@ -315,6 +319,7 @@ impl Emitable for Ieee80211ElementHtCap {
         self.ht_ext_cap.emit_nested(out)?;
         self.transmit_beamforming_cap.emit_nested(out)?;
         self.asel_cap.emit_nested(out)?;
+        append_bytes(out, &self.extra);
         Ok(())
     }
 }
