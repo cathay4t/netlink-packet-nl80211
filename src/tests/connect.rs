@@ -424,6 +424,7 @@ fn test_captured_fullmac_connect_sae_ext_key_request() {
     assert!(message
         .attributes
         .contains(&Nl80211Attr::ExternalAuthSupport));
+    assert!(message.attributes.contains(&Nl80211Attr::MloSupport));
     assert!(message.attributes.contains(&Nl80211Attr::SocketOwner));
     let mut buf = Vec::new();
     message.emit(&mut buf).unwrap();

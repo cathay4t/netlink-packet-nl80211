@@ -648,7 +648,7 @@ const NL80211_ATTR_EHT_CAPABILITY: u16 = 310;
 const NL80211_ATTR_MLO_LINKS: u16 = 312;
 const NL80211_ATTR_MLO_LINK_ID: u16 = 313;
 const NL80211_ATTR_MLD_ADDR: u16 = 314;
-// const NL80211_ATTR_MLO_SUPPORT:u16 = 315;
+const NL80211_ATTR_MLO_SUPPORT: u16 = 315;
 const NL80211_ATTR_MAX_NUM_AKM_SUITES: u16 = 316;
 const NL80211_ATTR_EML_CAPABILITY: u16 = 317;
 const NL80211_ATTR_MLD_CAPA_AND_OPS: u16 = 318;
@@ -878,6 +878,9 @@ pub enum Nl80211Attr {
     /// `NL80211_CMD_NEW_STATION` or `NL80211_CMD_SET_STATION` request with
     /// this attribute carries the link address in [`Nl80211Attr::Mac`].
     MldAddr([u8; ETH_ALEN]),
+    /// Multi-link operation support advertised by the wiphy or by userspace
+    /// in `NL80211_CMD_CONNECT` (`NL80211_ATTR_MLO_SUPPORT`).
+    MloSupport,
     /// Bitmask of the links requested to be removed from the MLO association
     /// (`NL80211_ATTR_MLO_RECONF_REM_LINKS`), used with
     /// `NL80211_CMD_ASSOC_MLO_RECONF`.
@@ -1201,6 +1204,7 @@ impl Nla for Nl80211Attr {
             Self::MloLinks(_) => NL80211_ATTR_MLO_LINKS | NLA_F_NESTED,
             Self::MloLinkId(_) => NL80211_ATTR_MLO_LINK_ID,
             Self::MldAddr(_) => NL80211_ATTR_MLD_ADDR,
+            Self::MloSupport => NL80211_ATTR_MLO_SUPPORT,
             Self::MloReconfRemLinks(_) => NL80211_ATTR_MLO_RECONF_REM_LINKS,
             Self::WiphyRetryShort(_) => NL80211_ATTR_WIPHY_RETRY_SHORT,
             Self::WiphyRetryLong(_) => NL80211_ATTR_WIPHY_RETRY_LONG,
@@ -1437,6 +1441,7 @@ impl Nla for Nl80211Attr {
             | Self::SupportMeshAuth
             | Self::SupportApUapsd
             | Self::RoamSupport
+            | Self::MloSupport
             | Self::TdlsSupport
             | Self::TdlsExternalSetup
             | Self::OffchannelTxOk
@@ -1832,6 +1837,7 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                     )
                 })?)
             }
+            NL80211_ATTR_MLO_SUPPORT if payload.is_empty() => Self::MloSupport,
             NL80211_ATTR_MLO_RECONF_REM_LINKS => {
                 Self::MloReconfRemLinks(parse_u16(payload).context(
                     "Invalid NL80211_ATTR_MLO_RECONF_REM_LINKS value",
