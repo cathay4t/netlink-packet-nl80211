@@ -64,6 +64,17 @@ fn retains_unknown_feature_indices() {
 }
 
 #[test]
+#[cfg(target_pointer_width = "64")]
+fn feature_indices_do_not_wrap_to_known_features() {
+    let max = u32::MAX as usize;
+    assert_eq!(
+        Nl80211ExtFeature::try_from(max).unwrap(),
+        Nl80211ExtFeature::Other(u32::MAX)
+    );
+    assert!(Nl80211ExtFeature::try_from(max + 1).is_err());
+}
+
+#[test]
 fn emission_grows_for_current_and_future_features() {
     let features = vec![
         Nl80211ExtFeature::SppAmsduSupport,

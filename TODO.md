@@ -26,14 +26,6 @@ policy. The suggestions below are proposals, not approved changes.
   For `NL80211_KEY_LTF_SEED` (11), add
   `Nl80211KeyAttr::LtfSeed(Vec<u8>)` with a `NEW_KEY` round trip.
 
-- [ ] **ext feature `From<usize>` truncation** `src/feature.rs`: indices
-  above `u32::MAX` can wrap to known features.
-  **Suggestion:** Replace `From<usize>` with `TryFrom<usize>` using
-  `u32::try_from`, retaining `From<u32>`. The two `usize` impls cannot
-  coexist because of Rust's blanket `TryFrom` impl. On 64-bit targets
-  test that `u32::MAX` converts to `Other` and the next index fails
-  rather than becoming `VhtIbss`. Keep the NLA size limit on emission.
-
 - [ ] **BSS probe response flag semantics**
   `src/scan/bss_info.rs`: `NL80211_BSS_PRESP_DATA` is a kernel flag, not
   raw probe-response IEs.

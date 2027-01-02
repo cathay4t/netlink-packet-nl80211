@@ -115,9 +115,11 @@ macro_rules! define_ext_features {
             }
         }
 
-        impl From<usize> for Nl80211ExtFeature {
-            fn from(index: usize) -> Self {
-                Self::from(index as u32)
+        impl TryFrom<usize> for Nl80211ExtFeature {
+            type Error = std::num::TryFromIntError;
+
+            fn try_from(index: usize) -> Result<Self, Self::Error> {
+                u32::try_from(index).map(Self::from)
             }
         }
 
