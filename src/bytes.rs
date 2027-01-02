@@ -42,21 +42,20 @@ pub(crate) fn get_bits_as_u8(data: &[u8], start: usize, end: usize) -> u8 {
 }
 
 pub(crate) fn parse_u16_le(payload: &[u8]) -> Result<u16, DecodeError> {
-    if payload.len() < 2 {
-        return Err(format!("Invalid payload for u16: {payload:?}").into());
-    }
-    Ok(u16::from_le_bytes([payload[0], payload[1]]))
+    parse_array(payload, "u16").map(u16::from_le_bytes)
 }
 
-/// Returns the first `N` octets of `payload`, or an error naming `field`
-/// when `payload` is shorter.
+/// Parse an entire fixed-size field, not a prefix of a longer payload.
 pub(crate) fn parse_array<const N: usize>(
     payload: &[u8],
     field: &str,
 ) -> Result<[u8; N], DecodeError> {
-    payload.first_chunk().copied().ok_or_else(|| {
-        format!("Invalid {field}, expecting {N} octets, but got {payload:?}")
-            .into()
+    payload.try_into().map_err(|_| {
+        format!(
+            "Invalid {field}, expected {N} octets, got {}",
+            payload.len()
+        )
+        .into()
     })
 }
 

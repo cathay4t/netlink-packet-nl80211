@@ -40,7 +40,7 @@ impl Emitable for Ieee80211VhtMcsInfo {
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211VhtMcsInfo {
     fn parse(buf: &T) -> Result<Self, DecodeError> {
         let buf: &[u8] = buf.as_ref();
-        if buf.len() < NL80211_BAND_VHT_MCS_INFO_LEN {
+        if buf.len() != NL80211_BAND_VHT_MCS_INFO_LEN {
             return Err(format!(
                 "Expecting `struct ieee80211_vht_mcs_info` u8 array with size \
                  {NL80211_BAND_VHT_MCS_INFO_LEN}, but got length {}",
@@ -141,7 +141,7 @@ bitflags::bitflags! {
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211VhtCapInfo {
     fn parse(buf: &T) -> Result<Self, DecodeError> {
         let buf: &[u8] = buf.as_ref();
-        if buf.len() < Self::LENGTH {
+        if buf.len() != Self::LENGTH {
             return Err(
                 format!("Invalid Ieee80211VhtCapInfo payload {buf:?}").into()
             );

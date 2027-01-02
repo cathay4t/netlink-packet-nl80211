@@ -146,7 +146,7 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T>
 {
     fn parse(buf: &T) -> Result<Self, DecodeError> {
         let buf: &[u8] = buf.as_ref();
-        if buf.len() < Self::LENGTH {
+        if buf.len() != Self::LENGTH {
             return Err(format!(
                 "Invalid EHT-MCS Maps for BW <= 80 and 160 MHz, expecting {} \
                  octets, but got {buf:?}",
@@ -156,7 +156,7 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T>
         }
         const BW: usize = Ieee80211EhtMcsNssSuppBw::LENGTH;
         Ok(Self {
-            mhz_80: Ieee80211EhtMcsNssSuppBw::parse(buf)?,
+            mhz_80: Ieee80211EhtMcsNssSuppBw::parse(&buf[..BW])?,
             mhz_160: Ieee80211EhtMcsNssSuppBw::parse(&buf[BW..])?,
         })
     }
@@ -186,7 +186,7 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T>
 {
     fn parse(buf: &T) -> Result<Self, DecodeError> {
         let buf: &[u8] = buf.as_ref();
-        if buf.len() < Self::LENGTH {
+        if buf.len() != Self::LENGTH {
             return Err(format!(
                 "Invalid EHT-MCS Maps for BW <= 80, 160 and 320 MHz, \
                  expecting {} octets, but got {buf:?}",
@@ -196,8 +196,8 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T>
         }
         const BW: usize = Ieee80211EhtMcsNssSuppBw::LENGTH;
         Ok(Self {
-            mhz_80: Ieee80211EhtMcsNssSuppBw::parse(buf)?,
-            mhz_160: Ieee80211EhtMcsNssSuppBw::parse(&buf[BW..])?,
+            mhz_80: Ieee80211EhtMcsNssSuppBw::parse(&buf[..BW])?,
+            mhz_160: Ieee80211EhtMcsNssSuppBw::parse(&buf[BW..2 * BW])?,
             mhz_320: Ieee80211EhtMcsNssSuppBw::parse(&buf[BW * 2..])?,
         })
     }

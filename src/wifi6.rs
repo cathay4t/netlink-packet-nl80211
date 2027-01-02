@@ -224,7 +224,7 @@ impl Emitable for Ieee80211HeMcsNssSupp {
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211HeMcsNssSupp {
     fn parse(buf: &T) -> Result<Self, DecodeError> {
         let buf: &[u8] = buf.as_ref();
-        if buf.len() < Self::LENGTH {
+        if buf.len() != Self::LENGTH {
             Err(format!(
                 "Expecting `struct ieee80211_he_mcs_nss_supp` u8 array with \
                  size {}, but got length {}",
@@ -414,14 +414,10 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211ElementHeCap {
             )
             .into());
         }
-        let mut offset = 0usize;
-        let mac_caps = Ieee80211HeMacCapInfo::parse(&buf[offset..])?;
-        offset += Ieee80211HeMacCapInfo::LENGTH;
-
-        let phy_caps = Ieee80211HePhyCapInfo::parse(&buf[offset..])?;
-        offset += Ieee80211HePhyCapInfo::LENGTH;
-
-        let remains = &buf[offset..];
+        let (mac, rest) = buf.split_at(Ieee80211HeMacCapInfo::LENGTH);
+        let (phy, remains) = rest.split_at(Ieee80211HePhyCapInfo::LENGTH);
+        let mac_caps = Ieee80211HeMacCapInfo::parse(mac)?;
+        let phy_caps = Ieee80211HePhyCapInfo::parse(phy)?;
         let mcs_nss_len = Self::mcs_nss_len(&phy_caps);
         if remains.len() < mcs_nss_len {
             return Err(format!(

@@ -81,13 +81,3 @@ policy. The suggestions below are proposals, not approved changes.
   and action buffers that embed the 24-octet header today. Test body
   offsets 24 and 28, truncated HT Control, and rejection of a flag/field
   mismatch on emit.
-
-- [ ] **fixed-length parser trailing bytes policy**
-  `src/bytes.rs`: `parse_array()` reads a prefix, so callers parsing
-  whole fixed-size attributes can silently discard extra bytes.
-  **Suggestion:** Require exact lengths for standalone values like
-  WoWLAN TCP addresses and fixed-size fields in `src/wiphy/band.rs`.
-  Rename the prefix helper to `parse_array_prefix` for callers that
-  consume the rest, such as `Nl80211WowlanTcpDataToken` in
-  `src/wiphy/wowlan.rs`. Test one byte short, exact and one byte long,
-  plus a token stream that must survive a round trip.

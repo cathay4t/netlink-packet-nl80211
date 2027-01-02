@@ -116,7 +116,7 @@ impl Ieee80211HtCaps {
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211HtCaps {
     fn parse(buf: &T) -> Result<Self, DecodeError> {
         let buf: &[u8] = buf.as_ref();
-        if buf.len() < Self::LENGTH {
+        if buf.len() != Self::LENGTH {
             return Err(
                 format!("Invalid Ieee80211HtCaps payload {buf:?}").into()
             );
@@ -164,7 +164,7 @@ impl Ieee80211HtMcsInfo {
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211HtMcsInfo {
     fn parse(buf: &T) -> Result<Self, DecodeError> {
         let buf: &[u8] = buf.as_ref();
-        if buf.len() < NL80211_BAND_MCS_INFO_LEN {
+        if buf.len() != NL80211_BAND_MCS_INFO_LEN {
             return Err(format!(
                 "Expecting `struct ieee80211_ht_mcs_info` u8 array with size \
                  {NL80211_BAND_MCS_INFO_LEN}, but got length {}",
@@ -614,7 +614,7 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T>
 {
     fn parse(buf: &T) -> Result<Self, DecodeError> {
         let buf: &[u8] = buf.as_ref();
-        if buf.len() < Self::LENGTH {
+        if buf.len() != Self::LENGTH {
             return Err(format!(
                 "Invalid Ieee80211HtTransmitBeamformingCaps payload {buf:?}"
             )

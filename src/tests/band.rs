@@ -201,6 +201,9 @@ fn parse_iftype_data_6ghz_mesh_point() {
 
     // HE fields cut short are rejected instead of zero padded.
     assert!(Ieee80211HeMacCapInfo::parse(&he_mac.0[..5]).is_err());
+    let mut long_mac = he_mac.0.to_vec();
+    long_mac.push(0);
+    assert!(Ieee80211HeMacCapInfo::parse(&long_mac).is_err());
     assert!(Ieee80211HePhyCapInfo::parse(&he_phy.0[..10]).is_err());
     assert!(Ieee80211HePpeThreshold::parse(&he_ppe.0[..24]).is_err());
     assert!(Ieee80211He6GhzCapa::parse(&he_6ghz.0[..1]).is_err());
@@ -243,6 +246,8 @@ fn parse_iftype_data_6ghz_mesh_point() {
             "{len} octets of EHT-MCS maps must be rejected"
         );
     }
+    mcs_raw.push(0);
+    assert!(Ieee80211EhtMcsNssSuppMoreThan20Mhz::parse(&mcs_raw).is_err());
 }
 
 // NL80211_BAND_ATTR_IFTYPE_DATA entry 1 (station and P2P client) of the

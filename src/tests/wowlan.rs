@@ -2,7 +2,7 @@
 
 use std::net::Ipv4Addr;
 
-use netlink_packet_core::{Nla, NlaBuffer, Parseable};
+use netlink_packet_core::{DefaultNla, Nla, NlaBuffer, Parseable};
 
 use crate::{
     Nl80211Attr, Nl80211PacketPattern, Nl80211PacketPatternAttr,
@@ -21,6 +21,31 @@ fn assert_roundtrip(expected: &Nl80211Attr, raw: &[u8]) {
     let mut buf = Vec::new();
     expected.emit(&mut buf).unwrap();
     assert_eq!(buf, raw);
+}
+
+#[test]
+fn test_wowlan_tcp_fixed_fields_require_exact_sizes() {
+    for attr in [
+        Nl80211WowlanTcpAttr::SrcIpv4(Ipv4Addr::LOCALHOST),
+        Nl80211WowlanTcpAttr::DstMac([2; 6]),
+        Nl80211WowlanTcpAttr::DataPayloadSeq(Nl80211WowlanTcpDataSeq::default()),
+    ] {
+        let mut buf = Vec::new();
+        attr.emit(&mut buf).unwrap();
+        let nla = NlaBuffer::new(&buf).unwrap();
+        assert_eq!(Nl80211WowlanTcpAttr::parse(&nla).unwrap(), attr);
+        let len = nla.value().len();
+        for invalid in [len - 1, len + 1] {
+            let mut buf = Vec::new();
+            DefaultNla::new(attr.kind(), vec![0; invalid])
+                .emit(&mut buf)
+                .unwrap();
+            assert!(Nl80211WowlanTcpAttr::parse(
+                &NlaBuffer::new(&buf).unwrap()
+            )
+            .is_err());
+        }
+    }
 }
 
 // NL80211_ATTR_WOWLAN_TRIGGERS of the `NL80211_CMD_SET_WOWLAN` request sent

@@ -511,7 +511,7 @@ impl Nl80211PatternSupport {
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Nl80211PatternSupport {
     fn parse(buf: &T) -> Result<Self, DecodeError> {
         let payload: &[u8] = buf.as_ref();
-        if payload.len() < Self::LENGTH {
+        if payload.len() != Self::LENGTH {
             Err(format!(
                 "Invalid NL80211_WOWLAN_TRIG_PKT_PATTERN for support query, \
                  expecting length {} but got {}: {payload:?}",
@@ -725,12 +725,13 @@ pub struct Nl80211WowlanTcpDataToken {
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Nl80211WowlanTcpDataToken {
     fn parse(buf: &T) -> Result<Self, DecodeError> {
         let payload = buf.as_ref();
-        let header: [u8; 8] =
-            parse_array(payload, "NL80211_WOWLAN_TCP_DATA_PAYLOAD_TOKEN")?;
+        let (header, stream) = payload
+            .split_first_chunk::<8>()
+            .ok_or_else(|| DecodeError::buffer_too_small(payload.len(), 8))?;
         Ok(Self {
             offset: parse_u32(&header[..4])?,
             len: parse_u32(&header[4..])?,
-            token_stream: payload[header.len()..].to_vec(),
+            token_stream: stream.to_vec(),
         })
     }
 }
