@@ -33,15 +33,6 @@ policy. The suggestions below are proposals, not approved changes.
   Test nonempty Key Data in both layouts and retain the padded MT7925E
   regression from `0c2648d`.
 
-- [ ] **FTE MIC length with multiple AKMs** `src/eapol/kde.rs` and
-  `src/element.rs`: an RSNE listing several AKMs does not identify the
-  negotiated one. The MIC Length subfield can be reserved.
-  **Suggestion:** Extend the FTE's `ParseableParametrized` API to
-  `Ieee80211KeyData` and `Ieee80211Elements`. Prefer the caller's AKM
-  over single-AKM inference. If several MIC sizes remain possible,
-  preserve the FTE as `Other` rather than picking the first suite.
-  Test a mixed 16/24-octet case and check the offsets of both nonces.
-
 - [ ] **EAPOL KDE reserved fields** `src/eapol/kde.rs`: GTK and Key ID
   KDEs silently clear reserved bits on re-emission.
   **Suggestion:** Keep a complete KDE as `Element(Vendor)` if reserved

@@ -11,6 +11,7 @@ use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
 use crate::{
     bytes::{append_u16_le, parse_u16_le},
+    ft::FtAkm,
     Ieee80211ElementEhtCap, Ieee80211ElementFastBssTransition,
     Ieee80211ElementHeCap, Ieee80211ElementHtCap,
     Ieee80211ElementMeasurementReport, Ieee80211ElementMeasurementRequest,
@@ -23,13 +24,42 @@ use crate::{
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub struct Ieee80211Elements(pub Vec<Ieee80211Element>);
 
+/// Information supplied by the caller or preceding elements in the list.
+#[derive(Default)]
+pub(crate) struct ElementContext {
+    ft_akm: FtAkm,
+    he_phy_caps: Option<Ieee80211HePhyCapInfo>,
+}
+
+impl ElementContext {
+    pub(crate) fn with_akm(akm: Ieee80211AkmSuite) -> Self {
+        Self {
+            ft_akm: FtAkm::Negotiated(akm),
+            ..Self::default()
+        }
+    }
+}
+
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211Elements {
     /// Parse a sequence of information elements.
     ///
     /// An element that is not complete - trailing octets too short for
     /// their Length field - ends the parse.
     fn parse(buf: &T) -> Result<Self, DecodeError> {
-        parse_elements(buf.as_ref(), false).map(Self)
+        parse_elements(buf.as_ref(), false, ElementContext::default()).map(Self)
+    }
+}
+
+impl<T: AsRef<[u8]> + ?Sized> ParseableParametrized<T, Ieee80211AkmSuite>
+    for Ieee80211Elements
+{
+    /// Parse FTEs using the negotiated AKM, regardless of advertised suites.
+    fn parse_with_param(
+        buf: &T,
+        akm: Ieee80211AkmSuite,
+    ) -> Result<Self, DecodeError> {
+        parse_elements(buf.as_ref(), false, ElementContext::with_akm(akm))
+            .map(Self)
     }
 }
 
@@ -39,7 +69,7 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211Elements {
 pub(crate) fn parse_complete_elements(
     buf: &[u8],
 ) -> Result<Vec<Ieee80211Element>, DecodeError> {
-    parse_elements(buf, true)
+    parse_elements(buf, true, ElementContext::default())
 }
 
 /// Parse the elements of `buf`. Trailing octets too short for their Length
@@ -47,38 +77,18 @@ pub(crate) fn parse_complete_elements(
 fn parse_elements(
     buf: &[u8],
     complete: bool,
+    mut context: ElementContext,
 ) -> Result<Vec<Ieee80211Element>, DecodeError> {
     let mut rest = buf;
     let mut ret = Vec::new();
-    // The AKM of the RSNE gives the size of the MIC field of a following
-    // FTE, and the HE PHY Capabilities of an HE Capabilities element give
-    // the length of the EHT-MCS maps of a following EHT Capabilities
-    // element.
-    let mut akm = None;
-    let mut he_phy_caps = None;
     while !rest.is_empty() {
         let (header, body) = match Ieee80211ElementBuffer::split(rest) {
             Ok(split) => split,
             Err(_) if !complete => break,
             Err(e) => return Err(e),
         };
-        let element = Ieee80211Element::parse_body_with_context(
-            header,
-            body,
-            akm,
-            he_phy_caps.as_ref(),
-        )?;
+        ret.push(Ieee80211Element::parse_body(header, body, &mut context)?);
         rest = &rest[header.buffer_len()..];
-        match &element {
-            Ieee80211Element::Rsn(rsn) => {
-                akm = rsn.negotiated_akm();
-            }
-            Ieee80211Element::HeCapability(he) => {
-                he_phy_caps = Some(he.phy_caps);
-            }
-            _ => {}
-        }
-        ret.push(element);
     }
     Ok(ret)
 }
@@ -354,28 +364,7 @@ impl Ieee80211Element {
     pub(crate) fn parse_body(
         header: &Ieee80211ElementBuffer,
         body: &[u8],
-    ) -> Result<Self, DecodeError> {
-        Self::parse_body_with_context(header, body, None, None)
-    }
-
-    /// [`Self::parse_body`] for an element that follows an RSNE whose only
-    /// AKM is `akm`, which gives the size of the MIC field of an FTE.
-    pub(crate) fn parse_body_with_akm(
-        header: &Ieee80211ElementBuffer,
-        body: &[u8],
-        akm: Option<Ieee80211AkmSuite>,
-    ) -> Result<Self, DecodeError> {
-        Self::parse_body_with_context(header, body, akm, None)
-    }
-
-    /// [`Self::parse_body`] with the parsed context of preceding elements:
-    /// `akm` gives the size of the MIC field of an FTE, and `he_phy_caps`
-    /// gives the length of the EHT-MCS maps of an EHT Capabilities element.
-    pub(crate) fn parse_body_with_context(
-        header: &Ieee80211ElementBuffer,
-        body: &[u8],
-        akm: Option<Ieee80211AkmSuite>,
-        he_phy_caps: Option<&Ieee80211HePhyCapInfo>,
+        context: &mut ElementContext,
     ) -> Result<Self, DecodeError> {
         Ok(match header.element_id {
             ELEMENT_ID_SSID => match Nl80211Ssid::new(body) {
@@ -415,7 +404,11 @@ impl Ieee80211Element {
                     Ieee80211ElementBssIntolerantChannelReport::parse(body)?,
                 )
             }
-            ELEMENT_ID_RSN => Self::Rsn(Ieee80211ElementRsn::parse(body)?),
+            ELEMENT_ID_RSN => {
+                let rsn = Ieee80211ElementRsn::parse(body)?;
+                context.ft_akm.update(&rsn.akm_suites);
+                Self::Rsn(rsn)
+            }
             ELEMENT_ID_MEASUREMENT_REQUEST => Self::MeasurementRequest(
                 Ieee80211ElementMeasurementRequest::parse(body)?,
             ),
@@ -436,13 +429,18 @@ impl Ieee80211Element {
             ELEMENT_ID_MDIE => Self::MobilityDomain(
                 Ieee80211ElementMobilityDomain::parse(body)?,
             ),
-            ELEMENT_ID_FTIE => Self::FastBssTransition(match akm {
-                Some(akm) => {
+            ELEMENT_ID_FTIE => Self::FastBssTransition(match context.ft_akm {
+                FtAkm::Negotiated(akm) | FtAkm::Inferred(akm) => {
                     Ieee80211ElementFastBssTransition::parse_with_param(
                         body, akm,
                     )?
                 }
-                None => Ieee80211ElementFastBssTransition::parse(body)?,
+                FtAkm::Unspecified => {
+                    Ieee80211ElementFastBssTransition::parse(body)?
+                }
+                FtAkm::Ambiguous => {
+                    return Ok(Self::Other(ELEMENT_ID_FTIE, body.to_vec()))
+                }
             }),
             ELEMENT_ID_RSN_EXT => {
                 Self::RsnExt(Ieee80211ElementRsnExt::parse(body)?)
@@ -458,13 +456,15 @@ impl Ieee80211Element {
                 Ieee80211ExtendedCapability::parse(body)?,
             ),
             ELEMENT_ID_EXTENSION => match header.element_id_ext(body) {
-                Some(ELEMENT_ID_EXTENSION_HE_CAP) => Self::HeCapability(
-                    Ieee80211ElementHeCap::parse(&body[1..])?,
-                ),
+                Some(ELEMENT_ID_EXTENSION_HE_CAP) => {
+                    let he = Ieee80211ElementHeCap::parse(&body[1..])?;
+                    context.he_phy_caps = Some(he.phy_caps);
+                    Self::HeCapability(he)
+                }
                 Some(ELEMENT_ID_EXTENSION_EHT_CAP) => Self::EhtCapability(
                     Ieee80211ElementEhtCap::parse_with_he_phy(
                         &body[1..],
-                        he_phy_caps,
+                        context.he_phy_caps.as_ref(),
                     )?,
                 ),
                 _ => Self::Other(ELEMENT_ID_EXTENSION, body.to_vec()),
@@ -478,7 +478,7 @@ impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211Element {
     /// Parse one complete information element.
     fn parse(buf: &T) -> Result<Self, DecodeError> {
         let (header, body) = Ieee80211ElementBuffer::split(buf.as_ref())?;
-        Self::parse_body(header, body)
+        Self::parse_body(header, body, &mut ElementContext::default())
     }
 }
 
@@ -1391,17 +1391,6 @@ impl Default for Ieee80211ElementRsn {
             rsn_capabilities: None,
             pmkids: Vec::new(),
             group_mgmt_cipher: None,
-        }
-    }
-}
-
-impl Ieee80211ElementRsn {
-    /// The AKM of a frame sent once an AKM is negotiated, when this RSNE
-    /// lists exactly one AKM.
-    pub(crate) fn negotiated_akm(&self) -> Option<Ieee80211AkmSuite> {
-        match self.akm_suites.as_slice() {
-            [akm] => Some(*akm),
-            _ => None,
         }
     }
 }

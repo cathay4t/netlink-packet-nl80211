@@ -165,6 +165,7 @@ fn test_ft_reassoc_resp_ies() {
         fte.subelements[2]
     );
     assert_eq!(emit(&fte.subelements[2]), raw[172..209]);
+    check_ft_akm_inference(&raw, &elements);
 
     // Complete GTK, IGTK and BIGTK subelements with reserved bits, an
     // identifier of the wrong type, or a mismatched Key Length.
@@ -222,6 +223,54 @@ fn test_ft_reassoc_resp_ies() {
         let parsed = Ieee80211ElementFastBssTransition::parse(&body).unwrap();
         assert_eq!(parsed.subelements, subelements);
         assert_eq!(emit(&parsed), body);
+    }
+
+    fn check_ft_akm_inference(raw: &[u8], elements: &Ieee80211Elements) {
+        use Ieee80211AkmSuite::{FtPsk, FtPskSha384, FtSae};
+
+        let Ieee80211Element::Rsn(mut rsn) = elements.0[2].clone() else {
+            panic!("expected RSNE");
+        };
+        for suites in
+            [vec![FtPsk], vec![FtPsk, FtSae], vec![FtPsk, FtPskSha384]]
+        {
+            rsn.akm_suites = suites.clone();
+            let mut bytes = emit(&Ieee80211Element::Rsn(rsn.clone()));
+            bytes.extend_from_slice(&raw[56..279]);
+
+            let inferred = if suites.contains(&FtPskSha384) {
+                Ieee80211Element::Other(55, raw[63..279].to_vec())
+            } else {
+                elements.0[4].clone()
+            };
+            let ies = Ieee80211Elements::parse(&bytes).unwrap();
+            let keys = Ieee80211KeyData::parse(&bytes).unwrap();
+            assert_eq!(ies.0[2], inferred);
+            assert_eq!(keys.0[2], Ieee80211KeyDataElement::Element(inferred));
+            assert_eq!(emit(&ies), bytes);
+            assert_eq!(emit(&keys), bytes);
+
+            // Both offsets happen to parse: an extra 8 MIC octets consume
+            // exactly the size of the first (R1KH-ID) subelement.
+            for (akm, start) in [(FtPsk, 81), (FtPskSha384, 89)] {
+                let ies =
+                    Ieee80211Elements::parse_with_param(&bytes, akm).unwrap();
+                let keys =
+                    Ieee80211KeyData::parse_with_param(&bytes, akm).unwrap();
+                let Ieee80211Element::FastBssTransition(fte) = &ies.0[2] else {
+                    panic!("expected FTE");
+                };
+                assert_eq!(fte.mic, raw[65..start]);
+                assert_eq!(fte.anonce, raw[start..start + 32]);
+                assert_eq!(fte.snonce, raw[start + 32..start + 64]);
+                assert_eq!(
+                    keys.0[2],
+                    Ieee80211KeyDataElement::Element(ies.0[2].clone())
+                );
+                assert_eq!(emit(&ies), bytes);
+                assert_eq!(emit(&keys), bytes);
+            }
+        }
     }
 
     // The MIC Length subfield says 24 octets, but the FT-PSK AKM of the

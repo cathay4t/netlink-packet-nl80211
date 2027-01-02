@@ -184,6 +184,36 @@ fn akm_mic_len(akm: Ieee80211AkmSuite) -> Option<usize> {
     }
 }
 
+/// A negotiated AKM takes precedence over the suites advertised in an RSNE.
+#[derive(Default)]
+pub(crate) enum FtAkm {
+    #[default]
+    Unspecified,
+    Negotiated(Ieee80211AkmSuite),
+    Inferred(Ieee80211AkmSuite),
+    Ambiguous,
+}
+
+impl FtAkm {
+    pub(crate) fn update(&mut self, suites: &[Ieee80211AkmSuite]) {
+        if matches!(self, Self::Negotiated(_)) {
+            return;
+        }
+        let Some((&first, rest)) = suites.split_first() else {
+            *self = Self::Unspecified;
+            return;
+        };
+        let size = akm_mic_len(first);
+        *self = if rest.iter().all(|&suite| {
+            suite == first || (size.is_some() && akm_mic_len(suite) == size)
+        }) {
+            Self::Inferred(first)
+        } else {
+            Self::Ambiguous
+        };
+    }
+}
+
 /// Fast BSS Transition element (FTE), IEEE 802.11-2024 9.4.2.46: the MIC,
 /// nonces and key holder identifiers of the FT authentication sequence.
 ///
@@ -193,8 +223,9 @@ fn akm_mic_len(akm: Ieee80211AkmSuite) -> Option<usize> {
 /// wpa_supplicant 2.11 set it for every AKM. [`Parseable`] takes the size
 /// from the MIC Length subfield, [`ParseableParametrized`] from the AKM it
 /// is given. [`Ieee80211Elements`](crate::Ieee80211Elements) and
-/// [`Ieee80211KeyData`](crate::Ieee80211KeyData) parse an FTE with the AKM
-/// of the preceding RSNE when that RSNE lists a single AKM.
+/// [`Ieee80211KeyData`](crate::Ieee80211KeyData) use the supplied AKM or
+/// infer the size from the preceding RSNE when its suites agree. Otherwise
+/// they keep the FTE as [`Ieee80211Element::Other`](crate::Ieee80211Element::Other).
 ///
 /// The reserved bits of the MIC Control field are not kept.
 #[derive(Debug, PartialEq, Eq, Clone)]

@@ -12,13 +12,13 @@ use std::mem::size_of;
 
 use netlink_packet_core::{
     append_bytes, append_u8, parse_mac, DecodeError, EmitWriter, Emitable,
-    EncodeError, EncodeErrorKind, Parseable,
+    EncodeError, EncodeErrorKind, Parseable, ParseableParametrized,
 };
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
 use crate::{
     bytes::{append_u16_le, parse_u16_le},
-    element::{Ieee80211ElementBuffer, ELEMENT_ID_VENDOR},
+    element::{ElementContext, Ieee80211ElementBuffer, ELEMENT_ID_VENDOR},
     mac::ETH_ALEN,
     Ieee80211AkmSuite, Ieee80211Element, Ieee80211OperatingClass,
     Ieee80211Pmkid,
@@ -60,22 +60,35 @@ pub struct Ieee80211KeyData(pub Vec<Ieee80211KeyDataElement>);
 
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211KeyData {
     fn parse(buf: &T) -> Result<Self, DecodeError> {
-        let mut buf = buf.as_ref();
+        Self::parse_with_context(buf.as_ref(), ElementContext::default())
+    }
+}
+
+impl<T: AsRef<[u8]> + ?Sized> ParseableParametrized<T, Ieee80211AkmSuite>
+    for Ieee80211KeyData
+{
+    /// Parse FTEs using the negotiated AKM, regardless of advertised suites.
+    fn parse_with_param(
+        buf: &T,
+        akm: Ieee80211AkmSuite,
+    ) -> Result<Self, DecodeError> {
+        Self::parse_with_context(buf.as_ref(), ElementContext::with_akm(akm))
+    }
+}
+
+impl Ieee80211KeyData {
+    fn parse_with_context(
+        mut buf: &[u8],
+        mut context: ElementContext,
+    ) -> Result<Self, DecodeError> {
         let mut elements = Vec::new();
-        // The AKM of the RSNE gives the size of the MIC field of a following
-        // FTE.
-        let mut akm = None;
         while !buf.is_empty() && !is_padding(buf) {
             let (header, body) = Ieee80211ElementBuffer::split(buf)?;
-            let element =
-                Ieee80211KeyDataElement::parse_body(header, body, akm)?;
-            if let Ieee80211KeyDataElement::Element(Ieee80211Element::Rsn(
-                rsn,
-            )) = &element
-            {
-                akm = rsn.negotiated_akm();
-            }
-            elements.push(element);
+            elements.push(Ieee80211KeyDataElement::parse_body(
+                header,
+                body,
+                &mut context,
+            )?);
             buf = &buf[header.buffer_len()..];
         }
         Ok(Self(elements))
@@ -133,20 +146,18 @@ pub enum Ieee80211KeyDataElement {
 }
 
 impl Ieee80211KeyDataElement {
-    /// Parse the body of a KDE or element that follows an RSNE whose only
-    /// AKM is `akm`, which gives the size of the MIC field of an FTE.
     fn parse_body(
         header: &Ieee80211ElementBuffer,
         body: &[u8],
-        akm: Option<Ieee80211AkmSuite>,
+        context: &mut ElementContext,
     ) -> Result<Self, DecodeError> {
         if header.element_id == ELEMENT_ID_VENDOR {
             if let Some(kde) = Self::parse_kde(body) {
                 return Ok(kde);
             }
         }
-        Ok(Self::Element(Ieee80211Element::parse_body_with_akm(
-            header, body, akm,
+        Ok(Self::Element(Ieee80211Element::parse_body(
+            header, body, context,
         )?))
     }
 
@@ -196,7 +207,7 @@ impl Ieee80211KeyDataElement {
 impl<T: AsRef<[u8]> + ?Sized> Parseable<T> for Ieee80211KeyDataElement {
     fn parse(buf: &T) -> Result<Self, DecodeError> {
         let (header, body) = Ieee80211ElementBuffer::split(buf.as_ref())?;
-        Self::parse_body(header, body, None)
+        Self::parse_body(header, body, &mut ElementContext::default())
     }
 }
 
