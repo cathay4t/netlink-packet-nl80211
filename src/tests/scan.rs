@@ -2,7 +2,7 @@
 
 use netlink_packet_core::{
     DefaultNla, Emitable, NetlinkDeserializable, NetlinkHeader, Nla, NlaBuffer,
-    Parseable,
+    Parseable, NLA_F_NESTED,
 };
 use netlink_packet_generic::{GenlHeader, GenlMessage};
 
@@ -45,6 +45,31 @@ fn test_preserve_nonempty_probe_response_flag() {
         Nl80211BssInfo::parse(&NlaBuffer::new(&buf).unwrap()).unwrap(),
         attr
     );
+}
+
+#[test]
+fn test_legacy_nests_accept_both_flags_and_emit_without_one() {
+    for attr in [
+        Nl80211Attr::ScanFrequencies(vec![2412, 2437, 2462]),
+        Nl80211Attr::Key(vec![Nl80211KeyAttr::Idx(1)]),
+        Nl80211Attr::RekeyData(vec![Nl80211RekeyData::Akm(0x000fac08)]),
+        Nl80211Attr::WowlanTriggers(vec![Nl80211WowlanTrigger::MagicPkt]),
+    ] {
+        let mut buf = Vec::new();
+        attr.emit(&mut buf).unwrap();
+        let nla = NlaBuffer::new(&buf).unwrap();
+        assert!(!nla.is_nested());
+        assert_eq!(Nl80211Attr::parse(&nla).unwrap(), attr);
+
+        let flagged =
+            DefaultNla::new(nla.kind() | NLA_F_NESTED, nla.value().to_vec());
+        let mut buf = Vec::new();
+        flagged.emit(&mut buf).unwrap();
+        assert_eq!(
+            Nl80211Attr::parse(&NlaBuffer::new(&buf).unwrap()).unwrap(),
+            attr
+        );
+    }
 }
 
 #[test]

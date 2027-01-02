@@ -1263,7 +1263,6 @@ impl Nla for Nl80211Attr {
             Self::MeasurementDuration(_) => NL80211_ATTR_MEASUREMENT_DURATION,
             Self::SchedScanInterval(_) => NL80211_ATTR_SCHED_SCAN_INTERVAL,
             Self::SchedScanDelay(_) => NL80211_ATTR_SCHED_SCAN_DELAY,
-            Self::ScanFrequencies(_) => NL80211_ATTR_SCAN_FREQUENCIES,
             Self::SchedScanMatch(_) => {
                 NL80211_ATTR_SCHED_SCAN_MATCH | NLA_F_NESTED
             }
@@ -1293,6 +1292,9 @@ impl Nla for Nl80211Attr {
             Self::Frame(_) => NL80211_ATTR_FRAME,
             Self::FrameMatch(_) => NL80211_ATTR_FRAME_MATCH,
             Self::AuthData(_) => NL80211_ATTR_AUTH_DATA,
+            // Linux uses nla_nest_start_noflag() for these legacy nests
+            // even though their policy is NLA_NESTED.
+            Self::ScanFrequencies(_) => NL80211_ATTR_SCAN_FREQUENCIES,
             Self::Key(_) => NL80211_ATTR_KEY,
             Self::RekeyData(_) => NL80211_ATTR_REKEY_DATA,
             Self::WowlanTriggers(_) => NL80211_ATTR_WOWLAN_TRIGGERS,

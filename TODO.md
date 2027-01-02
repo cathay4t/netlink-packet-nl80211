@@ -5,16 +5,6 @@ policy. The suggestions below are proposals, not approved changes.
 
 ## Needs maintainer feedback
 
-- [ ] **ScanFrequencies nested flag** `src/attr.rs`:
-  Linux `net/wireless/nl80211.c` declares `ScanFrequencies`, `Key`,
-  `RekeyData` and `WowlanTriggers` as `NLA_NESTED` but emits all four
-  with `nla_nest_start_noflag()`.
-  **Suggestion:** Keep emitting without `NLA_F_NESTED` unless a
-  captured request shows a need for it. The current variants cannot
-  remember the incoming flag. Test that both forms parse identically
-  via `kind_bare()` and round-trip the captures in `src/tests/key.rs`
-  and `src/tests/wowlan.rs` without adding flags.
-
 - [ ] **newer UAPI attributes** `src/key.rs` and `src/attr.rs`: decide
   which attributes to type as the kernel UAPI grows.
   **Suggestion:** Check the header at each release and prioritize
