@@ -259,6 +259,7 @@ fn test_captured_authenticate_mlo() {
     let captured = parse_attrs(&raw);
     assert!(captured
         .contains(&Nl80211Attr::Mac([0x02, 0x00, 0x00, 0xe2, 0xaa, 0xc6])));
+    assert!(captured.contains(&Nl80211Attr::SupportedSelectors(vec![123])));
     assert_eq!(
         captured.last(),
         Some(&Nl80211Attr::MldAddr([0x02, 0x00, 0x00, 0x00, 0x00, 0x00]))

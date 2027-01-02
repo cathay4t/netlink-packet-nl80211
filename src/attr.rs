@@ -32,8 +32,9 @@
 use netlink_packet_core::{
     append_i32, append_u16, append_u32, append_u64, parse_i32, parse_i8,
     parse_mac, parse_string, parse_u16, parse_u32, parse_u64, parse_u8,
-    DecodeError, DefaultNla, EmitWriter, Emitable, EncodeError, ErrorContext,
-    EthernetProtocol, Nla, NlaBuffer, NlasIterator, Parseable, NLA_F_NESTED,
+    DecodeError, DefaultNla, EmitWriter, Emitable, EncodeError,
+    EncodeErrorKind, ErrorContext, EthernetProtocol, Nla, NlaBuffer,
+    NlasIterator, Parseable, NLA_F_NESTED,
 };
 
 use crate::{
@@ -667,10 +668,17 @@ const NL80211_ATTR_MAX_HW_TIMESTAMP_PEERS: u16 = 323;
 // const NL80211_ATTR_WIPHY_RADIOS:u16 = 331;
 // const NL80211_ATTR_WIPHY_INTERFACE_COMBINATIONS:u16 = 332;
 // const NL80211_ATTR_VIF_RADIO_MASK:u16 = 333;
-// const NL80211_ATTR_SUPPORTED_SELECTORS:u16 = 334;
+const NL80211_ATTR_SUPPORTED_SELECTORS: u16 = 334;
 const NL80211_ATTR_MLO_RECONF_REM_LINKS: u16 = 335;
 // const NL80211_ATTR_EPCS:u16 = 336;
 const NL80211_ATTR_EXT_MLD_CAPA_AND_OPS: u16 = 337;
+
+const NL80211_MAX_SUPP_SELECTORS: usize = 128;
+
+fn valid_supported_selectors(selectors: &[u8]) -> bool {
+    selectors.len() <= NL80211_MAX_SUPP_SELECTORS
+        && selectors.iter().all(|selector| selector & 0x80 == 0)
+}
 
 const NL80211_ACL_POLICY_ACCEPT_UNLESS_LISTED: u32 = 0;
 const NL80211_ACL_POLICY_DENY_UNLESS_LISTED: u32 = 1;
@@ -1004,6 +1012,10 @@ pub enum Nl80211Attr {
     /// Authentication type. Used by the `NL80211_CMD_CONNECT` and
     /// `NL80211_CMD_AUTHENTICATE` commands.
     AuthType(Nl80211AuthType),
+    /// BSS membership selectors supported by the supplicant
+    /// (`NL80211_ATTR_SUPPORTED_SELECTORS`). Unlike in the Supported Rates
+    /// element, each selector has its high bit clear.
+    SupportedSelectors(Vec<u8>),
     /// IEEE 802.11 reason code of `NL80211_CMD_DEAUTHENTICATE`,
     /// `NL80211_CMD_DISASSOCIATE`, `NL80211_CMD_DEL_STATION` and
     /// `NL80211_CMD_DISCONNECT`. Without it, the kernel uses
@@ -1292,6 +1304,7 @@ impl Nla for Nl80211Attr {
             Self::VendorSubcmd(_) => NL80211_ATTR_VENDOR_SUBCMD,
             Self::VendorData(_) => NL80211_ATTR_VENDOR_DATA,
             Self::AuthType(_) => NL80211_ATTR_AUTH_TYPE,
+            Self::SupportedSelectors(_) => NL80211_ATTR_SUPPORTED_SELECTORS,
             Self::ReasonCode(_) => NL80211_ATTR_REASON_CODE,
             Self::StatusCode(_) => NL80211_ATTR_STATUS_CODE,
             Self::TimedOut => NL80211_ATTR_TIMED_OUT,
@@ -1523,6 +1536,18 @@ impl Nla for Nl80211Attr {
             )?,
             Self::VendorData(v) => out.extend_from_slice(v),
             Self::AuthType(d) => append_u32(out, u32::from(*d)),
+            Self::SupportedSelectors(selectors) => {
+                if !valid_supported_selectors(selectors) {
+                    return Err(EncodeError::new(
+                        EncodeErrorKind::InvalidValue,
+                        format!(
+                            "NL80211_ATTR_SUPPORTED_SELECTORS expects at most \
+                             {NL80211_MAX_SUPP_SELECTORS} seven-bit selectors"
+                        ),
+                    ));
+                }
+                out.extend_from_slice(selectors);
+            }
             Self::WiphyTxPowerSetting(d) => append_u32(out, u32::from(*d)),
             Self::TimeoutReason(d) => append_u32(out, u32::from(*d)),
             Self::UseMfp(d) => append_u32(out, u32::from(*d)),
@@ -2138,6 +2163,11 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 parse_u32(payload)
                     .context("Invalid NL80211_ATTR_AUTH_TYPE value")?,
             )),
+            NL80211_ATTR_SUPPORTED_SELECTORS
+                if valid_supported_selectors(payload) =>
+            {
+                Self::SupportedSelectors(payload.to_vec())
+            }
             NL80211_ATTR_REASON_CODE => {
                 Self::ReasonCode(Ieee80211ReasonCode::from(
                     parse_u16(payload)
