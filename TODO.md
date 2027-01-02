@@ -5,13 +5,6 @@ policy. The suggestions below are proposals, not approved changes.
 
 ## Needs maintainer feedback
 
-- [ ] **key type enum names** `src/key.rs`: `Nl80211KeyType::Pmk`
-  models value 2, which the kernel defines as `NL80211_KEYTYPE_PEERKEY`.
-  **Suggestion:** At the next API break, rename `Pmk` to `PeerKey` (2)
-  and add `Cigtk` for `NL80211_KEYTYPE_CIGTK` (3). Do not alias `Pmk`
-  to `PeerKey`: the PMK is a separate `Nl80211Attr::Pmk`. Test both
-  numeric conversions for 0-3 and an unknown `Other(u32)` value.
-
 - [ ] **ScanFrequencies nested flag** `src/attr.rs`:
   Linux `net/wireless/nl80211.c` declares `ScanFrequencies`, `Key`,
   `RekeyData` and `WowlanTriggers` as `NLA_NESTED` but emits all four

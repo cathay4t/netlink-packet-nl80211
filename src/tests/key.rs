@@ -25,6 +25,24 @@ fn assert_roundtrip(expected: Nl80211Attr, raw: Vec<u8>) {
 }
 
 #[test]
+fn test_key_type_roundtrip() {
+    for (value, kind) in [
+        (0, Nl80211KeyType::Group),
+        (1, Nl80211KeyType::Pairwise),
+        (2, Nl80211KeyType::PeerKey),
+        (3, Nl80211KeyType::Cigtk),
+        (u32::MAX, Nl80211KeyType::Other(u32::MAX)),
+    ] {
+        let attr = Nl80211KeyAttr::Type(kind);
+        let mut buf = Vec::new();
+        attr.emit(&mut buf).unwrap();
+        let nla = NlaBuffer::new(&buf).unwrap();
+        assert_eq!(nla.value(), value.to_ne_bytes());
+        assert_eq!(Nl80211KeyAttr::parse(&nla).unwrap(), attr);
+    }
+}
+
+#[test]
 fn test_key_default_type_rejects_kind_above_u8() {
     let raw = [4, 0, 0x01, 0x01];
     assert!(

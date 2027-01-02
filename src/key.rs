@@ -8,7 +8,8 @@ use netlink_packet_core::{
 
 const NL80211_KEYTYPE_GROUP: u32 = 0;
 const NL80211_KEYTYPE_PAIRWISE: u32 = 1;
-const NL80211_KEYTYPE_PMK: u32 = 2;
+const NL80211_KEYTYPE_PEERKEY: u32 = 2;
+const NL80211_KEYTYPE_CIGTK: u32 = 3;
 
 /// Key type, used as the `NL80211_KEY_TYPE` sub-attribute.
 ///
@@ -21,8 +22,10 @@ pub enum Nl80211KeyType {
     Group,
     /// Pairwise (unicast) key.
     Pairwise,
-    /// PMK (used for offloaded authentication).
-    Pmk,
+    /// PeerKey for Direct Link Setup (DLS).
+    PeerKey,
+    /// Control Integrity Group Temporal Key.
+    Cigtk,
     /// Any other / kernel-version-specific value.
     Other(u32),
 }
@@ -32,7 +35,8 @@ impl From<u32> for Nl80211KeyType {
         match d {
             NL80211_KEYTYPE_GROUP => Self::Group,
             NL80211_KEYTYPE_PAIRWISE => Self::Pairwise,
-            NL80211_KEYTYPE_PMK => Self::Pmk,
+            NL80211_KEYTYPE_PEERKEY => Self::PeerKey,
+            NL80211_KEYTYPE_CIGTK => Self::Cigtk,
             _ => Self::Other(d),
         }
     }
@@ -43,7 +47,8 @@ impl From<Nl80211KeyType> for u32 {
         match v {
             Nl80211KeyType::Group => NL80211_KEYTYPE_GROUP,
             Nl80211KeyType::Pairwise => NL80211_KEYTYPE_PAIRWISE,
-            Nl80211KeyType::Pmk => NL80211_KEYTYPE_PMK,
+            Nl80211KeyType::PeerKey => NL80211_KEYTYPE_PEERKEY,
+            Nl80211KeyType::Cigtk => NL80211_KEYTYPE_CIGTK,
             Nl80211KeyType::Other(d) => d,
         }
     }
@@ -145,7 +150,7 @@ pub enum Nl80211KeyAttr {
     DefaultMgmt,
     /// Flag marking the key as the default Beacon frame key.
     DefaultBeacon,
-    /// Key type (pairwise/group/PMK).
+    /// Key type (`NL80211_KEY_TYPE`).
     Type(Nl80211KeyType),
     /// Key mode (see kernel `enum nl80211_key_mode`).
     Mode(u8),
