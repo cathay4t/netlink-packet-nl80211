@@ -130,14 +130,6 @@ policy. The suggestions below are proposals, not approved changes.
   `denied_local_mac_address_not_supported` in `FromStr` for existing
   configurations. Test both spellings against the same wire value 125.
 
-- [ ] **tx power level signedness** `src/attr.rs`:
-  `NL80211_ATTR_WIPHY_TX_POWER_LEVEL` is signed mBm in UAPI but modeled
-  as `u32`.
-  **Suggestion:** Use `WiphyTxPowerLevel(i32)` with `parse_i32` and
-  `append_i32`. This breaks callers using `u32` but keeps the same four
-  native-endian octets even though Linux uses `NLA_U32`. Round-trip a
-  negative level and the 2000 mBm capture in `src/tests/mlo.rs`.
-
 - [ ] **SSID maximum length** `src/ssid.rs`: constructors, parsing, and
   emission accept SSIDs longer than 32 octets.
   **Suggestion:** Enforce the limit once in `Nl80211Ssid` with a

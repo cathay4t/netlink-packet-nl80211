@@ -695,6 +695,16 @@ fn test_captured_wiphy_txq() {
     assert_eq!(buf, raw[4..]);
 }
 
+#[test]
+fn test_negative_wiphy_tx_power_level() {
+    let attr = Nl80211Attr::WiphyTxPowerLevel(-500);
+    let mut buf = Vec::new();
+    attr.emit(&mut buf).unwrap();
+    let nla = NlaBuffer::new(&buf).unwrap();
+    assert_eq!(nla.value(), (-500i32).to_ne_bytes());
+    assert_eq!(Nl80211Attr::parse(&nla).unwrap(), attr);
+}
+
 // NL80211_ATTR_WIPHY_TX_POWER_SETTING: the kernel expects a u32
 // `enum nl80211_tx_power_setting`. `iw dev wlan0 set txpower fixed 2000`
 // sends NL80211_TX_POWER_FIXED (2) together with

@@ -30,10 +30,10 @@
  */
 
 use netlink_packet_core::{
-    append_u16, append_u32, append_u64, parse_i8, parse_mac, parse_string,
-    parse_u16, parse_u32, parse_u64, parse_u8, DecodeError, DefaultNla,
-    EmitWriter, Emitable, EncodeError, ErrorContext, EthernetProtocol, Nla,
-    NlaBuffer, Parseable, NLA_F_NESTED,
+    append_i32, append_u16, append_u32, append_u64, parse_i32, parse_i8,
+    parse_mac, parse_string, parse_u16, parse_u32, parse_u64, parse_u8,
+    DecodeError, DefaultNla, EmitWriter, Emitable, EncodeError, ErrorContext,
+    EthernetProtocol, Nla, NlaBuffer, Parseable, NLA_F_NESTED,
 };
 
 use crate::{
@@ -781,7 +781,8 @@ pub enum Nl80211Attr {
     CenterFreq2(u32),
     /// Transmit power setting type (`NL80211_ATTR_WIPHY_TX_POWER_SETTING`).
     WiphyTxPowerSetting(Nl80211TxPowerSetting),
-    WiphyTxPowerLevel(u32),
+    /// Transmit power in signed mBm (hundredths of a dBm).
+    WiphyTxPowerLevel(i32),
     /// SSID octets.
     Ssid(Nl80211Ssid),
     /// Beacon interval in TUs (`NL80211_ATTR_BEACON_INTERVAL`).
@@ -1326,7 +1327,6 @@ impl Nla for Nl80211Attr {
             | Self::WiphyFreqOffset(d)
             | Self::CenterFreq1(d)
             | Self::CenterFreq2(d)
-            | Self::WiphyTxPowerLevel(d)
             | Self::WiphyFragThreshold(d)
             | Self::WiphyRtsThreshold(d)
             | Self::WiphyAntennaAvailTx(d)
@@ -1345,6 +1345,7 @@ impl Nla for Nl80211Attr {
             | Self::PmkLifetime(d)
             | Self::VendorId(d)
             | Self::VendorSubcmd(d) => append_u32(out, *d),
+            Self::WiphyTxPowerLevel(d) => append_i32(out, *d),
             Self::MaxScanIeLen(d) | Self::MaxSchedScanIeLen(d) => {
                 append_u16(out, *d)
             }
@@ -1676,7 +1677,7 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                     .into(),
             ),
             NL80211_ATTR_WIPHY_TX_POWER_LEVEL => {
-                Self::WiphyTxPowerLevel(parse_u32(payload).context(
+                Self::WiphyTxPowerLevel(parse_i32(payload).context(
                     "Invalid NL80211_ATTR_WIPHY_TX_POWER_LEVEL value",
                 )?)
             }
